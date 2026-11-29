@@ -993,9 +993,35 @@ func (s *Server) fanoutChatEvent(clientID string, data map[string]interface{}) {
 	}
 }
 
+// unwrapModuleEventPayload removes the Foundry module's standard outer
+// {type, data} event envelope while keeping compatibility with older modules
+// that sent the identifying payload field directly. A payload can itself have
+// a nested data field, so preserve it whenever the identifier is already at
+// the top level.
+func unwrapModuleEventPayload(message map[string]interface{}, identifier string) map[string]interface{} {
+	if _, ok := message[identifier]; ok {
+		return message
+	}
+	if payload, ok := message["data"].(map[string]interface{}); ok {
+		return payload
+	}
+	return message
+}
+
+func rollUserID(payload, envelope map[string]interface{}) string {
+	// Preserve the pre-envelope filter source: the relay message identity is
+	// authoritative when the module payload also carries a userId field.
+	if userID, ok := envelope["userId"].(string); ok && userID != "" {
+		return userID
+	}
+	userID, _ := payload["userId"].(string)
+	return userID
+}
+
 // fanoutRollData sends roll events to all SSE and WS event subscribers for the client.
 func (s *Server) fanoutRollData(clientID string, data map[string]interface{}) {
-	jsonBytes, err := json.Marshal(data)
+	payload := unwrapModuleEventPayload(data, "messageId")
+	jsonBytes, err := json.Marshal(payload)
 	if err != nil {
 		return
 	}
@@ -1004,7 +1030,7 @@ func (s *Server) fanoutRollData(clientID string, data map[string]interface{}) {
 	for _, conn := range s.SSEManager.GetRollSSE(clientID) {
 		// Apply userId filter
 		if conn.Filters.UserID != "" {
-			if uid, ok := data["userId"].(string); ok && uid != conn.Filters.UserID {
+			if uid := rollUserID(payload, data); uid != "" && uid != conn.Filters.UserID {
 				continue
 			}
 		}
@@ -1027,11 +1053,11 @@ func (s *Server) fanoutRollData(clientID string, data map[string]interface{}) {
 			continue
 		}
 		if conn.Filters.UserID != "" {
-			if uid, ok := data["userId"].(string); ok && uid != conn.Filters.UserID {
+			if uid := rollUserID(payload, data); uid != "" && uid != conn.Filters.UserID {
 				continue
 			}
 		}
-		conn.SendFunc(map[string]interface{}{"type": "roll-event", "data": data})
+		conn.SendFunc(map[string]interface{}{"type": "roll-event", "data": payload})
 	}
 }
 
@@ -1179,14 +1205,15 @@ func (s *Server) fanoutActorEvent(clientID string, data map[string]interface{}) 
 
 // fanoutSceneEvent sends scene events to scene SSE and WS subscribers.
 func (s *Server) fanoutSceneEvent(clientID string, data map[string]interface{}) {
-	jsonBytes, err := json.Marshal(data)
+	payload := unwrapModuleEventPayload(data, "sceneId")
+	jsonBytes, err := json.Marshal(payload)
 	if err != nil {
 		return
 	}
 	jsonStr := string(jsonBytes)
 
-	sceneID, _ := data["sceneId"].(string)
-	eventType, _ := data["eventType"].(string)
+	sceneID, _ := payload["sceneId"].(string)
+	eventType, _ := payload["eventType"].(string)
 
 	for _, conn := range s.SSEManager.GetSceneSSE(clientID) {
 		if conn.SceneID != "" && conn.SceneID != sceneID {
@@ -1211,7 +1238,7 @@ func (s *Server) fanoutSceneEvent(clientID string, data map[string]interface{}) 
 		if conn.SceneID != "" && conn.SceneID != sceneID {
 			continue
 		}
-		conn.SendFunc(map[string]interface{}{"type": "scene-event", "event": "scene-" + eventType, "data": data})
+		conn.SendFunc(map[string]interface{}{"type": "scene-event", "event": "scene-" + eventType, "data": payload})
 	}
 }
 
