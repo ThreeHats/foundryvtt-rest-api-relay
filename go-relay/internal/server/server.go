@@ -1009,10 +1009,12 @@ func unwrapModuleEventPayload(message map[string]interface{}, identifier string)
 }
 
 func rollUserID(payload, envelope map[string]interface{}) string {
-	if userID, ok := payload["userId"].(string); ok && userID != "" {
+	// Preserve the pre-envelope filter source: the relay message identity is
+	// authoritative when the module payload also carries a userId field.
+	if userID, ok := envelope["userId"].(string); ok && userID != "" {
 		return userID
 	}
-	userID, _ := envelope["userId"].(string)
+	userID, _ := payload["userId"].(string)
 	return userID
 }
 

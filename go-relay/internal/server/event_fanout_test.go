@@ -173,7 +173,7 @@ func TestFanoutRollDataPreservesEnvelopeUserFilter(t *testing.T) {
 		"type": "roll-data", "userId": "gm",
 		"data": map[string]interface{}{
 			"messageId": "chat-gm", "speaker": map[string]interface{}{"actor": "actor-test"},
-			"rollTotal": float64(17),
+			"rollTotal": float64(17), "userId": "player",
 		},
 	})
 	select {
