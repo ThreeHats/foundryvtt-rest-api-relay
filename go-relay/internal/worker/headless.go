@@ -699,21 +699,35 @@ func (m *HeadlessManager) newIsolatedTab() (ctx context.Context, cancel context.
 
 // OnClientDisconnected cleans up any headless session associated with the disconnected client.
 func (m *HeadlessManager) OnClientDisconnected(clientID string) {
+	type disconnectedSession struct {
+		id      string
+		session *HeadlessSession
+	}
+	var removed []disconnectedSession
+
 	m.mu.Lock()
 	for id, s := range m.sessions {
 		if s.ClientID == clientID {
-			log.Info().Str("sessionId", id).Str("clientId", clientID).Msg("Cleaning up headless session for disconnected client")
-			s.ContextCancel()
 			delete(m.sessions, id)
-			if m.redis != nil && m.redis.IsConnected() {
-				ctx := context.Background()
-				m.redis.SafeDel(ctx, fmt.Sprintf("headless_session:%s", id))
-				m.redis.SafeDel(ctx, fmt.Sprintf("headless_client:%s", clientID))
-				m.redis.SafeSRem(ctx, "headless:global_sessions", id)
-			}
+			removed = append(removed, disconnectedSession{id: id, session: s})
 		}
 	}
 	m.mu.Unlock()
+
+	// Browser cancellation and Redis I/O may block. Keep them outside the
+	// session-map lock so GET /session can continue to list remaining sessions.
+	for _, entry := range removed {
+		log.Info().Str("sessionId", entry.id).Str("clientId", clientID).Msg("Cleaning up headless session for disconnected client")
+		if entry.session.ContextCancel != nil {
+			entry.session.ContextCancel()
+		}
+		if m.redis != nil && m.redis.IsConnected() {
+			ctx := context.Background()
+			m.redis.SafeDel(ctx, fmt.Sprintf("headless_session:%s", entry.id))
+			m.redis.SafeDel(ctx, fmt.Sprintf("headless_client:%s", clientID))
+			m.redis.SafeSRem(ctx, "headless:global_sessions", entry.id)
+		}
+	}
 }
 
 // LaunchSession creates a new isolated browser context, logs into Foundry, and waits for the client to connect.
