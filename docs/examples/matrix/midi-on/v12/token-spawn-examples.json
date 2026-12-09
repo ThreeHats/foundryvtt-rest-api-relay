@@ -1,0 +1,43 @@
+[
+  {
+    "endpoint": "/spawn-token",
+    "method": "POST",
+    "description": "/spawn-token - at coordinates",
+    "request": {
+      "url": "http://localhost:3010/spawn-token",
+      "method": "POST",
+      "headers": {
+        "x-api-key": "your-api-key-here",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "actorUuid": "Actor.EXAMPLEID0000001",
+        "x": 1000,
+        "y": 1000,
+        "count": 2
+      }
+    },
+    "response": {
+      "status": 200,
+      "data": {
+        "actorUuid": "Actor.EXAMPLEID0000001",
+        "sceneId": "EXAMPLEID0000002",
+        "count": 2,
+        "tokenUuids": [
+          "Scene.EXAMPLEID0000002.Token.EXAMPLEID0000003",
+          "Scene.EXAMPLEID0000002.Token.EXAMPLEID0000004"
+        ],
+        "combatId": null,
+        "type": "spawn-token-result",
+        "requestId": "spawn-token_1735689600000_1-0a1b2c3d"
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/spawn-token';\nconst params = {\n  clientId: 'your-client-id'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'x-api-key': 'your-api-key-here',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"actorUuid\": \"Actor.EXAMPLEID0000001\",\n      \"x\": 1000,\n      \"y\": 1000,\n      \"count\": 2\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X POST 'http://localhost:3010/spawn-token?clientId=your-client-id' \\\n  -H \"x-api-key: your-api-key-here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"actorUuid\":\"Actor.EXAMPLEID0000001\",\"x\":1000,\"y\":1000,\"count\":2}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/spawn-token'\nparams = {\n    'clientId': 'your-client-id'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here',\n        'Content-Type': 'application/json'\n    },\n    json={\n      \"actorUuid\": \"Actor.EXAMPLEID0000001\",\n      \"x\": 1000,\n      \"y\": 1000,\n      \"count\": 2\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/spawn-token';\n  const params = {\n    clientId: 'your-client-id'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'x-api-key': 'your-api-key-here',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"actorUuid\": \"Actor.EXAMPLEID0000001\",\n        \"x\": 1000,\n        \"y\": 1000,\n        \"count\": 2\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/spawn-token🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Request body\n  🔤{\"actorUuid\":\"Actor.EXAMPLEID0000001\",\"x\":1000,\"y\":1000,\"count\":2}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /spawn-token🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌nContent-Type: application/json❌r❌nContent-Length: 12❌r❌n❌r❌n🧲body🧲🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  }
+]

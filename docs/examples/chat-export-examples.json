@@ -1,0 +1,129 @@
+[
+  {
+    "endpoint": "/chat/export",
+    "method": "GET",
+    "description": "/chat/export - json",
+    "request": {
+      "url": "http://localhost:3010/chat/export",
+      "method": "GET",
+      "headers": {
+        "x-api-key": "your-api-key-here"
+      }
+    },
+    "response": {
+      "status": 200,
+      "data": {
+        "success": true,
+        "data": {
+          "format": "json",
+          "count": 3,
+          "from": null,
+          "to": null,
+          "worldTitle": "Test World",
+          "exportedAt": 1735689634000,
+          "messages": [
+            {
+              "id": "EXAMPLEID0000001",
+              "uuid": "ChatMessage.EXAMPLEID0000001",
+              "content": "SSE test message",
+              "speaker": {
+                "scene": null,
+                "actor": null,
+                "token": null
+              },
+              "timestamp": 1735689634000,
+              "whisper": [],
+              "blind": false,
+              "type": "base",
+              "style": 0,
+              "author": {
+                "id": "EXAMPLEID0000002",
+                "name": "Gamemaster"
+              },
+              "flavor": "",
+              "isRoll": false,
+              "rolls": [],
+              "flags": {
+                "foundryvtt-simple-calendar": {
+                  "sc-timestamps": {
+                    "id": "default",
+                    "timestamp": 1735689634
+                  }
+                }
+              }
+            },
+            {
+              "id": "EXAMPLEID0000003",
+              "uuid": "ChatMessage.EXAMPLEID0000003",
+              "content": "Export marker: public message",
+              "speaker": {
+                "scene": null,
+                "actor": null,
+                "token": null
+              },
+              "timestamp": 1735689694000,
+              "whisper": [],
+              "blind": false,
+              "type": "base",
+              "style": 0,
+              "author": {
+                "id": "EXAMPLEID0000002",
+                "name": "Gamemaster"
+              },
+              "flavor": "",
+              "isRoll": false,
+              "rolls": [],
+              "flags": {
+                "foundryvtt-simple-calendar": {
+                  "sc-timestamps": {
+                    "id": "default",
+                    "timestamp": 1735689694
+                  }
+                }
+              }
+            },
+            {
+              "id": "EXAMPLEID0000004",
+              "uuid": "ChatMessage.EXAMPLEID0000004",
+              "content": "Export marker: second message",
+              "speaker": {
+                "scene": null,
+                "actor": null,
+                "token": null
+              },
+              "timestamp": 1735689754000,
+              "whisper": [],
+              "blind": false,
+              "type": "base",
+              "style": 0,
+              "author": {
+                "id": "EXAMPLEID0000002",
+                "name": "Gamemaster"
+              },
+              "flavor": "",
+              "isRoll": false,
+              "rolls": [],
+              "flags": {
+                "foundryvtt-simple-calendar": {
+                  "sc-timestamps": {
+                    "id": "default",
+                    "timestamp": 1735689754
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "type": "export-chat-result",
+        "requestId": "export-chat_1735689600000_1-0a1b2c3d"
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/chat/export';\nconst params = {\n  clientId: 'your-client-id'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'x-api-key': 'your-api-key-here'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X GET 'http://localhost:3010/chat/export?clientId=your-client-id' \\\n  -H \"x-api-key: your-api-key-here\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/chat/export'\nparams = {\n    'clientId': 'your-client-id'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/chat/export';\n  const params = {\n    clientId: 'your-client-id'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'x-api-key': 'your-api-key-here'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/chat/export🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Build HTTP request\n  🔤GET /chat/export🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  }
+]

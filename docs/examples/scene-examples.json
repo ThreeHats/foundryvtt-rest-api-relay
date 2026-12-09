@@ -4,10 +4,10 @@
     "method": "POST",
     "description": "/scene - Create scene",
     "request": {
-      "url": "http://localhost:3011/scene",
+      "url": "http://localhost:3010/scene",
       "method": "POST",
       "headers": {
-        "x-api-key": "c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796"
+        "x-api-key": "your-api-key-here"
       },
       "body": {
         "data": {
@@ -24,14 +24,14 @@
       "status": 200,
       "data": {
         "type": "create-scene-result",
-        "requestId": "create-scene_1782956912561",
+        "requestId": "create-scene_1735689600000_1-0a1b2c3d",
         "data": {
           "grid": {
             "size": 100,
             "type": 1,
             "style": "solidLines",
             "thickness": 1,
-            "color": "#000000",
+            "color": "#3f51b5",
             "alpha": 0.2,
             "distance": 5,
             "units": "ft"
@@ -39,23 +39,38 @@
           "height": 1000,
           "name": "test-scene",
           "width": 1000,
-          "_id": "SM7AhDv5JgZh6IvK",
+          "_id": "EXAMPLEID0000001",
           "active": false,
           "navigation": true,
           "navOrder": 0,
+          "navName": "",
+          "background": {
+            "src": null,
+            "anchorX": 0,
+            "anchorY": 0,
+            "offsetX": 0,
+            "offsetY": 0,
+            "fit": "fill",
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "tint": "#ffffff",
+            "alphaThreshold": 0
+          },
+          "foreground": null,
+          "foregroundElevation": null,
           "thumb": null,
           "padding": 0.25,
-          "shiftX": 0,
-          "shiftY": 0,
           "initial": {
             "x": null,
             "y": null,
-            "scale": null
+            "scale": 0.5
           },
-          "initialLevel": "defaultLevel0000",
+          "backgroundColor": "#999999",
           "tokenVision": true,
           "fog": {
-            "mode": 1,
+            "exploration": true,
+            "overlay": null,
             "colors": {
               "explored": null,
               "unexplored": null
@@ -95,57 +110,13 @@
               "shadows": 0
             }
           },
-          "transition": {
-            "type": null,
-            "duration": 1500,
-            "activeOnly": false
-          },
           "drawings": [],
           "tokens": [],
-          "levels": [
-            {
-              "_id": "defaultLevel0000",
-              "name": "Level",
-              "elevation": {
-                "bottom": 0,
-                "top": 20
-              },
-              "background": {
-                "color": "#999999",
-                "src": null,
-                "tint": "#ffffff",
-                "alphaThreshold": 0.75
-              },
-              "foreground": {
-                "src": null,
-                "tint": "#ffffff",
-                "alphaThreshold": 0.75
-              },
-              "fog": {
-                "src": null,
-                "tint": "#ffffff"
-              },
-              "textures": {
-                "anchorX": 0.5,
-                "anchorY": 0.5,
-                "offsetX": 0,
-                "offsetY": 0,
-                "fit": "fill",
-                "scaleX": 1,
-                "scaleY": 1,
-                "rotation": 0
-              },
-              "visibility": {
-                "levels": []
-              },
-              "sort": 0,
-              "flags": {}
-            }
-          ],
           "lights": [],
           "notes": [],
           "sounds": [],
           "regions": [],
+          "templates": [],
           "tiles": [],
           "walls": [],
           "playlist": null,
@@ -156,30 +127,29 @@
           "folder": null,
           "sort": 0,
           "ownership": {
-            "default": 0,
-            "cpvaGKk3hgoBCzCS": 3
+            "EXAMPLEID0000002": 3,
+            "default": 0
           },
           "flags": {},
           "_stats": {
-            "coreVersion": "14.363",
-            "systemId": "dnd5e",
-            "systemVersion": "5.0.4",
-            "createdTime": 1782956912564,
-            "modifiedTime": 1782956912564,
-            "lastModifiedBy": "cpvaGKk3hgoBCzCS",
             "compendiumSource": null,
             "duplicateSource": null,
-            "exportSource": null
+            "coreVersion": "12.343",
+            "systemId": "dnd5e",
+            "systemVersion": "4.4.4",
+            "createdTime": 1735689653000,
+            "modifiedTime": 1735689606000,
+            "lastModifiedBy": "EXAMPLEID0000002"
           }
         }
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/scene';\nconst params = {\n  clientId: 'qsl-integration-test'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"data\": {\n        \"name\": \"test-scene\",\n        \"width\": 1000,\n        \"height\": 1000,\n        \"grid\": {\n          \"size\": 100\n        }\n      }\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X POST 'http://localhost:3011/scene?clientId=qsl-integration-test' \\\n  -H \"x-api-key: c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"data\":{\"name\":\"test-scene\",\"width\":1000,\"height\":1000,\"grid\":{\"size\":100}}}'",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/scene'\nparams = {\n    'clientId': 'qsl-integration-test'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n    },\n    json={\n      \"data\": {\n        \"name\": \"test-scene\",\n        \"width\": 1000,\n        \"height\": 1000,\n        \"grid\": {\n          \"size\": 100\n        }\n      }\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/scene';\n  const params = {\n    clientId: 'qsl-integration-test'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"data\": {\n          \"name\": \"test-scene\",\n          \"width\": 1000,\n          \"height\": 1000,\n          \"grid\": {\n            \"size\": 100\n          }\n        }\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/scene🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=qsl-integration-test🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Request body\n  🔤{\"data\":{\"name\":\"test-scene\",\"width\":1000,\"height\":1000,\"grid\":{\"size\":100}}}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /scene🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3011❌r❌nx-api-key: c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796❌r❌nContent-Type: application/json❌r❌nContent-Length: 77❌r❌n❌r❌n🧲body🧲🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/scene';\nconst params = {\n  clientId: 'your-client-id'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'x-api-key': 'your-api-key-here',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"data\": {\n        \"name\": \"test-scene\",\n        \"width\": 1000,\n        \"height\": 1000,\n        \"grid\": {\n          \"size\": 100\n        }\n      }\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X POST 'http://localhost:3010/scene?clientId=your-client-id' \\\n  -H \"x-api-key: your-api-key-here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"data\":{\"name\":\"test-scene\",\"width\":1000,\"height\":1000,\"grid\":{\"size\":100}}}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/scene'\nparams = {\n    'clientId': 'your-client-id'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here'\n    },\n    json={\n      \"data\": {\n        \"name\": \"test-scene\",\n        \"width\": 1000,\n        \"height\": 1000,\n        \"grid\": {\n          \"size\": 100\n        }\n      }\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/scene';\n  const params = {\n    clientId: 'your-client-id'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'x-api-key': 'your-api-key-here',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"data\": {\n          \"name\": \"test-scene\",\n          \"width\": 1000,\n          \"height\": 1000,\n          \"grid\": {\n            \"size\": 100\n          }\n        }\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/scene🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Request body\n  🔤{\"data\":{\"name\":\"test-scene\",\"width\":1000,\"height\":1000,\"grid\":{\"size\":100}}}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /scene🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌nContent-Type: application/json❌r❌nContent-Length: 12❌r❌n❌r❌n🧲body🧲🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
@@ -187,241 +157,65 @@
     "method": "GET",
     "description": "/scene - Get all scenes",
     "request": {
-      "url": "http://localhost:3011/scene",
+      "url": "http://localhost:3010/scene",
       "method": "GET",
       "headers": {
-        "x-api-key": "c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796"
+        "x-api-key": "your-api-key-here"
       }
     },
     "response": {
       "status": 200,
       "data": {
         "type": "get-scene-result",
-        "requestId": "get-scene_1782956912577",
+        "requestId": "get-scene_1735689600000_1-0a1b2c3d",
         "data": [
           {
-            "_id": "NUEDEFAULTSCENE0",
+            "_id": "EXAMPLEID0000001",
             "name": "Foundry Virtual Tabletop",
             "navigation": true,
             "navOrder": 0,
+            "navName": "",
+            "background": {
+              "src": "nue/defaultscene/fvtt-background.webp",
+              "scaleX": 1,
+              "scaleY": 1,
+              "offsetX": 0,
+              "offsetY": 0,
+              "rotation": 0,
+              "tint": "#ffffff",
+              "anchorX": 0,
+              "anchorY": 0,
+              "fit": "fill",
+              "alphaThreshold": 0
+            },
+            "foreground": null,
+            "foregroundElevation": 4,
             "thumb": "nue/defaultscene/thumb.webp",
             "width": 3840,
             "height": 1920,
             "padding": 0,
-            "shiftX": 0,
-            "shiftY": 0,
             "initial": {
               "x": null,
               "y": null,
               "scale": null
             },
-            "initialLevel": "defaultLevel0000",
+            "backgroundColor": "#25070d",
             "grid": {
               "type": 0,
               "size": 100,
-              "style": "solidLines",
-              "thickness": 1,
-              "color": "#000000",
+              "color": "#3f51b5",
               "alpha": 0.2,
               "distance": 1,
-              "units": ""
+              "units": "",
+              "style": "solidLines",
+              "thickness": 1
             },
             "tokenVision": false,
-            "fog": {
-              "mode": 0,
-              "colors": {
-                "explored": null,
-                "unexplored": null
-              },
-              "reset": 1660769143211
-            },
-            "environment": {
-              "darknessLevel": 0,
-              "darknessLock": false,
-              "globalLight": {
-                "enabled": false,
-                "alpha": 0.5,
-                "bright": false,
-                "color": null,
-                "coloration": 1,
-                "luminosity": 0,
-                "saturation": 0,
-                "contrast": 0,
-                "shadows": 0,
-                "darkness": {
-                  "min": 0,
-                  "max": 1
-                }
-              },
-              "cycle": true,
-              "base": {
-                "hue": 0,
-                "intensity": 0,
-                "luminosity": 0,
-                "saturation": 0,
-                "shadows": 0
-              },
-              "dark": {
-                "hue": 0.7138888888888889,
-                "intensity": 0,
-                "luminosity": -0.25,
-                "saturation": 0,
-                "shadows": 0
-              }
-            },
-            "transition": {
-              "type": null,
-              "duration": 1500,
-              "activeOnly": false
-            },
             "drawings": [],
-            "tokens": [
-              {
-                "name": "test",
-                "shape": 4,
-                "level": "defaultLevel0000",
-                "_id": "3PipH5UTtbVhES7K",
-                "displayName": 0,
-                "actorId": null,
-                "actorLink": false,
-                "delta": null,
-                "x": 0,
-                "y": 0,
-                "elevation": 0,
-                "width": 1,
-                "height": 1,
-                "depth": 1,
-                "texture": {
-                  "src": "icons/svg/mystery-man.svg",
-                  "anchorX": 0.5,
-                  "anchorY": 0.5,
-                  "fit": "contain",
-                  "scaleX": 1,
-                  "scaleY": 1,
-                  "tint": "#ffffff",
-                  "alphaThreshold": 0.75
-                },
-                "sort": 0,
-                "locked": false,
-                "lockRotation": false,
-                "rotation": 0,
-                "alpha": 1,
-                "hidden": false,
-                "disposition": -1,
-                "displayBars": 0,
-                "bar1": {
-                  "attribute": "attributes.hp"
-                },
-                "bar2": {
-                  "attribute": null
-                },
-                "light": {
-                  "negative": false,
-                  "priority": 0,
-                  "alpha": 0.5,
-                  "angle": 360,
-                  "bright": 0,
-                  "color": null,
-                  "coloration": 1,
-                  "dim": 0,
-                  "attenuation": 0.5,
-                  "luminosity": 0.5,
-                  "saturation": 0,
-                  "contrast": 0,
-                  "shadows": 0,
-                  "animation": {
-                    "type": null,
-                    "speed": 5,
-                    "intensity": 5,
-                    "reverse": false
-                  },
-                  "darkness": {
-                    "min": 0,
-                    "max": 1
-                  }
-                },
-                "sight": {
-                  "enabled": false,
-                  "range": 0,
-                  "angle": 360,
-                  "visionMode": "basic",
-                  "color": null,
-                  "attenuation": 0.1,
-                  "brightness": 0,
-                  "saturation": 0,
-                  "contrast": 0
-                },
-                "detectionModes": {},
-                "occludable": {
-                  "radius": 0
-                },
-                "ring": {
-                  "enabled": false,
-                  "colors": {
-                    "ring": null,
-                    "background": null
-                  },
-                  "effects": 1,
-                  "subject": {
-                    "scale": 1,
-                    "texture": null
-                  }
-                },
-                "turnMarker": {
-                  "mode": 1,
-                  "animation": null,
-                  "src": null,
-                  "disposition": false
-                },
-                "movementAction": null,
-                "_movementHistory": [],
-                "_regions": [],
-                "flags": {}
-              }
-            ],
-            "levels": [
-              {
-                "_id": "defaultLevel0000",
-                "name": "Foundry Virtual Tabletop",
-                "elevation": {
-                  "bottom": 0,
-                  "top": 4
-                },
-                "background": {
-                  "color": "#25070d",
-                  "src": "nue/defaultscene/fvtt-background.webp",
-                  "tint": "#ffffff",
-                  "alphaThreshold": 0.75
-                },
-                "foreground": {
-                  "src": null,
-                  "tint": "#ffffff",
-                  "alphaThreshold": 0.75
-                },
-                "fog": {
-                  "src": null,
-                  "tint": "#ffffff"
-                },
-                "textures": {
-                  "anchorX": 0.5,
-                  "anchorY": 0.5,
-                  "offsetX": 0,
-                  "offsetY": 0,
-                  "fit": "fill",
-                  "scaleX": 1,
-                  "scaleY": 1,
-                  "rotation": 0
-                },
-                "visibility": {
-                  "levels": []
-                },
-                "sort": 0,
-                "flags": {}
-              }
-            ],
+            "tokens": [],
             "lights": [
               {
-                "_id": "d22Cax8HDPMG4F6I",
+                "_id": "EXAMPLEID0000002",
                 "x": 656,
                 "y": 1473,
                 "rotation": 0,
@@ -431,7 +225,7 @@
                   "alpha": 0.5,
                   "angle": 360,
                   "bright": 4.27,
-                  "color": "#ff9072",
+                  "color": "#3f51b5",
                   "coloration": 1,
                   "dim": 8.54,
                   "attenuation": 0.5,
@@ -454,9 +248,7 @@
                 },
                 "hidden": false,
                 "flags": {},
-                "elevation": 0,
-                "levels": [],
-                "locked": false
+                "elevation": 0
               },
               {
                 "x": 1826,
@@ -468,7 +260,7 @@
                   "alpha": 0.5,
                   "angle": 360,
                   "bright": 4.27,
-                  "color": "#ffffff",
+                  "color": "#3f51b5",
                   "coloration": 1,
                   "dim": 8.54,
                   "attenuation": 0.5,
@@ -491,10 +283,8 @@
                 },
                 "hidden": false,
                 "flags": {},
-                "_id": "eGuMjw01vEYimWVX",
-                "elevation": 0,
-                "levels": [],
-                "locked": false
+                "_id": "EXAMPLEID0000003",
+                "elevation": 0
               },
               {
                 "x": 3057,
@@ -506,7 +296,7 @@
                   "alpha": 0.5,
                   "angle": 360,
                   "bright": 4.27,
-                  "color": "#ffffff",
+                  "color": "#3f51b5",
                   "coloration": 1,
                   "dim": 8.54,
                   "attenuation": 0.5,
@@ -529,13 +319,11 @@
                 },
                 "hidden": false,
                 "flags": {},
-                "_id": "TCET4ZNPkl5oZukY",
-                "elevation": 0,
-                "levels": [],
-                "locked": false
+                "_id": "EXAMPLEID0000004",
+                "elevation": 0
               },
               {
-                "_id": "cOpD0Q4AuCGiKRCb",
+                "_id": "EXAMPLEID0000005",
                 "x": 2824,
                 "y": 772,
                 "rotation": 0,
@@ -545,7 +333,7 @@
                   "alpha": 0.5,
                   "angle": 360,
                   "bright": 0.26,
-                  "color": "#ffed79",
+                  "color": "#3f51b5",
                   "coloration": 1,
                   "dim": 0.53,
                   "attenuation": 0.5,
@@ -568,12 +356,10 @@
                 },
                 "hidden": false,
                 "flags": {},
-                "elevation": 0,
-                "levels": [],
-                "locked": false
+                "elevation": 0
               },
               {
-                "_id": "adhkydxURYamgKKF",
+                "_id": "EXAMPLEID0000006",
                 "x": 2822,
                 "y": 777,
                 "rotation": 179,
@@ -583,7 +369,7 @@
                   "alpha": 0.65,
                   "angle": 30,
                   "bright": 5,
-                  "color": "#ff976f",
+                  "color": "#3f51b5",
                   "coloration": 1,
                   "dim": 5,
                   "attenuation": 0.7,
@@ -606,168 +392,24 @@
                 },
                 "hidden": false,
                 "flags": {},
-                "elevation": 0,
-                "levels": [],
-                "locked": false
-              },
-              {
-                "name": "test",
-                "_id": "mVCPXMBaIWRJAg6u",
-                "x": 0,
-                "y": 0,
-                "elevation": 0,
-                "levels": [],
-                "rotation": 0,
-                "walls": true,
-                "vision": false,
-                "config": {
-                  "negative": false,
-                  "priority": 0,
-                  "alpha": 0.5,
-                  "angle": 360,
-                  "bright": 0,
-                  "color": null,
-                  "coloration": 1,
-                  "dim": 0,
-                  "attenuation": 0.5,
-                  "luminosity": 0.5,
-                  "saturation": 0,
-                  "contrast": 0,
-                  "shadows": 0,
-                  "animation": {
-                    "type": null,
-                    "speed": 5,
-                    "intensity": 5,
-                    "reverse": false
-                  },
-                  "darkness": {
-                    "min": 0,
-                    "max": 1
-                  }
-                },
-                "hidden": false,
-                "locked": false,
-                "flags": {}
+                "elevation": 0
               }
             ],
-            "notes": [
-              {
-                "_id": "Xra5DWrNscar1diu",
-                "author": "cpvaGKk3hgoBCzCS",
-                "entryId": null,
-                "pageId": null,
-                "x": 0,
-                "y": 0,
-                "elevation": 0,
-                "levels": [],
-                "sort": 0,
-                "locked": false,
-                "texture": {
-                  "src": "icons/svg/book.svg",
-                  "anchorX": 0.5,
-                  "anchorY": 0.5,
-                  "fit": "contain",
-                  "scaleX": 1,
-                  "scaleY": 1,
-                  "tint": "#ffffff",
-                  "alphaThreshold": 0
-                },
-                "iconSize": 40,
-                "fontFamily": "",
-                "fontSize": 32,
-                "textAnchor": 1,
-                "textColor": "#ffffff",
-                "global": false,
-                "flags": {}
-              }
-            ],
-            "sounds": [
-              {
-                "name": "test",
-                "_id": "8k8o4JbBVJ3n9epl",
-                "x": 0,
-                "y": 0,
-                "elevation": 0,
-                "levels": [],
-                "radius": 0,
-                "path": null,
-                "repeat": false,
-                "volume": 0.5,
-                "walls": true,
-                "easing": true,
-                "hidden": false,
-                "locked": false,
-                "darkness": {
-                  "min": 0,
-                  "max": 1
-                },
-                "effects": {
-                  "base": {
-                    "intensity": 5
-                  },
-                  "muffled": {
-                    "intensity": 5
-                  }
-                },
-                "flags": {}
-              }
-            ],
-            "regions": [
-              {
-                "_id": "8ofAU5wNntboYU8l",
-                "name": "Circle Template [Gamemaster]",
-                "color": "#161068",
-                "shapes": [
-                  {
-                    "type": "circle",
-                    "x": 0,
-                    "y": 0,
-                    "radius": 0,
-                    "gridBased": false,
-                    "hole": false
-                  }
-                ],
-                "elevation": {
-                  "bottom": 0,
-                  "top": null,
-                  "topInclusive": false
-                },
-                "levels": [],
-                "restriction": {
-                  "enabled": false,
-                  "type": "move",
-                  "priority": 0
-                },
-                "attachment": {
-                  "token": null
-                },
-                "behaviors": [],
-                "visibility": 2,
-                "highlightMode": "coverage",
-                "displayMeasurements": true,
-                "hidden": false,
-                "locked": false,
-                "ownership": {
-                  "default": 0,
-                  "cpvaGKk3hgoBCzCS": 3
-                },
-                "flags": {
-                  "core": {
-                    "MeasuredTemplate": true
-                  }
-                },
-                "_shapeConstraints": null
-              }
-            ],
+            "notes": [],
+            "sounds": [],
+            "templates": [],
             "tiles": [
               {
                 "texture": {
                   "src": "nue/defaultscene/fvtt-logo.webp",
                   "scaleX": 1,
                   "scaleY": 1,
+                  "offsetX": 0,
+                  "offsetY": 0,
+                  "rotation": 0,
                   "tint": "#ffffff",
-                  "anchorX": 0,
-                  "anchorY": 0,
+                  "anchorX": 0.5,
+                  "anchorY": 0.5,
                   "fit": "fill",
                   "alphaThreshold": 0.75
                 },
@@ -775,14 +417,14 @@
                 "y": 480,
                 "width": 800,
                 "height": 800,
-                "_id": "mMxIUI1fXJmrR1zK",
+                "_id": "EXAMPLEID0000007",
                 "rotation": 0,
                 "alpha": 1,
                 "hidden": false,
                 "locked": false,
                 "occlusion": {
-                  "alpha": 0,
-                  "modes": []
+                  "mode": 1,
+                  "alpha": 0
                 },
                 "video": {
                   "loop": true,
@@ -795,8 +437,7 @@
                   "light": false,
                   "weather": false
                 },
-                "elevation": 0,
-                "levels": []
+                "elevation": 0
               }
             ],
             "walls": [],
@@ -805,68 +446,23 @@
             "journal": null,
             "journalEntryPage": null,
             "weather": "",
-            "folder": null,
             "flags": {},
-            "navName": "",
-            "_stats": {
-              "coreVersion": "14.363",
-              "systemId": "dnd5e",
-              "systemVersion": "5.0.4",
-              "createdTime": 1782956902919,
-              "modifiedTime": 1782956902920,
-              "lastModifiedBy": "cpvaGKk3hgoBCzCS",
-              "compendiumSource": null,
-              "duplicateSource": null,
-              "exportSource": null
-            },
-            "active": true,
-            "sort": 0,
-            "ownership": {
-              "default": 0,
-              "cpvaGKk3hgoBCzCS": 3
-            }
-          },
-          {
-            "name": "test",
-            "_id": "UTjLwXV2Zl26XPRl",
-            "active": false,
-            "navigation": true,
-            "navOrder": 0,
-            "thumb": null,
-            "width": 4000,
-            "height": 3000,
-            "padding": 0.25,
-            "shiftX": 0,
-            "shiftY": 0,
-            "initial": {
-              "x": null,
-              "y": null,
-              "scale": null
-            },
-            "initialLevel": "defaultLevel0000",
-            "grid": {
-              "type": 1,
-              "size": 100,
-              "style": "solidLines",
-              "thickness": 1,
-              "color": "#000000",
-              "alpha": 0.2,
-              "distance": 5,
-              "units": "ft"
-            },
-            "tokenVision": true,
             "fog": {
-              "mode": 1,
+              "exploration": false,
+              "reset": 1735689607000,
+              "overlay": null,
               "colors": {
                 "explored": null,
                 "unexplored": null
               }
             },
             "environment": {
-              "darknessLevel": 0,
-              "darknessLock": false,
               "globalLight": {
                 "enabled": false,
+                "darkness": {
+                  "max": 1,
+                  "min": 0
+                },
                 "alpha": 0.5,
                 "bright": false,
                 "color": null,
@@ -874,12 +470,10 @@
                 "luminosity": 0,
                 "saturation": 0,
                 "contrast": 0,
-                "shadows": 0,
-                "darkness": {
-                  "min": 0,
-                  "max": 1
-                }
+                "shadows": 0
               },
+              "darknessLevel": 0,
+              "darknessLock": false,
               "cycle": true,
               "base": {
                 "hue": 0,
@@ -896,81 +490,23 @@
                 "shadows": 0
               }
             },
-            "transition": {
-              "type": null,
-              "duration": 1500,
-              "activeOnly": false
-            },
-            "drawings": [],
-            "tokens": [],
-            "levels": [
-              {
-                "_id": "defaultLevel0000",
-                "name": "Level",
-                "elevation": {
-                  "bottom": 0,
-                  "top": 20
-                },
-                "background": {
-                  "color": "#999999",
-                  "src": null,
-                  "tint": "#ffffff",
-                  "alphaThreshold": 0.75
-                },
-                "foreground": {
-                  "src": null,
-                  "tint": "#ffffff",
-                  "alphaThreshold": 0.75
-                },
-                "fog": {
-                  "src": null,
-                  "tint": "#ffffff"
-                },
-                "textures": {
-                  "anchorX": 0.5,
-                  "anchorY": 0.5,
-                  "offsetX": 0,
-                  "offsetY": 0,
-                  "fit": "fill",
-                  "scaleX": 1,
-                  "scaleY": 1,
-                  "rotation": 0
-                },
-                "visibility": {
-                  "levels": []
-                },
-                "sort": 0,
-                "flags": {}
-              }
-            ],
-            "lights": [],
-            "notes": [],
-            "sounds": [],
+            "active": true,
             "regions": [],
-            "tiles": [],
-            "walls": [],
-            "playlist": null,
-            "playlistSound": null,
-            "journal": null,
-            "journalEntryPage": null,
-            "weather": "",
             "folder": null,
             "sort": 0,
             "ownership": {
-              "default": 0,
-              "cpvaGKk3hgoBCzCS": 3
+              "EXAMPLEID0000008": 3,
+              "default": 0
             },
-            "flags": {},
             "_stats": {
-              "coreVersion": "14.363",
-              "systemId": "dnd5e",
-              "systemVersion": "5.0.4",
-              "createdTime": 1782956906426,
-              "modifiedTime": 1782956906427,
-              "lastModifiedBy": "cpvaGKk3hgoBCzCS",
               "compendiumSource": null,
               "duplicateSource": null,
-              "exportSource": null
+              "coreVersion": "12.343",
+              "systemId": "dnd5e",
+              "systemVersion": "4.4.4",
+              "createdTime": 1735689653000,
+              "modifiedTime": 1735689606000,
+              "lastModifiedBy": "EXAMPLEID0000008"
             }
           },
           {
@@ -979,7 +515,7 @@
               "type": 1,
               "style": "solidLines",
               "thickness": 1,
-              "color": "#000000",
+              "color": "#3f51b5",
               "alpha": 0.2,
               "distance": 5,
               "units": "ft"
@@ -987,23 +523,38 @@
             "height": 1000,
             "name": "test-scene",
             "width": 1000,
-            "_id": "SM7AhDv5JgZh6IvK",
+            "_id": "EXAMPLEID0000009",
             "active": false,
             "navigation": true,
             "navOrder": 0,
+            "navName": "",
+            "background": {
+              "src": null,
+              "anchorX": 0,
+              "anchorY": 0,
+              "offsetX": 0,
+              "offsetY": 0,
+              "fit": "fill",
+              "scaleX": 1,
+              "scaleY": 1,
+              "rotation": 0,
+              "tint": "#ffffff",
+              "alphaThreshold": 0
+            },
+            "foreground": null,
+            "foregroundElevation": null,
             "thumb": null,
             "padding": 0.25,
-            "shiftX": 0,
-            "shiftY": 0,
             "initial": {
               "x": null,
               "y": null,
-              "scale": null
+              "scale": 0.5
             },
-            "initialLevel": "defaultLevel0000",
+            "backgroundColor": "#999999",
             "tokenVision": true,
             "fog": {
-              "mode": 1,
+              "exploration": true,
+              "overlay": null,
               "colors": {
                 "explored": null,
                 "unexplored": null
@@ -1043,57 +594,13 @@
                 "shadows": 0
               }
             },
-            "transition": {
-              "type": null,
-              "duration": 1500,
-              "activeOnly": false
-            },
             "drawings": [],
             "tokens": [],
-            "levels": [
-              {
-                "_id": "defaultLevel0000",
-                "name": "Level",
-                "elevation": {
-                  "bottom": 0,
-                  "top": 20
-                },
-                "background": {
-                  "color": "#999999",
-                  "src": null,
-                  "tint": "#ffffff",
-                  "alphaThreshold": 0.75
-                },
-                "foreground": {
-                  "src": null,
-                  "tint": "#ffffff",
-                  "alphaThreshold": 0.75
-                },
-                "fog": {
-                  "src": null,
-                  "tint": "#ffffff"
-                },
-                "textures": {
-                  "anchorX": 0.5,
-                  "anchorY": 0.5,
-                  "offsetX": 0,
-                  "offsetY": 0,
-                  "fit": "fill",
-                  "scaleX": 1,
-                  "scaleY": 1,
-                  "rotation": 0
-                },
-                "visibility": {
-                  "levels": []
-                },
-                "sort": 0,
-                "flags": {}
-              }
-            ],
             "lights": [],
             "notes": [],
             "sounds": [],
             "regions": [],
+            "templates": [],
             "tiles": [],
             "walls": [],
             "playlist": null,
@@ -1104,53 +611,67 @@
             "folder": null,
             "sort": 0,
             "ownership": {
-              "default": 0,
-              "cpvaGKk3hgoBCzCS": 3
+              "EXAMPLEID0000008": 3,
+              "default": 0
             },
             "flags": {},
             "_stats": {
-              "coreVersion": "14.363",
-              "systemId": "dnd5e",
-              "systemVersion": "5.0.4",
-              "createdTime": 1782956912564,
-              "modifiedTime": 1782956912564,
-              "lastModifiedBy": "cpvaGKk3hgoBCzCS",
               "compendiumSource": null,
               "duplicateSource": null,
-              "exportSource": null
+              "coreVersion": "12.343",
+              "systemId": "dnd5e",
+              "systemVersion": "4.4.4",
+              "createdTime": 1735689713000,
+              "modifiedTime": 1735689666000,
+              "lastModifiedBy": "EXAMPLEID0000008"
             }
           },
           {
             "height": 500,
             "name": "test-scene-expendable",
             "width": 500,
-            "_id": "Hk2XrjCAU9pHZ7Gc",
+            "_id": "EXAMPLEID0000010",
             "active": false,
             "navigation": true,
             "navOrder": 0,
+            "navName": "",
+            "background": {
+              "src": null,
+              "anchorX": 0,
+              "anchorY": 0,
+              "offsetX": 0,
+              "offsetY": 0,
+              "fit": "fill",
+              "scaleX": 1,
+              "scaleY": 1,
+              "rotation": 0,
+              "tint": "#ffffff",
+              "alphaThreshold": 0
+            },
+            "foreground": null,
+            "foregroundElevation": null,
             "thumb": null,
             "padding": 0.25,
-            "shiftX": 0,
-            "shiftY": 0,
             "initial": {
               "x": null,
               "y": null,
-              "scale": null
+              "scale": 0.5
             },
-            "initialLevel": "defaultLevel0000",
+            "backgroundColor": "#999999",
             "grid": {
               "type": 1,
               "size": 100,
               "style": "solidLines",
               "thickness": 1,
-              "color": "#000000",
+              "color": "#3f51b5",
               "alpha": 0.2,
               "distance": 5,
               "units": "ft"
             },
             "tokenVision": true,
             "fog": {
-              "mode": 1,
+              "exploration": true,
+              "overlay": null,
               "colors": {
                 "explored": null,
                 "unexplored": null
@@ -1190,57 +711,13 @@
                 "shadows": 0
               }
             },
-            "transition": {
-              "type": null,
-              "duration": 1500,
-              "activeOnly": false
-            },
             "drawings": [],
             "tokens": [],
-            "levels": [
-              {
-                "_id": "defaultLevel0000",
-                "name": "Level",
-                "elevation": {
-                  "bottom": 0,
-                  "top": 20
-                },
-                "background": {
-                  "color": "#999999",
-                  "src": null,
-                  "tint": "#ffffff",
-                  "alphaThreshold": 0.75
-                },
-                "foreground": {
-                  "src": null,
-                  "tint": "#ffffff",
-                  "alphaThreshold": 0.75
-                },
-                "fog": {
-                  "src": null,
-                  "tint": "#ffffff"
-                },
-                "textures": {
-                  "anchorX": 0.5,
-                  "anchorY": 0.5,
-                  "offsetX": 0,
-                  "offsetY": 0,
-                  "fit": "fill",
-                  "scaleX": 1,
-                  "scaleY": 1,
-                  "rotation": 0
-                },
-                "visibility": {
-                  "levels": []
-                },
-                "sort": 0,
-                "flags": {}
-              }
-            ],
             "lights": [],
             "notes": [],
             "sounds": [],
             "regions": [],
+            "templates": [],
             "tiles": [],
             "walls": [],
             "playlist": null,
@@ -1251,31 +728,30 @@
             "folder": null,
             "sort": 0,
             "ownership": {
-              "default": 0,
-              "cpvaGKk3hgoBCzCS": 3
+              "EXAMPLEID0000008": 3,
+              "default": 0
             },
             "flags": {},
             "_stats": {
-              "coreVersion": "14.363",
-              "systemId": "dnd5e",
-              "systemVersion": "5.0.4",
-              "createdTime": 1782956912572,
-              "modifiedTime": 1782956912573,
-              "lastModifiedBy": "cpvaGKk3hgoBCzCS",
               "compendiumSource": null,
               "duplicateSource": null,
-              "exportSource": null
+              "coreVersion": "12.343",
+              "systemId": "dnd5e",
+              "systemVersion": "4.4.4",
+              "createdTime": 1735689773000,
+              "modifiedTime": 1735689726000,
+              "lastModifiedBy": "EXAMPLEID0000008"
             }
           }
         ]
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/scene';\nconst params = {\n  clientId: 'qsl-integration-test',\n  all: 'true'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X GET 'http://localhost:3011/scene?clientId=qsl-integration-test&all=true' \\\n  -H \"x-api-key: c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796\"",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/scene'\nparams = {\n    'clientId': 'qsl-integration-test',\n    'all': 'true'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/scene';\n  const params = {\n    clientId: 'qsl-integration-test',\n    all: 'true'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/scene🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=qsl-integration-test🔤 ➡️ clientId\n  🔤all=true🔤 ➡️ all\n  🔤?🧲clientId🧲&🧲all🧲🔤 ➡️ queryString\n\n  💭 Build HTTP request\n  🔤GET /scene🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3011❌r❌nx-api-key: c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/scene';\nconst params = {\n  clientId: 'your-client-id',\n  all: 'true'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'x-api-key': 'your-api-key-here'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X GET 'http://localhost:3010/scene?clientId=your-client-id&all=true' \\\n  -H \"x-api-key: your-api-key-here\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/scene'\nparams = {\n    'clientId': 'your-client-id',\n    'all': 'true'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/scene';\n  const params = {\n    clientId: 'your-client-id',\n    all: 'true'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'x-api-key': 'your-api-key-here'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/scene🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤all=true🔤 ➡️ all\n  🔤?🧲clientId🧲&🧲all🧲🔤 ➡️ queryString\n\n  💭 Build HTTP request\n  🔤GET /scene🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
@@ -1283,13 +759,13 @@
     "method": "PUT",
     "description": "/scene - Update scene",
     "request": {
-      "url": "http://localhost:3011/scene",
+      "url": "http://localhost:3010/scene",
       "method": "PUT",
       "headers": {
-        "x-api-key": "c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796"
+        "x-api-key": "your-api-key-here"
       },
       "body": {
-        "sceneId": "SM7AhDv5JgZh6IvK",
+        "sceneId": "EXAMPLEID0000001",
         "data": {
           "name": "test-scene-updated"
         }
@@ -1299,14 +775,14 @@
       "status": 200,
       "data": {
         "type": "update-scene-result",
-        "requestId": "update-scene_1782956912583",
+        "requestId": "update-scene_1735689600000_1-0a1b2c3d",
         "data": {
           "grid": {
             "size": 100,
             "type": 1,
             "style": "solidLines",
             "thickness": 1,
-            "color": "#000000",
+            "color": "#3f51b5",
             "alpha": 0.2,
             "distance": 5,
             "units": "ft"
@@ -1314,23 +790,38 @@
           "height": 1000,
           "name": "test-scene-updated",
           "width": 1000,
-          "_id": "SM7AhDv5JgZh6IvK",
+          "_id": "EXAMPLEID0000001",
           "active": false,
           "navigation": true,
           "navOrder": 0,
+          "navName": "",
+          "background": {
+            "src": null,
+            "anchorX": 0,
+            "anchorY": 0,
+            "offsetX": 0,
+            "offsetY": 0,
+            "fit": "fill",
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "tint": "#ffffff",
+            "alphaThreshold": 0
+          },
+          "foreground": null,
+          "foregroundElevation": null,
           "thumb": null,
           "padding": 0.25,
-          "shiftX": 0,
-          "shiftY": 0,
           "initial": {
             "x": null,
             "y": null,
-            "scale": null
+            "scale": 0.5
           },
-          "initialLevel": "defaultLevel0000",
+          "backgroundColor": "#999999",
           "tokenVision": true,
           "fog": {
-            "mode": 1,
+            "exploration": true,
+            "overlay": null,
             "colors": {
               "explored": null,
               "unexplored": null
@@ -1370,57 +861,13 @@
               "shadows": 0
             }
           },
-          "transition": {
-            "type": null,
-            "duration": 1500,
-            "activeOnly": false
-          },
           "drawings": [],
           "tokens": [],
-          "levels": [
-            {
-              "_id": "defaultLevel0000",
-              "name": "Level",
-              "elevation": {
-                "bottom": 0,
-                "top": 20
-              },
-              "background": {
-                "color": "#999999",
-                "src": null,
-                "tint": "#ffffff",
-                "alphaThreshold": 0.75
-              },
-              "foreground": {
-                "src": null,
-                "tint": "#ffffff",
-                "alphaThreshold": 0.75
-              },
-              "fog": {
-                "src": null,
-                "tint": "#ffffff"
-              },
-              "textures": {
-                "anchorX": 0.5,
-                "anchorY": 0.5,
-                "offsetX": 0,
-                "offsetY": 0,
-                "fit": "fill",
-                "scaleX": 1,
-                "scaleY": 1,
-                "rotation": 0
-              },
-              "visibility": {
-                "levels": []
-              },
-              "sort": 0,
-              "flags": {}
-            }
-          ],
           "lights": [],
           "notes": [],
           "sounds": [],
           "regions": [],
+          "templates": [],
           "tiles": [],
           "walls": [],
           "playlist": null,
@@ -1431,30 +878,29 @@
           "folder": null,
           "sort": 0,
           "ownership": {
-            "default": 0,
-            "cpvaGKk3hgoBCzCS": 3
+            "EXAMPLEID0000002": 3,
+            "default": 0
           },
           "flags": {},
           "_stats": {
-            "coreVersion": "14.363",
-            "systemId": "dnd5e",
-            "systemVersion": "5.0.4",
-            "createdTime": 1782956912564,
-            "modifiedTime": 1782956912584,
-            "lastModifiedBy": "cpvaGKk3hgoBCzCS",
             "compendiumSource": null,
             "duplicateSource": null,
-            "exportSource": null
+            "coreVersion": "12.343",
+            "systemId": "dnd5e",
+            "systemVersion": "4.4.4",
+            "createdTime": 1735689653000,
+            "modifiedTime": 1735689606000,
+            "lastModifiedBy": "EXAMPLEID0000002"
           }
         }
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/scene';\nconst params = {\n  clientId: 'qsl-integration-test'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'PUT',\n  headers: {\n    'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"sceneId\": \"SM7AhDv5JgZh6IvK\",\n      \"data\": {\n        \"name\": \"test-scene-updated\"\n      }\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X PUT 'http://localhost:3011/scene?clientId=qsl-integration-test' \\\n  -H \"x-api-key: c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"sceneId\":\"SM7AhDv5JgZh6IvK\",\"data\":{\"name\":\"test-scene-updated\"}}'",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/scene'\nparams = {\n    'clientId': 'qsl-integration-test'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.put(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n    },\n    json={\n      \"sceneId\": \"SM7AhDv5JgZh6IvK\",\n      \"data\": {\n        \"name\": \"test-scene-updated\"\n      }\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/scene';\n  const params = {\n    clientId: 'qsl-integration-test'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'put',\n    headers: {\n      'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"sceneId\": \"SM7AhDv5JgZh6IvK\",\n        \"data\": {\n          \"name\": \"test-scene-updated\"\n        }\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/scene🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=qsl-integration-test🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Request body\n  🔤{\"sceneId\":\"SM7AhDv5JgZh6IvK\",\"data\":{\"name\":\"test-scene-updated\"}}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤PUT /scene🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3011❌r❌nx-api-key: c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796❌r❌nContent-Type: application/json❌r❌nContent-Length: 67❌r❌n❌r❌n🧲body🧲🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/scene';\nconst params = {\n  clientId: 'your-client-id'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'PUT',\n  headers: {\n    'x-api-key': 'your-api-key-here',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"sceneId\": \"EXAMPLEID0000001\",\n      \"data\": {\n        \"name\": \"test-scene-updated\"\n      }\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X PUT 'http://localhost:3010/scene?clientId=your-client-id' \\\n  -H \"x-api-key: your-api-key-here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"sceneId\":\"EXAMPLEID0000001\",\"data\":{\"name\":\"test-scene-updated\"}}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/scene'\nparams = {\n    'clientId': 'your-client-id'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.put(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here'\n    },\n    json={\n      \"sceneId\": \"EXAMPLEID0000001\",\n      \"data\": {\n        \"name\": \"test-scene-updated\"\n      }\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/scene';\n  const params = {\n    clientId: 'your-client-id'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'put',\n    headers: {\n      'x-api-key': 'your-api-key-here',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"sceneId\": \"EXAMPLEID0000001\",\n        \"data\": {\n          \"name\": \"test-scene-updated\"\n        }\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/scene🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Request body\n  🔤{\"sceneId\":\"EXAMPLEID0000001\",\"data\":{\"name\":\"test-scene-updated\"}}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤PUT /scene🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌nContent-Type: application/json❌r❌nContent-Length: 12❌r❌n❌r❌n🧲body🧲🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
@@ -1462,20 +908,20 @@
     "method": "POST",
     "description": "/switch-scene - Activate scene",
     "request": {
-      "url": "http://localhost:3011/switch-scene",
+      "url": "http://localhost:3010/switch-scene",
       "method": "POST",
       "headers": {
-        "x-api-key": "c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796"
+        "x-api-key": "your-api-key-here"
       },
       "body": {
-        "sceneId": "SM7AhDv5JgZh6IvK"
+        "sceneId": "EXAMPLEID0000001"
       }
     },
     "response": {
       "status": 200,
       "data": {
         "type": "switch-scene-result",
-        "requestId": "switch-scene_1782956912588",
+        "requestId": "switch-scene_1735689600000_1-0a1b2c3d",
         "success": true,
         "data": {
           "grid": {
@@ -1483,7 +929,7 @@
             "type": 1,
             "style": "solidLines",
             "thickness": 1,
-            "color": "#000000",
+            "color": "#3f51b5",
             "alpha": 0.2,
             "distance": 5,
             "units": "ft"
@@ -1491,23 +937,38 @@
           "height": 1000,
           "name": "test-scene-updated",
           "width": 1000,
-          "_id": "SM7AhDv5JgZh6IvK",
+          "_id": "EXAMPLEID0000001",
           "active": true,
           "navigation": true,
           "navOrder": 0,
+          "navName": "",
+          "background": {
+            "src": null,
+            "anchorX": 0,
+            "anchorY": 0,
+            "offsetX": 0,
+            "offsetY": 0,
+            "fit": "fill",
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotation": 0,
+            "tint": "#ffffff",
+            "alphaThreshold": 0
+          },
+          "foreground": null,
+          "foregroundElevation": null,
           "thumb": null,
           "padding": 0.25,
-          "shiftX": 0,
-          "shiftY": 0,
           "initial": {
             "x": null,
             "y": null,
-            "scale": null
+            "scale": 0.5
           },
-          "initialLevel": "defaultLevel0000",
+          "backgroundColor": "#999999",
           "tokenVision": true,
           "fog": {
-            "mode": 1,
+            "exploration": true,
+            "overlay": null,
             "colors": {
               "explored": null,
               "unexplored": null
@@ -1547,57 +1008,13 @@
               "shadows": 0
             }
           },
-          "transition": {
-            "type": null,
-            "duration": 1500,
-            "activeOnly": false
-          },
           "drawings": [],
           "tokens": [],
-          "levels": [
-            {
-              "_id": "defaultLevel0000",
-              "name": "Level",
-              "elevation": {
-                "bottom": 0,
-                "top": 20
-              },
-              "background": {
-                "color": "#999999",
-                "src": null,
-                "tint": "#ffffff",
-                "alphaThreshold": 0.75
-              },
-              "foreground": {
-                "src": null,
-                "tint": "#ffffff",
-                "alphaThreshold": 0.75
-              },
-              "fog": {
-                "src": null,
-                "tint": "#ffffff"
-              },
-              "textures": {
-                "anchorX": 0.5,
-                "anchorY": 0.5,
-                "offsetX": 0,
-                "offsetY": 0,
-                "fit": "fill",
-                "scaleX": 1,
-                "scaleY": 1,
-                "rotation": 0
-              },
-              "visibility": {
-                "levels": []
-              },
-              "sort": 0,
-              "flags": {}
-            }
-          ],
           "lights": [],
           "notes": [],
           "sounds": [],
           "regions": [],
+          "templates": [],
           "tiles": [],
           "walls": [],
           "playlist": null,
@@ -1608,30 +1025,29 @@
           "folder": null,
           "sort": 0,
           "ownership": {
-            "default": 0,
-            "cpvaGKk3hgoBCzCS": 3
+            "EXAMPLEID0000002": 3,
+            "default": 0
           },
           "flags": {},
           "_stats": {
-            "coreVersion": "14.363",
-            "systemId": "dnd5e",
-            "systemVersion": "5.0.4",
-            "createdTime": 1782956912564,
-            "modifiedTime": 1782956912596,
-            "lastModifiedBy": "cpvaGKk3hgoBCzCS",
             "compendiumSource": null,
             "duplicateSource": null,
-            "exportSource": null
+            "coreVersion": "12.343",
+            "systemId": "dnd5e",
+            "systemVersion": "4.4.4",
+            "createdTime": 1735689653000,
+            "modifiedTime": 1735689606000,
+            "lastModifiedBy": "EXAMPLEID0000002"
           }
         }
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/switch-scene';\nconst params = {\n  clientId: 'qsl-integration-test'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"sceneId\": \"SM7AhDv5JgZh6IvK\"\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X POST 'http://localhost:3011/switch-scene?clientId=qsl-integration-test' \\\n  -H \"x-api-key: c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"sceneId\":\"SM7AhDv5JgZh6IvK\"}'",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/switch-scene'\nparams = {\n    'clientId': 'qsl-integration-test'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n    },\n    json={\n      \"sceneId\": \"SM7AhDv5JgZh6IvK\"\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/switch-scene';\n  const params = {\n    clientId: 'qsl-integration-test'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"sceneId\": \"SM7AhDv5JgZh6IvK\"\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/switch-scene🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=qsl-integration-test🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Request body\n  🔤{\"sceneId\":\"SM7AhDv5JgZh6IvK\"}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /switch-scene🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3011❌r❌nx-api-key: c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796❌r❌nContent-Type: application/json❌r❌nContent-Length: 30❌r❌n❌r❌n🧲body🧲🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/switch-scene';\nconst params = {\n  clientId: 'your-client-id'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'x-api-key': 'your-api-key-here',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"sceneId\": \"EXAMPLEID0000001\"\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X POST 'http://localhost:3010/switch-scene?clientId=your-client-id' \\\n  -H \"x-api-key: your-api-key-here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"sceneId\":\"EXAMPLEID0000001\"}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/switch-scene'\nparams = {\n    'clientId': 'your-client-id'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here'\n    },\n    json={\n      \"sceneId\": \"EXAMPLEID0000001\"\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/switch-scene';\n  const params = {\n    clientId: 'your-client-id'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'x-api-key': 'your-api-key-here',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"sceneId\": \"EXAMPLEID0000001\"\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/switch-scene🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Request body\n  🔤{\"sceneId\":\"EXAMPLEID0000001\"}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /switch-scene🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌nContent-Type: application/json❌r❌nContent-Length: 12❌r❌n❌r❌n🧲body🧲🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
@@ -1639,26 +1055,26 @@
     "method": "DELETE",
     "description": "/scene - Delete scene",
     "request": {
-      "url": "http://localhost:3011/scene",
+      "url": "http://localhost:3010/scene",
       "method": "DELETE",
       "headers": {
-        "x-api-key": "c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796"
+        "x-api-key": "your-api-key-here"
       }
     },
     "response": {
       "status": 200,
       "data": {
         "type": "delete-scene-result",
-        "requestId": "delete-scene_1782956917608",
+        "requestId": "delete-scene_1735689600000_1-0a1b2c3d",
         "success": true
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/scene';\nconst params = {\n  clientId: 'qsl-integration-test',\n  sceneId: 'Hk2XrjCAU9pHZ7Gc'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'DELETE',\n  headers: {\n    'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X DELETE 'http://localhost:3011/scene?clientId=qsl-integration-test&sceneId=Hk2XrjCAU9pHZ7Gc' \\\n  -H \"x-api-key: c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796\"",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/scene'\nparams = {\n    'clientId': 'qsl-integration-test',\n    'sceneId': 'Hk2XrjCAU9pHZ7Gc'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.delete(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/scene';\n  const params = {\n    clientId: 'qsl-integration-test',\n    sceneId: 'Hk2XrjCAU9pHZ7Gc'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'delete',\n    headers: {\n      'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/scene🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=qsl-integration-test🔤 ➡️ clientId\n  🔤sceneId=Hk2XrjCAU9pHZ7Gc🔤 ➡️ sceneId\n  🔤?🧲clientId🧲&🧲sceneId🧲🔤 ➡️ queryString\n\n  💭 Build HTTP request\n  🔤DELETE /scene🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3011❌r❌nx-api-key: c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/scene';\nconst params = {\n  clientId: 'your-client-id',\n  sceneId: 'EXAMPLEID0000001'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'DELETE',\n  headers: {\n    'x-api-key': 'your-api-key-here'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X DELETE 'http://localhost:3010/scene?clientId=your-client-id&sceneId=EXAMPLEID0000001' \\\n  -H \"x-api-key: your-api-key-here\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/scene'\nparams = {\n    'clientId': 'your-client-id',\n    'sceneId': 'EXAMPLEID0000001'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.delete(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/scene';\n  const params = {\n    clientId: 'your-client-id',\n    sceneId: 'EXAMPLEID0000001'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'delete',\n    headers: {\n      'x-api-key': 'your-api-key-here'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/scene🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤sceneId=EXAMPLEID0000001🔤 ➡️ sceneId\n  🔤?🧲clientId🧲&🧲sceneId🧲🔤 ➡️ queryString\n\n  💭 Build HTTP request\n  🔤DELETE /scene🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   }
 ]

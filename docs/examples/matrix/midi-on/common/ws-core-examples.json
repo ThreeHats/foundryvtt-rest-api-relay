@@ -1,0 +1,101 @@
+[
+  {
+    "messageType": "chat-event",
+    "description": "Received chat-event via WS subscription",
+    "request": {},
+    "response": {
+      "data": {
+        "data": {
+          "data": {
+            "author": {
+              "id": "EXAMPLEID0000001",
+              "name": "Gamemaster"
+            },
+            "blind": false,
+            "content": "WS chat-event test",
+            "flags": {
+              "foundryvtt-simple-calendar": {
+                "sc-timestamps": {
+                  "id": "default",
+                  "timestamp": 1735689634
+                }
+              }
+            },
+            "flavor": "",
+            "id": "EXAMPLEID0000002",
+            "isRoll": false,
+            "rolls": [],
+            "speaker": {
+              "actor": null,
+              "scene": null,
+              "token": null
+            },
+            "style": 0,
+            "timestamp": 1735689634000,
+            "type": "base",
+            "uuid": "ChatMessage.EXAMPLEID0000002",
+            "whisper": []
+          },
+          "eventType": "create"
+        },
+        "type": "chat-event"
+      },
+      "event": "chat-create",
+      "type": "chat-event"
+    },
+    "codeExamples": {
+      "javascript": "const ws = new WebSocket('ws://localhost:3010/ws/api?clientId=YOUR_CLIENT_ID');\n\nws.onopen = () => {\n  // Send the auth message first: the token must not be in the URL\n  ws.send(JSON.stringify({ type: 'auth', token: 'YOUR_API_KEY' }));\n};\n\nws.onmessage = (event) => {\n  const data = JSON.parse(event.data);\n  if (data.type === 'connected') {\n    // Now send your request\n    ws.send(JSON.stringify({\n      \"type\": \"chat-event\",\n      \"requestId\": \"unique-id\"\n    }));\n  }\n  if (data.type === 'chat-event-result') {\n    console.log(data);\n  }\n};",
+      "python": "import asyncio\nimport websockets\nimport json\n\nasync def main():\n    uri = 'ws://localhost:3010/ws/api?clientId=YOUR_CLIENT_ID'\n    async with websockets.connect(uri) as ws:\n        # Send the auth message first: the token must not be in the URL\n        await ws.send(json.dumps({'type': 'auth', 'token': 'YOUR_API_KEY'}))\n        connected = json.loads(await ws.recv())\n        if connected.get('type') != 'connected':\n            raise Exception('Auth failed')\n        await ws.send(json.dumps({\"type\":\"chat-event\",\"requestId\":\"unique-id\"}))\n        response = await ws.recv()\n        data = json.loads(response)\n        print(data)\n\nasyncio.run(main())",
+      "typescript": "import WebSocket from 'ws';\n\nconst ws = new WebSocket('ws://localhost:3010/ws/api?clientId=YOUR_CLIENT_ID');\n\nws.on('open', () => {\n  // Send the auth message first: the token must not be in the URL\n  ws.send(JSON.stringify({ type: 'auth', token: 'YOUR_API_KEY' }));\n});\n\nws.on('message', (raw: string) => {\n  const data = JSON.parse(raw);\n  if (data.type === 'connected') {\n    // Now send your request\n    ws.send(JSON.stringify({\n      \"type\": \"chat-event\",\n      \"requestId\": \"unique-id\"\n    }));\n  }\n  if (data.type === 'chat-event-result') {\n    console.log(data);\n  }\n});"
+    }
+  },
+  {
+    "messageType": "roll-event",
+    "description": "Received roll-event via WS subscription",
+    "request": {},
+    "response": {
+      "data": {
+        "data": {
+          "blind": false,
+          "dice": [
+            {
+              "faces": 6,
+              "results": [
+                {
+                  "active": true,
+                  "result": 5
+                }
+              ]
+            }
+          ],
+          "flavor": "WS roll-event test",
+          "formula": "1d6",
+          "id": "EXAMPLEID0000001",
+          "isCritical": false,
+          "isFumble": false,
+          "messageId": "EXAMPLEID0000001",
+          "rollMode": "public",
+          "rollTotal": 5,
+          "speaker": {
+            "actor": null,
+            "scene": null,
+            "token": null
+          },
+          "timestamp": 1735689634000,
+          "user": {
+            "id": "EXAMPLEID0000002",
+            "name": "Gamemaster"
+          },
+          "whisper": []
+        },
+        "type": "roll-data"
+      },
+      "type": "roll-event"
+    },
+    "codeExamples": {
+      "javascript": "const ws = new WebSocket('ws://localhost:3010/ws/api?clientId=YOUR_CLIENT_ID');\n\nws.onopen = () => {\n  // Send the auth message first: the token must not be in the URL\n  ws.send(JSON.stringify({ type: 'auth', token: 'YOUR_API_KEY' }));\n};\n\nws.onmessage = (event) => {\n  const data = JSON.parse(event.data);\n  if (data.type === 'connected') {\n    // Now send your request\n    ws.send(JSON.stringify({\n      \"type\": \"roll-event\",\n      \"requestId\": \"unique-id\"\n    }));\n  }\n  if (data.type === 'roll-event-result') {\n    console.log(data);\n  }\n};",
+      "python": "import asyncio\nimport websockets\nimport json\n\nasync def main():\n    uri = 'ws://localhost:3010/ws/api?clientId=YOUR_CLIENT_ID'\n    async with websockets.connect(uri) as ws:\n        # Send the auth message first: the token must not be in the URL\n        await ws.send(json.dumps({'type': 'auth', 'token': 'YOUR_API_KEY'}))\n        connected = json.loads(await ws.recv())\n        if connected.get('type') != 'connected':\n            raise Exception('Auth failed')\n        await ws.send(json.dumps({\"type\":\"roll-event\",\"requestId\":\"unique-id\"}))\n        response = await ws.recv()\n        data = json.loads(response)\n        print(data)\n\nasyncio.run(main())",
+      "typescript": "import WebSocket from 'ws';\n\nconst ws = new WebSocket('ws://localhost:3010/ws/api?clientId=YOUR_CLIENT_ID');\n\nws.on('open', () => {\n  // Send the auth message first: the token must not be in the URL\n  ws.send(JSON.stringify({ type: 'auth', token: 'YOUR_API_KEY' }));\n});\n\nws.on('message', (raw: string) => {\n  const data = JSON.parse(raw);\n  if (data.type === 'connected') {\n    // Now send your request\n    ws.send(JSON.stringify({\n      \"type\": \"roll-event\",\n      \"requestId\": \"unique-id\"\n    }));\n  }\n  if (data.type === 'roll-event-result') {\n    console.log(data);\n  }\n});"
+    }
+  }
+]

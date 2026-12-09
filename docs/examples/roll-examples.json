@@ -4,10 +4,10 @@
     "method": "POST",
     "description": "/roll",
     "request": {
-      "url": "http://localhost:3011/roll",
+      "url": "http://localhost:3010/roll",
       "method": "POST",
       "headers": {
-        "x-api-key": "c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796"
+        "x-api-key": "your-api-key-here"
       },
       "body": {
         "formula": "2d20kh",
@@ -19,14 +19,17 @@
       "status": 200,
       "data": {
         "type": "roll-result",
-        "requestId": "roll_1782956918684",
+        "requestId": "roll_1735689600000_1-0a1b2c3d",
         "success": true,
         "data": {
-          "id": "manual_1782956918692_n3iweer4g58",
+          "id": "EXAMPLEID0000001",
           "chatMessageCreated": true,
+          "rollMode": "public",
+          "whisper": [],
+          "blind": false,
           "roll": {
             "formula": "2d20kh",
-            "total": 7,
+            "total": 18,
             "isCritical": false,
             "isFumble": false,
             "dice": [
@@ -34,27 +37,27 @@
                 "faces": 20,
                 "results": [
                   {
-                    "result": 3,
+                    "result": 1,
                     "active": false
                   },
                   {
-                    "result": 7,
+                    "result": 18,
                     "active": true
                   }
                 ]
               }
             ],
-            "timestamp": 1782956918692
+            "timestamp": 1735689634000
           }
         }
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/roll';\nconst params = {\n  clientId: 'qsl-integration-test'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"formula\": \"2d20kh\",\n      \"flavor\": \"Test Roll\",\n      \"createChatMessage\": true\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X POST 'http://localhost:3011/roll?clientId=qsl-integration-test' \\\n  -H \"x-api-key: c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"formula\":\"2d20kh\",\"flavor\":\"Test Roll\",\"createChatMessage\":true}'",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/roll'\nparams = {\n    'clientId': 'qsl-integration-test'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n    },\n    json={\n      \"formula\": \"2d20kh\",\n      \"flavor\": \"Test Roll\",\n      \"createChatMessage\": True\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/roll';\n  const params = {\n    clientId: 'qsl-integration-test'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"formula\": \"2d20kh\",\n        \"flavor\": \"Test Roll\",\n        \"createChatMessage\": true\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/roll🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=qsl-integration-test🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Request body\n  🔤{\"formula\":\"2d20kh\",\"flavor\":\"Test Roll\",\"createChatMessage\":true}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /roll🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3011❌r❌nx-api-key: c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796❌r❌nContent-Type: application/json❌r❌nContent-Length: 66❌r❌n❌r❌n🧲body🧲🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/roll';\nconst params = {\n  clientId: 'your-client-id'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'x-api-key': 'your-api-key-here',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"formula\": \"2d20kh\",\n      \"flavor\": \"Test Roll\",\n      \"createChatMessage\": true\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X POST 'http://localhost:3010/roll?clientId=your-client-id' \\\n  -H \"x-api-key: your-api-key-here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"formula\":\"2d20kh\",\"flavor\":\"Test Roll\",\"createChatMessage\":true}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/roll'\nparams = {\n    'clientId': 'your-client-id'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here'\n    },\n    json={\n      \"formula\": \"2d20kh\",\n      \"flavor\": \"Test Roll\",\n      \"createChatMessage\": True\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/roll';\n  const params = {\n    clientId: 'your-client-id'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'x-api-key': 'your-api-key-here',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"formula\": \"2d20kh\",\n        \"flavor\": \"Test Roll\",\n        \"createChatMessage\": true\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/roll🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Request body\n  🔤{\"formula\":\"2d20kh\",\"flavor\":\"Test Roll\",\"createChatMessage\":true}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /roll🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌nContent-Type: application/json❌r❌nContent-Length: 12❌r❌n❌r❌n🧲body🧲🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
@@ -62,25 +65,28 @@
     "method": "GET",
     "description": "/rolls",
     "request": {
-      "url": "http://localhost:3011/rolls",
+      "url": "http://localhost:3010/rolls",
       "method": "GET",
       "headers": {
-        "x-api-key": "c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796"
+        "x-api-key": "your-api-key-here"
       }
     },
     "response": {
       "status": 200,
       "data": {
         "type": "rolls-result",
-        "requestId": "rolls_1782956919197",
+        "requestId": "rolls_1735689600000_1-0a1b2c3d",
         "data": [
           {
-            "id": "manual_1782956918692_n3iweer4g58",
-            "messageId": "manual_1782956918692_n3iweer4g58",
+            "id": "EXAMPLEID0000001",
+            "messageId": "EXAMPLEID0000001",
             "user": null,
+            "rollMode": "public",
+            "whisper": [],
+            "blind": false,
             "speaker": {},
             "flavor": "Test Roll",
-            "rollTotal": 7,
+            "rollTotal": 18,
             "formula": "2d20kh",
             "isCritical": false,
             "isFumble": false,
@@ -89,50 +95,27 @@
                 "faces": 20,
                 "results": [
                   {
-                    "result": 3,
+                    "result": 1,
                     "active": false
                   },
                   {
-                    "result": 7,
+                    "result": 18,
                     "active": true
                   }
                 ]
               }
             ],
-            "timestamp": 1782956918692
-          },
-          {
-            "id": "manual_1782956906061_padve8qsacr",
-            "messageId": null,
-            "user": null,
-            "speaker": {},
-            "flavor": "",
-            "rollTotal": 6,
-            "formula": "1d20",
-            "isCritical": false,
-            "isFumble": false,
-            "dice": [
-              {
-                "faces": 20,
-                "results": [
-                  {
-                    "result": 6,
-                    "active": true
-                  }
-                ]
-              }
-            ],
-            "timestamp": 1782956906061
+            "timestamp": 1735689634000
           }
         ]
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/rolls';\nconst params = {\n  clientId: 'qsl-integration-test',\n  limit: '20'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X GET 'http://localhost:3011/rolls?clientId=qsl-integration-test&limit=20' \\\n  -H \"x-api-key: c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796\"",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/rolls'\nparams = {\n    'clientId': 'qsl-integration-test',\n    'limit': '20'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/rolls';\n  const params = {\n    clientId: 'qsl-integration-test',\n    limit: '20'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/rolls🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=qsl-integration-test🔤 ➡️ clientId\n  🔤limit=20🔤 ➡️ limit\n  🔤?🧲clientId🧲&🧲limit🧲🔤 ➡️ queryString\n\n  💭 Build HTTP request\n  🔤GET /rolls🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3011❌r❌nx-api-key: c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/rolls';\nconst params = {\n  clientId: 'your-client-id',\n  limit: '20'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'x-api-key': 'your-api-key-here'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X GET 'http://localhost:3010/rolls?clientId=your-client-id&limit=20' \\\n  -H \"x-api-key: your-api-key-here\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/rolls'\nparams = {\n    'clientId': 'your-client-id',\n    'limit': '20'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/rolls';\n  const params = {\n    clientId: 'your-client-id',\n    limit: '20'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'x-api-key': 'your-api-key-here'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/rolls🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤limit=20🔤 ➡️ limit\n  🔤?🧲clientId🧲&🧲limit🧲🔤 ➡️ queryString\n\n  💭 Build HTTP request\n  🔤GET /rolls🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
@@ -140,24 +123,27 @@
     "method": "GET",
     "description": "/lastroll",
     "request": {
-      "url": "http://localhost:3011/lastroll",
+      "url": "http://localhost:3010/lastroll",
       "method": "GET",
       "headers": {
-        "x-api-key": "c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796"
+        "x-api-key": "your-api-key-here"
       }
     },
     "response": {
       "status": 200,
       "data": {
         "type": "last-roll-result",
-        "requestId": "last-roll_1782956919200",
+        "requestId": "last-roll_1735689600000_1-0a1b2c3d",
         "data": {
-          "id": "manual_1782956918692_n3iweer4g58",
-          "messageId": "manual_1782956918692_n3iweer4g58",
+          "id": "EXAMPLEID0000001",
+          "messageId": "EXAMPLEID0000001",
           "user": null,
+          "rollMode": "public",
+          "whisper": [],
+          "blind": false,
           "speaker": {},
           "flavor": "Test Roll",
-          "rollTotal": 7,
+          "rollTotal": 18,
           "formula": "2d20kh",
           "isCritical": false,
           "isFumble": false,
@@ -166,26 +152,26 @@
               "faces": 20,
               "results": [
                 {
-                  "result": 3,
+                  "result": 1,
                   "active": false
                 },
                 {
-                  "result": 7,
+                  "result": 18,
                   "active": true
                 }
               ]
             }
           ],
-          "timestamp": 1782956918692
+          "timestamp": 1735689634000
         }
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/lastroll';\nconst params = {\n  clientId: 'qsl-integration-test'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X GET 'http://localhost:3011/lastroll?clientId=qsl-integration-test' \\\n  -H \"x-api-key: c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796\"",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/lastroll'\nparams = {\n    'clientId': 'qsl-integration-test'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/lastroll';\n  const params = {\n    clientId: 'qsl-integration-test'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/lastroll🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=qsl-integration-test🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Build HTTP request\n  🔤GET /lastroll🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3011❌r❌nx-api-key: c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/lastroll';\nconst params = {\n  clientId: 'your-client-id'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'x-api-key': 'your-api-key-here'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X GET 'http://localhost:3010/lastroll?clientId=your-client-id' \\\n  -H \"x-api-key: your-api-key-here\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/lastroll'\nparams = {\n    'clientId': 'your-client-id'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/lastroll';\n  const params = {\n    clientId: 'your-client-id'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'x-api-key': 'your-api-key-here'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/lastroll🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Build HTTP request\n  🔤GET /lastroll🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
@@ -193,10 +179,10 @@
     "method": "GET",
     "description": "/rolls/subscribe",
     "request": {
-      "url": "http://localhost:3011/rolls/subscribe?clientId=qsl-integration-test",
+      "url": "http://localhost:3010/rolls/subscribe?clientId=your-client-id",
       "method": "GET",
       "headers": {
-        "x-api-key": "c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796"
+        "x-api-key": "your-api-key-here"
       }
     },
     "response": {
@@ -204,7 +190,7 @@
       "data": {
         "event": "connected",
         "data": {
-          "clientId": "qsl-integration-test"
+          "clientId": "your-client-id"
         }
       }
     },

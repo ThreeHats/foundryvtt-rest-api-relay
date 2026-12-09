@@ -1,0 +1,61 @@
+[
+  {
+    "endpoint": "/search",
+    "method": "GET",
+    "description": "/search",
+    "request": {
+      "url": "http://localhost:3010/search",
+      "method": "GET",
+      "headers": {
+        "x-api-key": "your-api-key-here"
+      }
+    },
+    "response": {
+      "status": 200,
+      "data": {
+        "type": "search-result",
+        "requestId": "search_1735689600000_1-0a1b2c3d",
+        "filter": "documentType:Actor",
+        "results": [
+          {
+            "documentType": "Actor",
+            "folder": null,
+            "id": "EXAMPLEID0000001",
+            "name": "test-perrin (halfling monk)",
+            "package": null,
+            "packageName": null,
+            "subType": "character",
+            "uuid": "Actor.EXAMPLEID0000001",
+            "icon": "systems/dnd5e/tokens/heroes/MonkStaff.webp",
+            "journalLink": "@UUID[Actor.EXAMPLEID0000001]{test-perrin (halfling monk)}",
+            "tagline": "Actors Directory",
+            "formattedMatch": "test-perrin (halfling monk)",
+            "resultType": "WorldEntity"
+          },
+          {
+            "documentType": "Actor",
+            "folder": null,
+            "id": "EXAMPLEID0000002",
+            "name": "Updated Test Actor",
+            "package": null,
+            "packageName": null,
+            "subType": "character",
+            "uuid": "Actor.EXAMPLEID0000002",
+            "icon": "systems/dnd5e/tokens/heroes/ClericDragonborn.webp",
+            "journalLink": "@UUID[Actor.EXAMPLEID0000002]{Updated Test Actor}",
+            "tagline": "Actors Directory",
+            "formattedMatch": "Updated Test Actor",
+            "resultType": "WorldEntity"
+          }
+        ]
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/search';\nconst params = {\n  clientId: 'your-client-id',\n  filter: 'documentType:Actor',\n  excludeCompendiums: 'true'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'x-api-key': 'your-api-key-here'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X GET 'http://localhost:3010/search?clientId=your-client-id&filter=documentType%3AActor&excludeCompendiums=true' \\\n  -H \"x-api-key: your-api-key-here\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/search'\nparams = {\n    'clientId': 'your-client-id',\n    'filter': 'documentType:Actor',\n    'excludeCompendiums': 'true'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/search';\n  const params = {\n    clientId: 'your-client-id',\n    filter: 'documentType:Actor',\n    excludeCompendiums: 'true'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'x-api-key': 'your-api-key-here'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/search🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤filter=documentType:Actor🔤 ➡️ filter\n  🔤excludeCompendiums=true🔤 ➡️ excludeCompendiums\n  🔤?🧲clientId🧲&🧲filter🧲&🧲excludeCompendiums🧲🔤 ➡️ queryString\n\n  💭 Build HTTP request\n  🔤GET /search🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  }
+]

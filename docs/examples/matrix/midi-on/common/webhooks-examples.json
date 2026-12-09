@@ -1,0 +1,170 @@
+[
+  {
+    "endpoint": "/webhooks",
+    "method": "POST",
+    "description": "/webhooks",
+    "request": {
+      "url": "http://localhost:3010/webhooks",
+      "method": "POST",
+      "headers": {
+        "x-api-key": "your-api-key-here",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "url": "https://example.com/foundry-webhook-test",
+        "events": [
+          "roll",
+          "connect"
+        ],
+        "label": "integration-test"
+      }
+    },
+    "response": {
+      "status": 201,
+      "data": {
+        "secret": "your-secret-here",
+        "webhook": {
+          "consecutiveFailures": 0,
+          "createdAt": "2025-01-01T00:00:43Z",
+          "enabled": true,
+          "events": [
+            "roll",
+            "connect"
+          ],
+          "id": 1000,
+          "label": "integration-test",
+          "lastDeliveryAt": null,
+          "lastError": null,
+          "lastStatus": null,
+          "updatedAt": "2025-01-01T00:00:22Z",
+          "url": "https://example.com/foundry-webhook-test"
+        }
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/webhooks';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'x-api-key': 'your-api-key-here',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"url\": \"https://example.com/foundry-webhook-test\",\n      \"events\": [\n        \"roll\",\n        \"connect\"\n      ],\n      \"label\": \"integration-test\"\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X POST 'http://localhost:3010/webhooks' \\\n  -H \"x-api-key: your-api-key-here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"url\":\"https://example.com/foundry-webhook-test\",\"events\":[\"roll\",\"connect\"],\"label\":\"integration-test\"}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/webhooks'\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    headers={\n        'x-api-key': 'your-api-key-here',\n        'Content-Type': 'application/json'\n    },\n    json={\n      \"url\": \"https://example.com/foundry-webhook-test\",\n      \"events\": [\n        \"roll\",\n        \"connect\"\n      ],\n      \"label\": \"integration-test\"\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/webhooks';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'x-api-key': 'your-api-key-here',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"url\": \"https://example.com/foundry-webhook-test\",\n        \"events\": [\n          \"roll\",\n          \"connect\"\n        ],\n        \"label\": \"integration-test\"\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/webhooks🔤 ➡️ path\n\n  💭 Request body\n  🔤{\"url\":\"https://example.com/foundry-webhook-test\",\"events\":[\"roll\",\"connect\"],\"label\":\"integration-test\"}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /webhooks HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌nContent-Type: application/json❌r❌nContent-Length: 105❌r❌n❌r❌n{\"url\":\"https://example.com/foundry-webhook-test\",\"events\":[\"roll\",\"connect\"],\"label\":\"integration-test\"}🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  },
+  {
+    "endpoint": "/webhooks",
+    "method": "GET",
+    "description": "/webhooks",
+    "request": {
+      "url": "http://localhost:3010/webhooks",
+      "method": "GET",
+      "headers": {
+        "x-api-key": "your-api-key-here"
+      }
+    },
+    "response": {
+      "status": 200,
+      "data": {
+        "total": 1,
+        "webhooks": [
+          {
+            "consecutiveFailures": 0,
+            "createdAt": "2025-01-01T00:00:43Z",
+            "enabled": true,
+            "events": [
+              "roll",
+              "connect"
+            ],
+            "id": 1000,
+            "label": "integration-test",
+            "lastDeliveryAt": null,
+            "lastError": null,
+            "lastStatus": null,
+            "updatedAt": "2025-01-01T00:00:22Z",
+            "url": "https://example.com/foundry-webhook-test"
+          }
+        ]
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/webhooks';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'x-api-key': 'your-api-key-here'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X GET 'http://localhost:3010/webhooks' \\\n  -H \"x-api-key: your-api-key-here\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/webhooks'\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    headers={\n        'x-api-key': 'your-api-key-here'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/webhooks';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'x-api-key': 'your-api-key-here'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/webhooks🔤 ➡️ path\n\n  💭 Build HTTP request\n  🔤GET /webhooks HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  },
+  {
+    "endpoint": "/webhooks/1",
+    "method": "PATCH",
+    "description": "/webhooks/:webhookId",
+    "request": {
+      "url": "http://localhost:3010/webhooks/1",
+      "method": "PATCH",
+      "headers": {
+        "x-api-key": "your-api-key-here",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "events": [
+          "combat-start",
+          "combat-end"
+        ],
+        "label": "integration-test-updated",
+        "enabled": false
+      }
+    },
+    "response": {
+      "status": 200,
+      "data": {
+        "webhook": {
+          "consecutiveFailures": 0,
+          "createdAt": "2025-01-01T00:00:43Z",
+          "enabled": false,
+          "events": [
+            "combat-start",
+            "combat-end"
+          ],
+          "id": 1000,
+          "label": "integration-test-updated",
+          "lastDeliveryAt": null,
+          "lastError": null,
+          "lastStatus": null,
+          "updatedAt": "2025-01-01T00:00:22Z",
+          "url": "https://example.com/foundry-webhook-test"
+        }
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/webhooks/1';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'PATCH',\n  headers: {\n    'x-api-key': 'your-api-key-here',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"events\": [\n        \"combat-start\",\n        \"combat-end\"\n      ],\n      \"label\": \"integration-test-updated\",\n      \"enabled\": false\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X PATCH 'http://localhost:3010/webhooks/1' \\\n  -H \"x-api-key: your-api-key-here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"events\":[\"combat-start\",\"combat-end\"],\"label\":\"integration-test-updated\",\"enabled\":false}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/webhooks/1'\nurl = f'{base_url}{path}'\n\nresponse = requests.patch(\n    url,\n    headers={\n        'x-api-key': 'your-api-key-here',\n        'Content-Type': 'application/json'\n    },\n    json={\n      \"events\": [\n        \"combat-start\",\n        \"combat-end\"\n      ],\n      \"label\": \"integration-test-updated\",\n      \"enabled\": False\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/webhooks/1';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'patch',\n    headers: {\n      'x-api-key': 'your-api-key-here',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"events\": [\n          \"combat-start\",\n          \"combat-end\"\n        ],\n        \"label\": \"integration-test-updated\",\n        \"enabled\": false\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/webhooks/1🔤 ➡️ path\n\n  💭 Request body\n  🔤{\"events\":[\"combat-start\",\"combat-end\"],\"label\":\"integration-test-updated\",\"enabled\":false}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤PATCH /webhooks/1 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌nContent-Type: application/json❌r❌nContent-Length: 91❌r❌n❌r❌n{\"events\":[\"combat-start\",\"combat-end\"],\"label\":\"integration-test-updated\",\"enabled\":false}🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  },
+  {
+    "endpoint": "/webhooks/1",
+    "method": "DELETE",
+    "description": "/webhooks/:webhookId",
+    "request": {
+      "url": "http://localhost:3010/webhooks/1",
+      "method": "DELETE",
+      "headers": {
+        "x-api-key": "your-api-key-here"
+      }
+    },
+    "response": {
+      "status": 200,
+      "data": {
+        "message": "Webhook deleted",
+        "success": true
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/webhooks/1';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'DELETE',\n  headers: {\n    'x-api-key': 'your-api-key-here'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X DELETE 'http://localhost:3010/webhooks/1' \\\n  -H \"x-api-key: your-api-key-here\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/webhooks/1'\nurl = f'{base_url}{path}'\n\nresponse = requests.delete(\n    url,\n    headers={\n        'x-api-key': 'your-api-key-here'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/webhooks/1';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'delete',\n    headers: {\n      'x-api-key': 'your-api-key-here'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/webhooks/1🔤 ➡️ path\n\n  💭 Build HTTP request\n  🔤DELETE /webhooks/1 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  }
+]

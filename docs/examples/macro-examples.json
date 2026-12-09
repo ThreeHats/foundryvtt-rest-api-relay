@@ -4,21 +4,109 @@
     "method": "GET",
     "description": "/macros",
     "request": {
-      "url": "http://localhost:3011/macros",
+      "url": "http://localhost:3010/macros",
       "method": "GET",
       "headers": {
-        "x-api-key": "c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796"
+        "x-api-key": "your-api-key-here"
       }
     },
     "response": {
       "status": 200,
       "data": {
         "type": "macros-result",
-        "requestId": "macros_1782956928928",
+        "requestId": "macros_1735689600000_1-0a1b2c3d",
         "macros": [
           {
-            "uuid": "Macro.7zDXWfoXIJPrJ7uh",
-            "id": "7zDXWfoXIJPrJ7uh",
+            "uuid": "Macro.EXAMPLEID0000001",
+            "id": "EXAMPLEID0000001",
+            "name": "MidiQOL.showTroubleShooter",
+            "type": "script",
+            "author": "Gamemaster",
+            "command": "new MidiQOL.TroubleShooter().render(true)",
+            "img": "icons/svg/dice-target.svg",
+            "scope": "global",
+            "canExecute": true
+          },
+          {
+            "uuid": "Macro.EXAMPLEID0000002",
+            "id": "EXAMPLEID0000002",
+            "name": "MidiQOL.exportTroubleShooterData",
+            "type": "script",
+            "author": "Gamemaster",
+            "command": "MidiQOL.TroubleShooter.exportTroubleShooterData()",
+            "img": "icons/svg/dice-target.svg",
+            "scope": "global",
+            "canExecute": true
+          },
+          {
+            "uuid": "Macro.EXAMPLEID0000003",
+            "id": "EXAMPLEID0000003",
+            "name": "MidiQOL.GMShowPlayerDamageCards",
+            "type": "script",
+            "author": "Gamemaster",
+            "command": "const matches = document.querySelectorAll(\".midi-qol-player-damage-card\");\n\tmatches.forEach(element => {\n\tlet target = element.parentElement.parentElement.parentElement;\n\ttarget.style.display = \"inherit\";\n\t})",
+            "img": "icons/svg/dice-target.svg",
+            "scope": "global",
+            "canExecute": true
+          },
+          {
+            "uuid": "Macro.EXAMPLEID0000004",
+            "id": "EXAMPLEID0000004",
+            "name": "DAE: Clear Scene DAE Passive Effects",
+            "type": "script",
+            "author": "Gamemaster",
+            "command": "await game.modules?.get(\"dae\").api.removeScenePassiveEffects()",
+            "img": "icons/svg/dice-target.svg",
+            "scope": "global",
+            "canExecute": true
+          },
+          {
+            "uuid": "Macro.EXAMPLEID0000005",
+            "id": "EXAMPLEID0000005",
+            "name": "DAE: Clear All Actors DAE Passive Effects",
+            "type": "script",
+            "author": "Gamemaster",
+            "command": "await game.modules?.get(\"dae\").api.removeActorsPassiveEffects()",
+            "img": "icons/svg/dice-target.svg",
+            "scope": "global",
+            "canExecute": true
+          },
+          {
+            "uuid": "Macro.EXAMPLEID0000006",
+            "id": "EXAMPLEID0000006",
+            "name": "DAE: Clear All Compendium DAE Passive Effects",
+            "type": "script",
+            "author": "Gamemaster",
+            "command": "await game.modules?.get(\"dae\").api.removeCompendiaPassiveEffects()",
+            "img": "icons/svg/dice-target.svg",
+            "scope": "global",
+            "canExecute": true
+          },
+          {
+            "uuid": "Macro.EXAMPLEID0000007",
+            "id": "EXAMPLEID0000007",
+            "name": "DAE: Clear All Scenes DAE Passive Effects",
+            "type": "script",
+            "author": "Gamemaster",
+            "command": "await game.modules?.get(\"dae\").api.removeAllScenesPassiveEffects()",
+            "img": "icons/svg/dice-target.svg",
+            "scope": "global",
+            "canExecute": true
+          },
+          {
+            "uuid": "Macro.EXAMPLEID0000008",
+            "id": "EXAMPLEID0000008",
+            "name": "DAE: Create Sample DAEConditionalEffects",
+            "type": "script",
+            "author": "Gamemaster",
+            "command": "itemData = await foundry.utils.fetchJsonWithTimeout('modules/dae/data/DAEConditionalEffects.json');\n        CONFIG.Item.documentClass.create([itemData]);",
+            "img": "icons/svg/dice-target.svg",
+            "scope": "global",
+            "canExecute": true
+          },
+          {
+            "uuid": "Macro.EXAMPLEID0000009",
+            "id": "EXAMPLEID0000009",
             "name": "test-macro",
             "type": "script",
             "author": "Gamemaster",
@@ -31,22 +119,22 @@
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/macros';\nconst params = {\n  clientId: 'qsl-integration-test'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X GET 'http://localhost:3011/macros?clientId=qsl-integration-test' \\\n  -H \"x-api-key: c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796\"",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/macros'\nparams = {\n    'clientId': 'qsl-integration-test'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/macros';\n  const params = {\n    clientId: 'qsl-integration-test'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/macros🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=qsl-integration-test🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Build HTTP request\n  🔤GET /macros🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3011❌r❌nx-api-key: c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/macros';\nconst params = {\n  clientId: 'your-client-id'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'x-api-key': 'your-api-key-here'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X GET 'http://localhost:3010/macros?clientId=your-client-id' \\\n  -H \"x-api-key: your-api-key-here\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/macros'\nparams = {\n    'clientId': 'your-client-id'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/macros';\n  const params = {\n    clientId: 'your-client-id'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'x-api-key': 'your-api-key-here'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/macros🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Build HTTP request\n  🔤GET /macros🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
-    "endpoint": "/macro/Macro.7zDXWfoXIJPrJ7uh/execute",
+    "endpoint": "/macro/Macro.EXAMPLEID0000001/execute",
     "method": "POST",
     "description": "/macro/:uuid/execute",
     "request": {
-      "url": "http://localhost:3011/macro/Macro.7zDXWfoXIJPrJ7uh/execute",
+      "url": "http://localhost:3010/macro/Macro.EXAMPLEID0000001/execute",
       "method": "POST",
       "headers": {
-        "x-api-key": "c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796"
+        "x-api-key": "your-api-key-here"
       },
       "body": {
         "args": {
@@ -60,8 +148,8 @@
       "status": 200,
       "data": {
         "type": "macro-execute-result",
-        "requestId": "macro-execute_1782956928931",
-        "uuid": "Macro.7zDXWfoXIJPrJ7uh",
+        "requestId": "macro-execute_1735689600000_1-0a1b2c3d",
+        "uuid": "Macro.EXAMPLEID0000001",
         "success": true,
         "result": {
           "success": true,
@@ -71,11 +159,91 @@
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/macro/Macro.7zDXWfoXIJPrJ7uh/execute';\nconst params = {\n  clientId: 'qsl-integration-test'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"args\": {\n        \"targetName\": \"Goblin\",\n        \"damage\": 100000,\n        \"effect\": \"poison\"\n      }\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X POST 'http://localhost:3011/macro/Macro.7zDXWfoXIJPrJ7uh/execute?clientId=qsl-integration-test' \\\n  -H \"x-api-key: c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"args\":{\"targetName\":\"Goblin\",\"damage\":100000,\"effect\":\"poison\"}}'",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/macro/Macro.7zDXWfoXIJPrJ7uh/execute'\nparams = {\n    'clientId': 'qsl-integration-test'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n    },\n    json={\n      \"args\": {\n        \"targetName\": \"Goblin\",\n        \"damage\": 100000,\n        \"effect\": \"poison\"\n      }\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/macro/Macro.7zDXWfoXIJPrJ7uh/execute';\n  const params = {\n    clientId: 'qsl-integration-test'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"args\": {\n          \"targetName\": \"Goblin\",\n          \"damage\": 100000,\n          \"effect\": \"poison\"\n        }\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/macro/Macro.7zDXWfoXIJPrJ7uh/execute🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=qsl-integration-test🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Request body\n  🔤{\"args\":{\"targetName\":\"Goblin\",\"damage\":100000,\"effect\":\"poison\"}}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /macro/Macro.7zDXWfoXIJPrJ7uh/execute🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3011❌r❌nx-api-key: c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796❌r❌nContent-Type: application/json❌r❌nContent-Length: 66❌r❌n❌r❌n🧲body🧲🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/macro/Macro.EXAMPLEID0000001/execute';\nconst params = {\n  clientId: 'your-client-id'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'x-api-key': 'your-api-key-here',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"args\": {\n        \"targetName\": \"Goblin\",\n        \"damage\": 100000,\n        \"effect\": \"poison\"\n      }\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X POST 'http://localhost:3010/macro/Macro.EXAMPLEID0000001/execute?clientId=your-client-id' \\\n  -H \"x-api-key: your-api-key-here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"args\":{\"targetName\":\"Goblin\",\"damage\":100000,\"effect\":\"poison\"}}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/macro/Macro.EXAMPLEID0000001/execute'\nparams = {\n    'clientId': 'your-client-id'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here'\n    },\n    json={\n      \"args\": {\n        \"targetName\": \"Goblin\",\n        \"damage\": 100000,\n        \"effect\": \"poison\"\n      }\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/macro/Macro.EXAMPLEID0000001/execute';\n  const params = {\n    clientId: 'your-client-id'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'x-api-key': 'your-api-key-here',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"args\": {\n          \"targetName\": \"Goblin\",\n          \"damage\": 100000,\n          \"effect\": \"poison\"\n        }\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/macro/Macro.EXAMPLEID0000001/execute🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Request body\n  🔤{\"args\":{\"targetName\":\"Goblin\",\"damage\":100000,\"effect\":\"poison\"}}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /macro/Macro.EXAMPLEID0000001/execute🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌nContent-Type: application/json❌r❌nContent-Length: 12❌r❌n❌r❌n🧲body🧲🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  },
+  {
+    "endpoint": "/macro/Macro.EXAMPLEID0000001/execute",
+    "method": "POST",
+    "description": "/macro/:uuid/execute",
+    "request": {
+      "url": "http://localhost:3010/macro/Macro.EXAMPLEID0000001/execute",
+      "method": "POST",
+      "headers": {
+        "x-api-key": "your-api-key-here"
+      },
+      "body": {
+        "args": {
+          "targetName": "Goblin",
+          "damage": 100000,
+          "effect": "poison"
+        }
+      }
+    },
+    "response": {
+      "status": 200,
+      "data": {
+        "type": "macro-execute-result",
+        "requestId": "macro-execute_1735689600000_1-0a1b2c3d",
+        "uuid": "Macro.EXAMPLEID0000001",
+        "success": true,
+        "result": {
+          "success": true,
+          "damageDealt": 100000,
+          "target": "Goblin"
+        }
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/macro/Macro.EXAMPLEID0000001/execute';\nconst params = {\n  clientId: 'your-client-id'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'x-api-key': 'your-api-key-here',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"args\": {\n        \"targetName\": \"Goblin\",\n        \"damage\": 100000,\n        \"effect\": \"poison\"\n      }\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X POST 'http://localhost:3010/macro/Macro.EXAMPLEID0000001/execute?clientId=your-client-id' \\\n  -H \"x-api-key: your-api-key-here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"args\":{\"targetName\":\"Goblin\",\"damage\":100000,\"effect\":\"poison\"}}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/macro/Macro.EXAMPLEID0000001/execute'\nparams = {\n    'clientId': 'your-client-id'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here'\n    },\n    json={\n      \"args\": {\n        \"targetName\": \"Goblin\",\n        \"damage\": 100000,\n        \"effect\": \"poison\"\n      }\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/macro/Macro.EXAMPLEID0000001/execute';\n  const params = {\n    clientId: 'your-client-id'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'x-api-key': 'your-api-key-here',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"args\": {\n          \"targetName\": \"Goblin\",\n          \"damage\": 100000,\n          \"effect\": \"poison\"\n        }\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/macro/Macro.EXAMPLEID0000001/execute🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Request body\n  🔤{\"args\":{\"targetName\":\"Goblin\",\"damage\":100000,\"effect\":\"poison\"}}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /macro/Macro.EXAMPLEID0000001/execute🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌nContent-Type: application/json❌r❌nContent-Length: 12❌r❌n❌r❌n🧲body🧲🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  },
+  {
+    "endpoint": "/macro/Macro.EXAMPLEID0000001/execute",
+    "method": "POST",
+    "description": "/macro/:uuid/execute",
+    "request": {
+      "url": "http://localhost:3010/macro/Macro.EXAMPLEID0000001/execute",
+      "method": "POST",
+      "headers": {
+        "x-api-key": "your-api-key-here"
+      },
+      "body": {
+        "args": {
+          "targetName": "Goblin",
+          "damage": 100000,
+          "effect": "poison"
+        }
+      }
+    },
+    "response": {
+      "status": 200,
+      "data": {
+        "type": "macro-execute-result",
+        "requestId": "macro-execute_1735689600000_1-0a1b2c3d",
+        "uuid": "Macro.EXAMPLEID0000001",
+        "success": true,
+        "result": {
+          "success": true,
+          "damageDealt": 100000,
+          "target": "Goblin"
+        }
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/macro/Macro.EXAMPLEID0000001/execute';\nconst params = {\n  clientId: 'your-client-id'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'x-api-key': 'your-api-key-here',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"args\": {\n        \"targetName\": \"Goblin\",\n        \"damage\": 100000,\n        \"effect\": \"poison\"\n      }\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X POST 'http://localhost:3010/macro/Macro.EXAMPLEID0000001/execute?clientId=your-client-id' \\\n  -H \"x-api-key: your-api-key-here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"args\":{\"targetName\":\"Goblin\",\"damage\":100000,\"effect\":\"poison\"}}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/macro/Macro.EXAMPLEID0000001/execute'\nparams = {\n    'clientId': 'your-client-id'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here'\n    },\n    json={\n      \"args\": {\n        \"targetName\": \"Goblin\",\n        \"damage\": 100000,\n        \"effect\": \"poison\"\n      }\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/macro/Macro.EXAMPLEID0000001/execute';\n  const params = {\n    clientId: 'your-client-id'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'x-api-key': 'your-api-key-here',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"args\": {\n          \"targetName\": \"Goblin\",\n          \"damage\": 100000,\n          \"effect\": \"poison\"\n        }\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/macro/Macro.EXAMPLEID0000001/execute🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Request body\n  🔤{\"args\":{\"targetName\":\"Goblin\",\"damage\":100000,\"effect\":\"poison\"}}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /macro/Macro.EXAMPLEID0000001/execute🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌nContent-Type: application/json❌r❌nContent-Length: 12❌r❌n❌r❌n🧲body🧲🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   }
 ]

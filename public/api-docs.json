@@ -35,6 +35,12 @@
           "type": "boolean"
         },
         {
+          "description": "Comma list of the fields to return, as dot paths, for example `name,system.attributes.hp,items.name`. A path that goes through an array applies to each element: `items.name` gives the name of each item. The response keeps `_id` and `uuid` at the top level and in each array element. The module ignores a path that the entity does not have. With `selected=true`, the list applies to each entity. Limits: 50 paths, and 200 characters for each path. Needs module 4.0.0",
+          "location": "query",
+          "name": "fields",
+          "type": "string"
+        },
+        {
           "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
           "location": "query/body",
           "name": "userId",
@@ -42,7 +48,438 @@
         }
       ],
       "path": "/get",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "entity:read"
+    },
+    {
+      "description": "List all rollable tables",
+      "method": "GET",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/tables",
+      "requiredParameters": [],
+      "x-required-scope": "entity:read"
+    },
+    {
+      "description": "Get a rollable table",
+      "method": "GET",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/tables/:tableId",
+      "requiredParameters": [
+        {
+          "description": "ID or name of the rollable table",
+          "location": "path",
+          "name": "tableId",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "entity:read"
+    },
+    {
+      "description": "Get the results of a rollable table",
+      "method": "GET",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/tables/:tableId/results",
+      "requiredParameters": [
+        {
+          "description": "ID or name of the rollable table",
+          "location": "path",
+          "name": "tableId",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "entity:read"
+    },
+    {
+      "description": "List all compendium packs",
+      "method": "GET",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/compendium",
+      "requiredParameters": [],
+      "x-required-scope": "entity:read"
+    },
+    {
+      "description": "Get the compendium index",
+      "method": "GET",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Document type of the index to read: Actor (default) or Item",
+          "location": "query",
+          "name": "documentType",
+          "type": "string"
+        },
+        {
+          "description": "Case-insensitive name substring filter",
+          "location": "query",
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "description": "Only entries from this pack ID",
+          "location": "query",
+          "name": "pack",
+          "type": "string"
+        },
+        {
+          "description": "Creature type filter (e.g. dragon, undead; dnd5e Actor index)",
+          "location": "query",
+          "name": "creatureType",
+          "type": "string"
+        },
+        {
+          "description": "Size filter (e.g. tiny, sm, med, lg, huge, grg; dnd5e Actor index)",
+          "location": "query",
+          "name": "size",
+          "type": "string"
+        },
+        {
+          "description": "Minimum challenge rating (dnd5e Actor index)",
+          "location": "query",
+          "name": "crMin",
+          "type": "number"
+        },
+        {
+          "description": "Maximum challenge rating (dnd5e Actor index)",
+          "location": "query",
+          "name": "crMax",
+          "type": "number"
+        },
+        {
+          "description": "Only legendary (true) or non-legendary (false) creatures (dnd5e Actor index)",
+          "location": "query",
+          "name": "legendary",
+          "type": "boolean"
+        },
+        {
+          "description": "Only spellcasters (true) or non-spellcasters (false) (dnd5e Actor index)",
+          "location": "query",
+          "name": "spellcasting",
+          "type": "boolean"
+        },
+        {
+          "description": "Item subtype filter (e.g. weapon, spell; Item index)",
+          "location": "query",
+          "name": "itemType",
+          "type": "string"
+        },
+        {
+          "description": "Rarity filter, e.g. common, rare, veryRare, legendary (dnd5e Item index)",
+          "location": "query",
+          "name": "rarity",
+          "type": "string"
+        },
+        {
+          "description": "Exact spell level (dnd5e Item index)",
+          "location": "query",
+          "name": "spellLevel",
+          "type": "number"
+        },
+        {
+          "description": "Only items that require attunement (true) or do not (false) (dnd5e Item index)",
+          "location": "query",
+          "name": "requiresAttunement",
+          "type": "boolean"
+        },
+        {
+          "description": "Maximum price in the item's denomination (dnd5e Item index)",
+          "location": "query",
+          "name": "priceMax",
+          "type": "number"
+        },
+        {
+          "description": "Maximum weight (dnd5e Item index)",
+          "location": "query",
+          "name": "weightMax",
+          "type": "number"
+        },
+        {
+          "description": "Maximum number of entries to return (default 200, capped at 1000)",
+          "location": "query",
+          "name": "limit",
+          "type": "number"
+        },
+        {
+          "description": "Number of matching entries to skip before the page starts, a non-negative integer (default: 0)",
+          "location": "query",
+          "name": "offset",
+          "type": "number"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/compendium/index",
+      "requiredParameters": [],
+      "x-required-scope": "entity:read"
+    },
+    {
+      "description": "Get a document from a compendium pack",
+      "method": "GET",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/compendium/:pack/:id",
+      "requiredParameters": [
+        {
+          "description": "Compendium pack collection ID (e.g. dnd5e.monsters)",
+          "location": "path",
+          "name": "pack",
+          "type": "string"
+        },
+        {
+          "description": "Document ID or exact name within the pack",
+          "location": "path",
+          "name": "id",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "entity:read"
+    },
+    {
+      "description": "Get lightweight actor summaries",
+      "method": "GET",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Only actors of this type (e.g. character, npc)",
+          "location": "query",
+          "name": "actorType",
+          "type": "string"
+        },
+        {
+          "description": "Maximum number of actors to return (default 200, maximum 1000)",
+          "location": "query",
+          "name": "limit",
+          "type": "number"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/actors/summary",
+      "requiredParameters": [],
+      "x-required-scope": "entity:read"
+    },
+    {
+      "description": "Get document ownership",
+      "method": "GET",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/ownership",
+      "requiredParameters": [
+        {
+          "description": "Full UUID of the document to read (Actor.xyz, Item.abc, JournalEntry.def, ...)",
+          "location": "query",
+          "name": "uuid",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "entity:read"
+    },
+    {
+      "description": "Filter documents by system-aware criteria",
+      "method": "POST",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Where to search: world (default), actors (items embedded in actors; Item only), all (world plus actors; Item only), or compendium (the pre-built index)",
+          "location": "body",
+          "name": "scope",
+          "type": "string"
+        },
+        {
+          "description": "Criteria object, e.g. {\"crMin\":5}; unknown keys are rejected. Generic keys: name, actorType/itemType. System keys (dnd5e) for actors: crMin, crMax, creatureType, size, disposition, hpMin, hpMax, acMin, acMax, abilities; for items: rarity, spellLevel, requiresAttunement, priceMax, weightMax",
+          "location": "body",
+          "name": "criteria",
+          "type": "object"
+        },
+        {
+          "description": "Maximum number of results to return (default: 100, capped at 1000)",
+          "location": "body/query",
+          "name": "limit",
+          "type": "number"
+        },
+        {
+          "description": "Number of matching results to skip before the page starts, a non-negative integer (default: 0)",
+          "location": "body/query",
+          "name": "offset",
+          "type": "number"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/filter",
+      "requiredParameters": [
+        {
+          "description": "Document type to filter: Actor or Item",
+          "location": "body",
+          "name": "documentType",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "entity:read"
+    },
+    {
+      "description": "List the pages of a journal entry",
+      "method": "GET",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/journals/:uuid/pages",
+      "requiredParameters": [
+        {
+          "description": "UUID of the JournalEntry",
+          "location": "path",
+          "name": "uuid",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "entity:read"
+    },
+    {
+      "description": "Get one journal page",
+      "method": "GET",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/journals/:uuid/pages/:pageId",
+      "requiredParameters": [
+        {
+          "description": "UUID of the JournalEntry",
+          "location": "path",
+          "name": "uuid",
+          "type": "string"
+        },
+        {
+          "description": "ID of the page within the entry",
+          "location": "path",
+          "name": "pageId",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "entity:read"
     },
     {
       "description": "Create a new entity",
@@ -55,7 +492,7 @@
           "type": "string"
         },
         {
-          "description": "Optional folder UUID to place the new entity in",
+          "description": "ID of the folder for the new entity, for example `Xyz123AbCdEfGhIj`. This parameter wins over a `folder` field inside `data`. Without this parameter, module 4.0.0 uses the `folder` field inside `data`. With no folder in the request, the new entity has no folder. Module 4.0.0 accepts the folder ID and the folder UUID (`Folder.Xyz123AbCdEfGhIj`), in this parameter and in the `folder` field inside `data`. For module 3.4.1, give the ID, not the UUID: remove `Folder.` from a folder UUID",
           "location": "body",
           "name": "folder",
           "type": "string"
@@ -93,7 +530,8 @@
           "name": "data",
           "type": "object"
         }
-      ]
+      ],
+      "x-required-scope": "entity:write"
     },
     {
       "description": "Update an entity",
@@ -138,7 +576,8 @@
           "name": "data",
           "type": "object"
         }
-      ]
+      ],
+      "x-required-scope": "entity:write"
     },
     {
       "description": "Delete an entity",
@@ -170,7 +609,8 @@
         }
       ],
       "path": "/delete",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "entity:write"
     },
     {
       "description": "Give an item to another entity",
@@ -226,7 +666,8 @@
         }
       ],
       "path": "/give",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "entity:write"
     },
     {
       "description": "Remove an item from an entity",
@@ -276,7 +717,105 @@
         }
       ],
       "path": "/remove",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "entity:write"
+    },
+    {
+      "description": "Add an item to an actor",
+      "method": "POST",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "UUID of the actor to add the item to (optional if actorName provided)",
+          "location": "body/query",
+          "name": "actorUuid",
+          "type": "string"
+        },
+        {
+          "description": "Name of the actor (optional if actorUuid provided)",
+          "location": "body/query",
+          "name": "actorName",
+          "type": "string"
+        },
+        {
+          "description": "UUID of the source item, from the world or a compendium (optional if itemName provided)",
+          "location": "body/query",
+          "name": "itemUuid",
+          "type": "string"
+        },
+        {
+          "description": "Name of the source item, matched via the search index (optional if itemUuid provided)",
+          "location": "body/query",
+          "name": "itemName",
+          "type": "string"
+        },
+        {
+          "description": "Quantity to add (default: 1)",
+          "location": "body/query",
+          "name": "quantity",
+          "type": "number"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/add-item",
+      "requiredParameters": [],
+      "x-required-scope": "entity:write"
+    },
+    {
+      "description": "Add or adjust a named resource on an actor",
+      "method": "POST",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "UUID of the actor (optional if actorName provided)",
+          "location": "body/query",
+          "name": "actorUuid",
+          "type": "string"
+        },
+        {
+          "description": "Name of the actor (optional if actorUuid provided)",
+          "location": "body/query",
+          "name": "actorName",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/add-resource",
+      "requiredParameters": [
+        {
+          "description": "Name of the resource to add or adjust",
+          "location": "body/query",
+          "name": "resourceName",
+          "type": "string"
+        },
+        {
+          "description": "Amount to add (positive) or remove (negative)",
+          "location": "body/query",
+          "name": "amount",
+          "type": "number"
+        }
+      ],
+      "x-required-scope": "entity:write"
     },
     {
       "description": "Decrease an attribute",
@@ -321,7 +860,8 @@
           "name": "amount",
           "type": "number"
         }
-      ]
+      ],
+      "x-required-scope": "entity:write"
     },
     {
       "description": "Increase an attribute",
@@ -366,7 +906,8 @@
           "name": "amount",
           "type": "number"
         }
-      ]
+      ],
+      "x-required-scope": "entity:write"
     },
     {
       "description": "Kill an entity",
@@ -398,7 +939,580 @@
         }
       ],
       "path": "/kill",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "entity:write"
+    },
+    {
+      "description": "Create a rollable table",
+      "method": "POST",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Description of the table",
+          "location": "body",
+          "name": "description",
+          "type": "string"
+        },
+        {
+          "description": "Dice formula used to roll on the table (e.g., \"1d20\")",
+          "location": "body",
+          "name": "formula",
+          "type": "string"
+        },
+        {
+          "description": "Whether drawn results remain available for future draws",
+          "location": "body",
+          "name": "replacement",
+          "type": "boolean"
+        },
+        {
+          "description": "Whether rolls on this table are posted to chat",
+          "location": "body",
+          "name": "displayRoll",
+          "type": "boolean"
+        },
+        {
+          "description": "Image path for the table",
+          "location": "body",
+          "name": "img",
+          "type": "string"
+        },
+        {
+          "description": "Array of table result objects (text, weight, range, etc.)",
+          "location": "body",
+          "name": "results",
+          "type": "array"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/tables",
+      "requiredParameters": [
+        {
+          "description": "Name of the new table",
+          "location": "body",
+          "name": "name",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "entity:write"
+    },
+    {
+      "description": "Update a rollable table",
+      "method": "PATCH",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/tables/:tableId",
+      "requiredParameters": [
+        {
+          "description": "ID or name of the rollable table",
+          "location": "path",
+          "name": "tableId",
+          "type": "string"
+        },
+        {
+          "description": "Object containing the table fields to update",
+          "location": "body",
+          "name": "data",
+          "type": "object"
+        }
+      ],
+      "x-required-scope": "entity:write"
+    },
+    {
+      "description": "Delete a rollable table",
+      "method": "DELETE",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/tables/:tableId",
+      "requiredParameters": [
+        {
+          "description": "ID or name of the rollable table",
+          "location": "path",
+          "name": "tableId",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "entity:write"
+    },
+    {
+      "description": "Reset a rollable table",
+      "method": "POST",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/tables/:tableId/reset",
+      "requiredParameters": [
+        {
+          "description": "ID or name of the rollable table",
+          "location": "path",
+          "name": "tableId",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "entity:write"
+    },
+    {
+      "description": "Set document ownership",
+      "method": "PUT",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Full UUID of one document to update. Pass exactly one of uuid, uuids, selector",
+          "location": "body",
+          "name": "uuid",
+          "type": "string"
+        },
+        {
+          "description": "Full UUIDs of the documents to update. Pass exactly one of uuid, uuids, selector",
+          "location": "body",
+          "name": "uuids",
+          "type": "array"
+        },
+        {
+          "description": "Actor selector: \"party\" (all character actors) or \"friendly-npcs\" (non-character actors with a FRIENDLY prototype token). Pass exactly one of uuid, uuids, selector",
+          "location": "body",
+          "name": "selector",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/ownership",
+      "requiredParameters": [
+        {
+          "description": "User ID or name to grant the level to, or \"default\" for the document's fallback level",
+          "location": "body",
+          "name": "targetUserId",
+          "type": "string"
+        },
+        {
+          "description": "Ownership level: NONE, LIMITED, OBSERVER, OWNER or 0-3",
+          "location": "body",
+          "name": "level",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "entity:write"
+    },
+    {
+      "description": "Clear document ownership",
+      "method": "DELETE",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Full UUID of one document to clear. Pass exactly one of uuid, uuids, selector",
+          "location": "query",
+          "name": "uuid",
+          "type": "string"
+        },
+        {
+          "description": "Full UUIDs of the documents to clear. Pass exactly one of uuid, uuids, selector",
+          "location": "body",
+          "name": "uuids",
+          "type": "array"
+        },
+        {
+          "description": "Actor selector: \"party\" or \"friendly-npcs\". Pass exactly one of uuid, uuids, selector",
+          "location": "query",
+          "name": "selector",
+          "type": "string"
+        },
+        {
+          "description": "User ID or name whose ownership entry is removed. Omit to remove every per-user entry. \"default\" is not a valid target",
+          "location": "query",
+          "name": "targetUserId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/ownership",
+      "requiredParameters": [],
+      "x-required-scope": "entity:write"
+    },
+    {
+      "description": "Create a journal page",
+      "method": "POST",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Page type: text (default), image, pdf, video",
+          "location": "body",
+          "name": "pageType",
+          "type": "string"
+        },
+        {
+          "description": "Body for a text page",
+          "location": "body",
+          "name": "content",
+          "type": "string"
+        },
+        {
+          "description": "Text page format: html (default) or markdown",
+          "location": "body",
+          "name": "format",
+          "type": "string"
+        },
+        {
+          "description": "Path or URL to the file; required for image, pdf and video pages",
+          "location": "body",
+          "name": "src",
+          "type": "string"
+        },
+        {
+          "description": "Caption for an image page",
+          "location": "body",
+          "name": "caption",
+          "type": "string"
+        },
+        {
+          "description": "Sort order within the entry",
+          "location": "body",
+          "name": "sort",
+          "type": "number"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/journals/:uuid/pages",
+      "requiredParameters": [
+        {
+          "description": "UUID of the JournalEntry",
+          "location": "path",
+          "name": "uuid",
+          "type": "string"
+        },
+        {
+          "description": "Page name",
+          "location": "body",
+          "name": "name",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "entity:write"
+    },
+    {
+      "description": "Update or append to a journal page",
+      "method": "PATCH",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "New page name",
+          "location": "body",
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "description": "Body to write (text pages only)",
+          "location": "body",
+          "name": "content",
+          "type": "string"
+        },
+        {
+          "description": "New file path or URL (image, pdf and video pages only)",
+          "location": "body",
+          "name": "src",
+          "type": "string"
+        },
+        {
+          "description": "New caption for an image page",
+          "location": "body",
+          "name": "caption",
+          "type": "string"
+        },
+        {
+          "description": "New sort order within the entry",
+          "location": "body",
+          "name": "sort",
+          "type": "number"
+        },
+        {
+          "description": "replace (default) or append",
+          "location": "body",
+          "name": "mode",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/journals/:uuid/pages/:pageId",
+      "requiredParameters": [
+        {
+          "description": "UUID of the JournalEntry",
+          "location": "path",
+          "name": "uuid",
+          "type": "string"
+        },
+        {
+          "description": "ID of the page within the entry",
+          "location": "path",
+          "name": "pageId",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "entity:write"
+    },
+    {
+      "description": "Delete a journal page",
+      "method": "DELETE",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/journals/:uuid/pages/:pageId",
+      "requiredParameters": [
+        {
+          "description": "UUID of the JournalEntry",
+          "location": "path",
+          "name": "uuid",
+          "type": "string"
+        },
+        {
+          "description": "ID or name of the page within the entry",
+          "location": "path",
+          "name": "pageId",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "entity:write"
+    },
+    {
+      "description": "Reorder journal pages",
+      "method": "PUT",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/journals/:uuid/pages/order",
+      "requiredParameters": [
+        {
+          "description": "UUID of the JournalEntry",
+          "location": "path",
+          "name": "uuid",
+          "type": "string"
+        },
+        {
+          "description": "Page ids or names in the desired order",
+          "location": "body",
+          "name": "pageIds",
+          "type": "array"
+        }
+      ],
+      "x-required-scope": "entity:write"
+    },
+    {
+      "description": "Rebuild the compendium index",
+      "method": "POST",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Document type to index: Actor (default) or Item",
+          "location": "body",
+          "name": "documentType",
+          "type": "string"
+        },
+        {
+          "description": "Limit the rebuild to these pack IDs of the document type (default: all its packs)",
+          "location": "body",
+          "name": "packs",
+          "type": "array"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/compendium/index/rebuild",
+      "requiredParameters": [],
+      "x-required-scope": "entity:write"
+    },
+    {
+      "description": "Apply a system-agnostic hp delta",
+      "method": "POST",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Adjust temporary hp instead of current hp",
+          "location": "body",
+          "name": "temp",
+          "type": "boolean"
+        },
+        {
+          "description": "Cap healing at max hp (default true)",
+          "location": "body",
+          "name": "clampToMax",
+          "type": "boolean"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/actors/:actorId/hp",
+      "requiredParameters": [
+        {
+          "description": "UUID of the actor (or a token uuid)",
+          "location": "path",
+          "name": "actorId",
+          "type": "string"
+        },
+        {
+          "description": "Signed hp change (negative = damage)",
+          "location": "body",
+          "name": "delta",
+          "type": "number"
+        }
+      ],
+      "x-required-scope": "entity:write"
+    },
+    {
+      "description": "Apply a JSON Patch to a document",
+      "method": "PATCH",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/patch",
+      "requiredParameters": [
+        {
+          "description": "UUID of the document to patch",
+          "location": "body",
+          "name": "uuid",
+          "type": "string"
+        },
+        {
+          "description": "RFC 6902 JSON Patch operations",
+          "location": "body",
+          "name": "operations",
+          "type": "array"
+        }
+      ],
+      "x-required-scope": "entity:write"
     },
     {
       "description": "Search entities",
@@ -447,6 +1561,24 @@
           "type": "string"
         },
         {
+          "description": "If true, keep only the documents on which a user who is not a GM has Owner permission (default: false). Needs module 4.0.0",
+          "location": "query",
+          "name": "hasPlayerOwner",
+          "type": "boolean"
+        },
+        {
+          "description": "If true, keep only the documents on which a user who is not a GM, and who is logged in now, has Owner permission (default: false). Needs module 4.0.0",
+          "location": "query",
+          "name": "ownerActive",
+          "type": "boolean"
+        },
+        {
+          "description": "If true, keep only the actors that are the assigned character of a user who is not a GM (default: false). Needs module 4.0.0",
+          "location": "query",
+          "name": "assignedCharacter",
+          "type": "boolean"
+        },
+        {
           "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
           "location": "query/body",
           "name": "userId",
@@ -454,7 +1586,8 @@
         }
       ],
       "path": "/search",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "search"
     },
     {
       "description": "Get recent rolls",
@@ -480,7 +1613,8 @@
         }
       ],
       "path": "/rolls",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "roll:read"
     },
     {
       "description": "Get the last roll",
@@ -500,7 +1634,36 @@
         }
       ],
       "path": "/lastroll",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "roll:read"
+    },
+    {
+      "description": "Get roll request status",
+      "method": "GET",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/rolls/request/:rollRequestId",
+      "requiredParameters": [
+        {
+          "description": "ID returned by POST /rolls/request",
+          "location": "path",
+          "name": "rollRequestId",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "roll:read"
     },
     {
       "description": "Make a roll",
@@ -551,7 +1714,94 @@
           "name": "formula",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "roll:execute"
+    },
+    {
+      "description": "Roll on a table",
+      "method": "POST",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Whether to post the drawn result to chat (default: true)",
+          "location": "body",
+          "name": "displayChat",
+          "type": "boolean"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/tables/:tableId/roll",
+      "requiredParameters": [
+        {
+          "description": "ID or name of the rollable table",
+          "location": "path",
+          "name": "tableId",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "roll:execute"
+    },
+    {
+      "description": "Request rolls from players",
+      "method": "POST",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Label shown on the request message (defaults to Roll plus the formula)",
+          "location": "body",
+          "name": "label",
+          "type": "string"
+        },
+        {
+          "description": "Result visibility: public (default) or gm-only (players roll gmroll)",
+          "location": "body",
+          "name": "visibility",
+          "type": "string"
+        },
+        {
+          "description": "Response window in seconds (default 300; 0 = never expire)",
+          "location": "body",
+          "name": "timeoutSeconds",
+          "type": "number"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/rolls/request",
+      "requiredParameters": [
+        {
+          "description": "Characters to request rolls from (actor uuids, ids, or names)",
+          "location": "body",
+          "name": "characters",
+          "type": "array"
+        },
+        {
+          "description": "Roll formula, evaluated with each actor's roll data (e.g. 1d20+@abilities.dex.mod)",
+          "location": "body",
+          "name": "formula",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "roll:execute"
     },
     {
       "description": "Get all active encounters",
@@ -571,7 +1821,8 @@
         }
       ],
       "path": "/encounters",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "encounter:read"
     },
     {
       "description": "Start a new encounter",
@@ -627,7 +1878,8 @@
         }
       ],
       "path": "/start-encounter",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "encounter:manage"
     },
     {
       "description": "Advance to the next turn in the encounter",
@@ -653,7 +1905,8 @@
         }
       ],
       "path": "/next-turn",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "encounter:manage"
     },
     {
       "description": "Advance to the next round in the encounter",
@@ -679,7 +1932,8 @@
         }
       ],
       "path": "/next-round",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "encounter:manage"
     },
     {
       "description": "Go back to the last turn in the encounter",
@@ -705,7 +1959,8 @@
         }
       ],
       "path": "/last-turn",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "encounter:manage"
     },
     {
       "description": "Go back to the last round in the encounter",
@@ -731,7 +1986,8 @@
         }
       ],
       "path": "/last-round",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "encounter:manage"
     },
     {
       "description": "End an encounter",
@@ -757,7 +2013,8 @@
         }
       ],
       "path": "/end-encounter",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "encounter:manage"
     },
     {
       "description": "Add tokens to an encounter",
@@ -801,7 +2058,8 @@
         }
       ],
       "path": "/add-to-encounter",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "encounter:manage"
     },
     {
       "description": "Remove tokens from an encounter",
@@ -839,7 +2097,82 @@
         }
       ],
       "path": "/remove-from-encounter",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "encounter:manage"
+    },
+    {
+      "description": "Update the initiative of a combatant",
+      "method": "PATCH",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/encounters/:encounterId/combatants/:combatantId/initiative",
+      "requiredParameters": [
+        {
+          "description": "ID of the encounter",
+          "location": "path",
+          "name": "encounterId",
+          "type": "string"
+        },
+        {
+          "description": "ID of the combatant",
+          "location": "path",
+          "name": "combatantId",
+          "type": "string"
+        },
+        {
+          "description": "The initiative value to set",
+          "location": "body",
+          "name": "initiative",
+          "type": "number"
+        }
+      ],
+      "x-required-scope": "encounter:manage"
+    },
+    {
+      "description": "Reroll the initiative of a combatant",
+      "method": "POST",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/encounters/:encounterId/combatants/:combatantId/reroll",
+      "requiredParameters": [
+        {
+          "description": "ID of the encounter",
+          "location": "path",
+          "name": "encounterId",
+          "type": "string"
+        },
+        {
+          "description": "ID of the combatant",
+          "location": "path",
+          "name": "combatantId",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "encounter:manage"
     },
     {
       "description": "Get all macros",
@@ -859,7 +2192,8 @@
         }
       ],
       "path": "/macros",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "macro:list"
     },
     {
       "description": "Get the structure of the Foundry world",
@@ -909,7 +2243,8 @@
         }
       ],
       "path": "/structure",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "structure:read"
     },
     {
       "description": "Get a specific folder by name",
@@ -936,7 +2271,8 @@
           "name": "name",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "structure:read"
     },
     {
       "description": "Create a new folder",
@@ -946,6 +2282,18 @@
           "description": "Client ID for the Foundry world",
           "location": "query",
           "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Name of the new folder. Give `name` or `path`, not the two. A name can contain `/`",
+          "location": "body/query",
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "description": "Folder names with `/` between them, for example `Campaign/NPCs/Town`. The path starts at `parentFolderId`, or at the root. Each name has 1 to 255 characters, and a name of spaces only is an empty name. Give `name` or `path`, not the two. Needs module 4.0.0",
+          "location": "body/query",
+          "name": "path",
           "type": "string"
         },
         {
@@ -964,18 +2312,13 @@
       "path": "/create-folder",
       "requiredParameters": [
         {
-          "description": "Name of the new folder",
-          "location": "body/query",
-          "name": "name",
-          "type": "string"
-        },
-        {
           "description": "Type of folder (Scene, Actor, Item, JournalEntry, RollTable, Cards, Macro, Playlist)",
           "location": "body/query",
           "name": "folderType",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "structure:write"
     },
     {
       "description": "Delete a folder",
@@ -1008,7 +2351,50 @@
           "name": "folderId",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "structure:write"
+    },
+    {
+      "description": "Get selected token(s)",
+      "method": "GET",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/selected",
+      "requiredParameters": [],
+      "x-required-scope": "entity:read"
+    },
+    {
+      "description": "Get players/users",
+      "method": "GET",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/players",
+      "requiredParameters": [],
+      "x-required-scope": "entity:read"
     },
     {
       "description": "Select token(s)",
@@ -1058,47 +2444,8 @@
         }
       ],
       "path": "/select",
-      "requiredParameters": []
-    },
-    {
-      "description": "Get selected token(s)",
-      "method": "GET",
-      "optionalParameters": [
-        {
-          "description": "Client ID for the Foundry world",
-          "location": "query",
-          "name": "clientId",
-          "type": "string"
-        },
-        {
-          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
-          "location": "query/body",
-          "name": "userId",
-          "type": "string"
-        }
-      ],
-      "path": "/selected",
-      "requiredParameters": []
-    },
-    {
-      "description": "Get players/users",
-      "method": "GET",
-      "optionalParameters": [
-        {
-          "description": "Client ID for the Foundry world",
-          "location": "query",
-          "name": "clientId",
-          "type": "string"
-        },
-        {
-          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
-          "location": "query/body",
-          "name": "userId",
-          "type": "string"
-        }
-      ],
-      "path": "/players",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "List all Foundry users",
@@ -1118,7 +2465,8 @@
         }
       ],
       "path": "/users",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "user:read"
     },
     {
       "description": "Get a single Foundry user",
@@ -1150,7 +2498,8 @@
         }
       ],
       "path": "/user",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "user:read"
     },
     {
       "description": "Create a new Foundry user",
@@ -1189,7 +2538,8 @@
           "name": "name",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "user:write"
     },
     {
       "description": "Update an existing Foundry user",
@@ -1228,7 +2578,8 @@
           "name": "data",
           "type": "object"
         }
-      ]
+      ],
+      "x-required-scope": "user:write"
     },
     {
       "description": "Delete a Foundry user",
@@ -1260,7 +2611,8 @@
         }
       ],
       "path": "/user",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "user:write"
     },
     {
       "description": "Get scene(s)",
@@ -1310,7 +2662,8 @@
         }
       ],
       "path": "/scene",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "scene:read"
     },
     {
       "description": "Get the raw background image of a scene",
@@ -1342,7 +2695,8 @@
         }
       ],
       "path": "/scene/image/raw",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "scene:read"
     },
     {
       "description": "Create a new scene",
@@ -1369,7 +2723,8 @@
           "name": "data",
           "type": "object"
         }
-      ]
+      ],
+      "x-required-scope": "scene:write"
     },
     {
       "description": "Update an existing scene",
@@ -1414,7 +2769,8 @@
           "name": "data",
           "type": "object"
         }
-      ]
+      ],
+      "x-required-scope": "scene:write"
     },
     {
       "description": "Delete a scene",
@@ -1446,7 +2802,8 @@
         }
       ],
       "path": "/scene",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "scene:write"
     },
     {
       "description": "Switch the active scene",
@@ -1478,7 +2835,8 @@
         }
       ],
       "path": "/switch-scene",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "scene:write"
     },
     {
       "description": "Get canvas embedded documents",
@@ -1510,7 +2868,8 @@
         }
       ],
       "path": "/canvas/tokens",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "canvas:read"
     },
     {
       "description": "Get canvas embedded documents",
@@ -1542,7 +2901,8 @@
         }
       ],
       "path": "/canvas/tiles",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "canvas:read"
     },
     {
       "description": "Get canvas embedded documents",
@@ -1574,7 +2934,8 @@
         }
       ],
       "path": "/canvas/drawings",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "canvas:read"
     },
     {
       "description": "Get canvas embedded documents",
@@ -1606,7 +2967,8 @@
         }
       ],
       "path": "/canvas/lights",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "canvas:read"
     },
     {
       "description": "Get canvas embedded documents",
@@ -1638,7 +3000,8 @@
         }
       ],
       "path": "/canvas/sounds",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "canvas:read"
     },
     {
       "description": "Get canvas embedded documents",
@@ -1670,7 +3033,8 @@
         }
       ],
       "path": "/canvas/notes",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "canvas:read"
     },
     {
       "description": "Get canvas embedded documents",
@@ -1702,7 +3066,8 @@
         }
       ],
       "path": "/canvas/templates",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "canvas:read"
     },
     {
       "description": "Get canvas embedded documents",
@@ -1734,7 +3099,8 @@
         }
       ],
       "path": "/canvas/walls",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "canvas:read"
     },
     {
       "description": "Measure the distance between two points or tokens",
@@ -1808,7 +3174,29 @@
         }
       ],
       "path": "/measure-distance",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "canvas:read"
+    },
+    {
+      "description": "Get targeted tokens",
+      "method": "GET",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/targets",
+      "requiredParameters": [],
+      "x-required-scope": "canvas:read"
     },
     {
       "description": "Create canvas embedded document(s)",
@@ -1841,7 +3229,8 @@
           "name": "data",
           "type": "object"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Create canvas embedded document(s)",
@@ -1874,7 +3263,8 @@
           "name": "data",
           "type": "object"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Create canvas embedded document(s)",
@@ -1907,7 +3297,8 @@
           "name": "data",
           "type": "object"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Create canvas embedded document(s)",
@@ -1940,7 +3331,8 @@
           "name": "data",
           "type": "object"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Create canvas embedded document(s)",
@@ -1973,7 +3365,8 @@
           "name": "data",
           "type": "object"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Create canvas embedded document(s)",
@@ -2006,7 +3399,8 @@
           "name": "data",
           "type": "object"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Create canvas embedded document(s)",
@@ -2039,7 +3433,8 @@
           "name": "data",
           "type": "object"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Create canvas embedded document(s)",
@@ -2072,7 +3467,8 @@
           "name": "data",
           "type": "object"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Update a canvas embedded document",
@@ -2111,7 +3507,8 @@
           "name": "data",
           "type": "object"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Update a canvas embedded document",
@@ -2150,7 +3547,8 @@
           "name": "data",
           "type": "object"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Update a canvas embedded document",
@@ -2189,7 +3587,8 @@
           "name": "data",
           "type": "object"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Update a canvas embedded document",
@@ -2228,7 +3627,8 @@
           "name": "data",
           "type": "object"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Update a canvas embedded document",
@@ -2267,7 +3667,8 @@
           "name": "data",
           "type": "object"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Update a canvas embedded document",
@@ -2306,7 +3707,8 @@
           "name": "data",
           "type": "object"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Update a canvas embedded document",
@@ -2345,7 +3747,8 @@
           "name": "data",
           "type": "object"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Update a canvas embedded document",
@@ -2384,7 +3787,8 @@
           "name": "data",
           "type": "object"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Delete a canvas embedded document",
@@ -2417,7 +3821,8 @@
           "name": "documentId",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Delete a canvas embedded document",
@@ -2450,7 +3855,8 @@
           "name": "documentId",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Delete a canvas embedded document",
@@ -2483,7 +3889,8 @@
           "name": "documentId",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Delete a canvas embedded document",
@@ -2516,7 +3923,8 @@
           "name": "documentId",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Delete a canvas embedded document",
@@ -2549,7 +3957,8 @@
           "name": "documentId",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Delete a canvas embedded document",
@@ -2582,7 +3991,8 @@
           "name": "documentId",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Delete a canvas embedded document",
@@ -2615,7 +4025,8 @@
           "name": "documentId",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Delete a canvas embedded document",
@@ -2648,7 +4059,8 @@
           "name": "documentId",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Move a token to specific coordinates",
@@ -2711,7 +4123,280 @@
           "name": "y",
           "type": "number"
         }
-      ]
+      ],
+      "x-required-scope": "canvas:write"
+    },
+    {
+      "description": "Set targeted tokens",
+      "method": "PUT",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/targets",
+      "requiredParameters": [
+        {
+          "description": "Token UUIDs to target",
+          "location": "body",
+          "name": "uuids",
+          "type": "array"
+        }
+      ],
+      "x-required-scope": "canvas:write"
+    },
+    {
+      "description": "Clear targeted tokens",
+      "method": "DELETE",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/targets",
+      "requiredParameters": [],
+      "x-required-scope": "canvas:write"
+    },
+    {
+      "description": "Set the door state of a wall",
+      "method": "PUT",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Scene containing the wall (defaults to the active scene)",
+          "location": "body/query",
+          "name": "sceneId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/canvas/walls/:wallId/door",
+      "requiredParameters": [
+        {
+          "description": "ID of the wall document",
+          "location": "path",
+          "name": "wallId",
+          "type": "string"
+        },
+        {
+          "description": "Door state: open, closed, locked (or 1, 0, 2)",
+          "location": "body",
+          "name": "state",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "canvas:write"
+    },
+    {
+      "description": "Trigger a map ping",
+      "method": "POST",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Must match the currently viewed scene when provided (pings only render on the viewed scene)",
+          "location": "body",
+          "name": "sceneId",
+          "type": "string"
+        },
+        {
+          "description": "Pan all users to the ping location (GM only)",
+          "location": "body",
+          "name": "pull",
+          "type": "boolean"
+        },
+        {
+          "description": "Ping color as a hex string (e.g. #ff6400)",
+          "location": "body",
+          "name": "pingColor",
+          "type": "string"
+        },
+        {
+          "description": "Ping style: pulse (default), alert, arrow, chevron",
+          "location": "body",
+          "name": "pingStyle",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/canvas/ping",
+      "requiredParameters": [
+        {
+          "description": "Scene X coordinate of the ping",
+          "location": "body",
+          "name": "x",
+          "type": "number"
+        },
+        {
+          "description": "Scene Y coordinate of the ping",
+          "location": "body",
+          "name": "y",
+          "type": "number"
+        }
+      ],
+      "x-required-scope": "canvas:write"
+    },
+    {
+      "description": "Spawn token(s) from an actor",
+      "method": "POST",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Scene X coordinate for the first token",
+          "location": "body",
+          "name": "x",
+          "type": "number"
+        },
+        {
+          "description": "Scene Y coordinate for the first token",
+          "location": "body",
+          "name": "y",
+          "type": "number"
+        },
+        {
+          "description": "How many tokens to spawn (default 1)",
+          "location": "body",
+          "name": "count",
+          "type": "number"
+        },
+        {
+          "description": "Spawn hidden (GM-only visibility)",
+          "location": "body",
+          "name": "hidden",
+          "type": "boolean"
+        },
+        {
+          "description": "Target scene (default the active scene)",
+          "location": "body",
+          "name": "sceneId",
+          "type": "string"
+        },
+        {
+          "description": "Place adjacent to this existing token instead of x/y",
+          "location": "body",
+          "name": "nearUuid",
+          "type": "string"
+        },
+        {
+          "description": "Add the spawned tokens to combat (requires encounter:manage)",
+          "location": "body",
+          "name": "addToCombat",
+          "type": "boolean"
+        },
+        {
+          "description": "Roll initiative for the added combatants",
+          "location": "body",
+          "name": "rollInitiative",
+          "type": "boolean"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/spawn-token",
+      "requiredParameters": [
+        {
+          "description": "UUID of the actor to spawn",
+          "location": "body",
+          "name": "actorUuid",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "canvas:write"
+    },
+    {
+      "description": "Reset fog of war",
+      "method": "POST",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Scene to reset (default: the currently viewed scene). Any scene may be targeted.",
+          "location": "body",
+          "name": "sceneId",
+          "type": "string"
+        },
+        {
+          "description": "User IDs or names whose fog to clear (default: every user). 64 entries max, and the relay removes the duplicates",
+          "location": "body",
+          "name": "users",
+          "type": "array"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/fog/reset",
+      "requiredParameters": [],
+      "x-required-scope": "canvas:write"
+    },
+    {
+      "description": "Reveal a fog region",
+      "method": "POST",
+      "optionalParameters": [],
+      "path": "/fog/reveal",
+      "requiredParameters": [],
+      "x-required-scope": "canvas:write"
+    },
+    {
+      "description": "Hide a fog region",
+      "method": "POST",
+      "optionalParameters": [],
+      "path": "/fog/hide",
+      "requiredParameters": [],
+      "x-required-scope": "canvas:write"
     },
     {
       "description": "Get chat messages",
@@ -2755,7 +4440,47 @@
         }
       ],
       "path": "/chat",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "chat:read"
+    },
+    {
+      "description": "Export the chat log",
+      "method": "GET",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Export format: json (default) or text",
+          "location": "body/query",
+          "name": "format",
+          "type": "string"
+        },
+        {
+          "description": "Only include messages at/after this time (epoch ms or ISO date)",
+          "location": "body/query",
+          "name": "from",
+          "type": "string"
+        },
+        {
+          "description": "Only include messages at/before this time (epoch ms or ISO date)",
+          "location": "body/query",
+          "name": "to",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/chat/export",
+      "requiredParameters": [],
+      "x-required-scope": "chat:read"
     },
     {
       "description": "Send a chat message",
@@ -2812,7 +4537,8 @@
           "name": "content",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "chat:write"
     },
     {
       "description": "Delete a specific chat message",
@@ -2839,7 +4565,8 @@
           "name": "messageId",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "chat:write"
     },
     {
       "description": "Clear all chat messages",
@@ -2859,7 +4586,8 @@
         }
       ],
       "path": "/chat",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "chat:write"
     },
     {
       "description": "Get all active effects on an actor or token",
@@ -2886,7 +4614,8 @@
           "name": "uuid",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "effects:read"
     },
     {
       "description": "List all available status effects",
@@ -2906,7 +4635,8 @@
         }
       ],
       "path": "/effects/list",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "effects:read"
     },
     {
       "description": "Add an active effect to an actor or token",
@@ -2945,7 +4675,8 @@
           "name": "uuid",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "effects:write"
     },
     {
       "description": "Remove an active effect from an actor or token",
@@ -2984,10 +4715,11 @@
           "name": "uuid",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "effects:write"
     },
     {
-      "description": "Get comprehensive world information",
+      "description": "Get full world information",
       "method": "GET",
       "optionalParameters": [
         {
@@ -3004,7 +4736,279 @@
         }
       ],
       "path": "/world-info",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "world:info"
+    },
+    {
+      "description": "Get the current world time and date",
+      "method": "GET",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/time",
+      "requiredParameters": [],
+      "x-required-scope": "world:info"
+    },
+    {
+      "description": "Export the full environment",
+      "method": "GET",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/environment-export",
+      "requiredParameters": [],
+      "x-required-scope": "environment:export"
+    },
+    {
+      "description": "Set the world time",
+      "method": "PUT",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/time",
+      "requiredParameters": [
+        {
+          "description": "Absolute world time in seconds",
+          "location": "body",
+          "name": "time",
+          "type": "number"
+        }
+      ],
+      "x-required-scope": "world:control"
+    },
+    {
+      "description": "Set the calendar date",
+      "method": "PUT",
+      "optionalParameters": [
+        {
+          "description": "Absolute year",
+          "location": "body",
+          "name": "year",
+          "type": "number"
+        },
+        {
+          "description": "Month of year (1-based)",
+          "location": "body",
+          "name": "month",
+          "type": "number"
+        },
+        {
+          "description": "Day of month (1-based)",
+          "location": "body",
+          "name": "day",
+          "type": "number"
+        },
+        {
+          "description": "Hour of day",
+          "location": "body",
+          "name": "hour",
+          "type": "number"
+        },
+        {
+          "description": "Minute of hour",
+          "location": "body",
+          "name": "minute",
+          "type": "number"
+        },
+        {
+          "description": "Second of minute",
+          "location": "body",
+          "name": "second",
+          "type": "number"
+        },
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/time/date",
+      "requiredParameters": [],
+      "x-required-scope": "world:control"
+    },
+    {
+      "description": "Advance the world time",
+      "method": "POST",
+      "optionalParameters": [
+        {
+          "description": "Number of seconds to advance (negative to rewind)",
+          "location": "body",
+          "name": "seconds",
+          "type": "number"
+        },
+        {
+          "description": "Number of minutes to advance",
+          "location": "body",
+          "name": "minutes",
+          "type": "number"
+        },
+        {
+          "description": "Number of hours to advance",
+          "location": "body",
+          "name": "hours",
+          "type": "number"
+        },
+        {
+          "description": "Number of days to advance",
+          "location": "body",
+          "name": "days",
+          "type": "number"
+        },
+        {
+          "description": "Number of weeks to advance",
+          "location": "body",
+          "name": "weeks",
+          "type": "number"
+        },
+        {
+          "description": "Number of months to advance (calendar-aware month lengths)",
+          "location": "body",
+          "name": "months",
+          "type": "number"
+        },
+        {
+          "description": "Number of years to advance",
+          "location": "body",
+          "name": "years",
+          "type": "number"
+        },
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/time/advance",
+      "requiredParameters": [],
+      "x-required-scope": "world:control"
+    },
+    {
+      "description": "Advance to the next time of day",
+      "method": "POST",
+      "optionalParameters": [
+        {
+          "description": "Time of day: dawn, noon, dusk, or midnight (default: dawn)",
+          "location": "body",
+          "name": "target",
+          "type": "string"
+        },
+        {
+          "description": "Explicit target hour (overrides target)",
+          "location": "body",
+          "name": "hour",
+          "type": "number"
+        },
+        {
+          "description": "Set false to compute the target without advancing (default: true)",
+          "location": "body",
+          "name": "advance",
+          "type": "boolean"
+        },
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/time/advance-to",
+      "requiredParameters": [],
+      "x-required-scope": "world:control"
+    },
+    {
+      "description": "Pause the game",
+      "method": "POST",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/pause",
+      "requiredParameters": [],
+      "x-required-scope": "world:control"
+    },
+    {
+      "description": "Resume the game",
+      "method": "POST",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/resume",
+      "requiredParameters": [],
+      "x-required-scope": "world:control"
     },
     {
       "description": "Get all playlists",
@@ -3024,7 +5028,8 @@
         }
       ],
       "path": "/playlists",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "playlist:control"
     },
     {
       "description": "Play a playlist or specific sound",
@@ -3068,7 +5073,8 @@
         }
       ],
       "path": "/playlist/play",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "playlist:control"
     },
     {
       "description": "Stop a playlist",
@@ -3100,7 +5106,8 @@
         }
       ],
       "path": "/playlist/stop",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "playlist:control"
     },
     {
       "description": "Skip to next track in a playlist",
@@ -3132,7 +5139,8 @@
         }
       ],
       "path": "/playlist/next",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "playlist:control"
     },
     {
       "description": "Set volume for a playlist or specific sound",
@@ -3183,10 +5191,11 @@
           "name": "volume",
           "type": "number"
         }
-      ]
+      ],
+      "x-required-scope": "playlist:control"
     },
     {
-      "description": "",
+      "description": "Play a one-shot sound effect",
       "method": "POST",
       "optionalParameters": [
         {
@@ -3222,10 +5231,11 @@
           "name": "src",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "playlist:control"
     },
     {
-      "description": "Play a one-shot sound effect",
+      "description": "Stop a playing sound",
       "method": "POST",
       "optionalParameters": [
         {
@@ -3248,7 +5258,8 @@
         }
       ],
       "path": "/stop-sound",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "playlist:control"
     },
     {
       "description": "Get file system structure",
@@ -3286,10 +5297,11 @@
         }
       ],
       "path": "/file-system",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "file:read"
     },
     {
-      "description": "Download a file from Foundry's file system",
+      "description": "Download a file from the Foundry file system",
       "method": "GET",
       "optionalParameters": [
         {
@@ -3324,7 +5336,134 @@
         }
       ],
       "path": "/download",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "file:read"
+    },
+    {
+      "description": "Prompt players for a choice or free-text answer",
+      "method": "POST",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Up to 6 choice buttons; omit for a free-text prompt",
+          "location": "body",
+          "name": "options",
+          "type": "array"
+        },
+        {
+          "description": "Response window in seconds (default 300; 0 = never expire)",
+          "location": "body",
+          "name": "timeoutSeconds",
+          "type": "number"
+        },
+        {
+          "description": "public (default; the card and answers are visible to the table) or gm-only (whispered to the targets plus GMs)",
+          "location": "body",
+          "name": "visibility",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/players/prompt",
+      "requiredParameters": [
+        {
+          "description": "Target players (user ids or names)",
+          "location": "body",
+          "name": "users",
+          "type": "array"
+        },
+        {
+          "description": "The question to ask",
+          "location": "body",
+          "name": "question",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "player:interact"
+    },
+    {
+      "description": "Get player prompt status",
+      "method": "GET",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/players/prompt/:promptId",
+      "requiredParameters": [
+        {
+          "description": "ID returned by POST /players/prompt",
+          "location": "path",
+          "name": "promptId",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "player:interact"
+    },
+    {
+      "description": "Show an image or handout to players",
+      "method": "POST",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Caption shown above the image",
+          "location": "body",
+          "name": "title",
+          "type": "string"
+        },
+        {
+          "description": "Target users (ids or names); omit to show all (v13+ only)",
+          "location": "body",
+          "name": "users",
+          "type": "array"
+        },
+        {
+          "description": "Also render the popout on the GM's own screen (default true)",
+          "location": "body",
+          "name": "popout",
+          "type": "boolean"
+        },
+        {
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "location": "query/body",
+          "name": "userId",
+          "type": "string"
+        }
+      ],
+      "path": "/players/show-image",
+      "requiredParameters": [
+        {
+          "description": "Foundry-served path or URL of the image",
+          "location": "body",
+          "name": "src",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "player:interact"
     },
     {
       "description": "Execute a macro by UUID",
@@ -3357,7 +5496,8 @@
           "name": "uuid",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "macro:execute"
     },
     {
       "description": "Execute JavaScript",
@@ -3383,6 +5523,92 @@
         }
       ],
       "path": "/execute-js",
+      "requiredParameters": [],
+      "x-required-scope": "execute-js"
+    },
+    {
+      "description": "Get the API audit log",
+      "method": "GET",
+      "optionalParameters": [
+        {
+          "description": "Only entries at/after this RFC3339 timestamp",
+          "location": "query",
+          "name": "since",
+          "type": "string"
+        },
+        {
+          "description": "Only entries at/before this RFC3339 timestamp",
+          "location": "query",
+          "name": "until",
+          "type": "string"
+        },
+        {
+          "description": "Only entries targeting this Foundry client",
+          "location": "query",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Exact request path, or a prefix pattern with a trailing * (e.g. /tables*)",
+          "location": "query",
+          "name": "path",
+          "type": "string"
+        },
+        {
+          "description": "Only entries with this HTTP status code",
+          "location": "query",
+          "name": "status",
+          "type": "number"
+        },
+        {
+          "description": "Page size (default 50, max 200)",
+          "location": "query",
+          "name": "limit",
+          "type": "number"
+        },
+        {
+          "description": "Pagination offset",
+          "location": "query",
+          "name": "offset",
+          "type": "number"
+        }
+      ],
+      "path": "/audit-log",
+      "requiredParameters": [
+        {
+          "description": "Bearer dashboard session token",
+          "location": "header",
+          "name": "Authorization",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "description": "Get the scopes and limits of the calling API key",
+      "method": "GET",
+      "optionalParameters": [
+        {
+          "description": "Scoped API key for authentication",
+          "location": "header",
+          "name": "x-api-key",
+          "type": "string"
+        }
+      ],
+      "path": "/key",
+      "requiredParameters": []
+    },
+    {
+      "description": "Delete the calling API key",
+      "method": "DELETE",
+      "optionalParameters": [
+        {
+          "description": "Scoped API key for authentication",
+          "location": "header",
+          "name": "x-api-key",
+          "type": "string"
+        }
+      ],
+      "path": "/key",
       "requiredParameters": []
     },
     {
@@ -3396,13 +5622,40 @@
           "type": "string"
         },
         {
-          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "description": "Keep the rolls of this Foundry user ID only. Omit it to get the rolls of every user. A key bound to a Foundry user ignores this value and uses its binding",
           "location": "query",
           "name": "userId",
           "type": "string"
         }
       ],
       "path": "/rolls/subscribe",
+      "requiredParameters": [],
+      "x-required-scope": "events:subscribe"
+    },
+    {
+      "description": "Execute a batch of operations",
+      "method": "POST",
+      "optionalParameters": [
+        {
+          "description": "Client ID for the Foundry world",
+          "location": "query/body",
+          "name": "clientId",
+          "type": "string"
+        },
+        {
+          "description": "Operations to execute in order: `[{ type, params, condition? }]` (you can also inline params next to type)",
+          "location": "body",
+          "name": "operations",
+          "type": "array"
+        },
+        {
+          "description": "Skip remaining operations after the first failure (default false)",
+          "location": "body",
+          "name": "stopOnError",
+          "type": "boolean"
+        }
+      ],
+      "path": "/batch",
       "requiredParameters": []
     },
     {
@@ -3470,14 +5723,27 @@
           "type": "boolean"
         },
         {
-          "description": "Foundry user ID or username",
+          "description": "Actor UUID (for example Actor.abc123). The endpoint selects the tokens of that actor on the scene before the render. An unlinked token matches only the UUID of its own token actor. The image then shows what those tokens see. An actor with no token on the scene gives 400. A key that is bound to a Foundry user ignores this parameter",
+          "location": "query",
+          "name": "actorUuid",
+          "type": "string"
+        },
+        {
+          "description": "Comma-separated token IDs, UUIDs, or names to select before the render. The capture then shows the vision and fog of those tokens. A key that is bound to a Foundry user ignores this parameter",
+          "location": "query",
+          "name": "tokens",
+          "type": "string"
+        },
+        {
+          "description": "Foundry user ID or username. The endpoint selects the tokens of that user before the render. A key that is bound to a Foundry user always renders as that user",
           "location": "query",
           "name": "userId",
           "type": "string"
         }
       ],
       "path": "/scene/image",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "scene:read"
     },
     {
       "description": "Subscribe to real-time chat events via Server-Sent Events (SSE)",
@@ -3490,13 +5756,13 @@
           "type": "string"
         },
         {
-          "description": "Filter events by speaker name or actor ID",
+          "description": "Not implemented. The relay accepts this value and ignores it",
           "location": "query",
           "name": "speaker",
           "type": "string"
         },
         {
-          "description": "Filter events by chat message type (0=OOC, 1=IC, 2=Emote, 3=Whisper, 4=Roll)",
+          "description": "Not implemented. The relay accepts this value and ignores it",
           "location": "query",
           "name": "type",
           "type": "number"
@@ -3515,7 +5781,8 @@
         }
       ],
       "path": "/chat/subscribe",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "events:subscribe"
     },
     {
       "description": "Get all connected clients for the authenticated API key",
@@ -3529,10 +5796,11 @@
         }
       ],
       "path": "/clients",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "clients:read"
     },
     {
-      "description": "Upload a file to Foundry's file system (handles both base64 and binary data)",
+      "description": "Upload a file to the Foundry file system (it accepts base64 data and binary data)",
       "method": "POST",
       "optionalParameters": [
         {
@@ -3560,7 +5828,7 @@
           "type": "string"
         },
         {
-          "description": "The MIME type of the file",
+          "description": "The MIME type of the file. For a binary body, the relay uses it in the data URL that it sends to Foundry. Without it, the relay uses the Content-Type of the request",
           "location": "query/body",
           "name": "mimeType",
           "type": "string"
@@ -3572,20 +5840,21 @@
           "type": "boolean"
         },
         {
-          "description": "Base64 encoded file data (if sending as JSON) 250MB limit",
+          "description": "The file as a base64 data URL (JSON body only). The file is at most about 3/4 of MAX_UPLOAD_SIZE_MB",
           "location": "body",
           "name": "fileData",
           "type": "string"
         },
         {
-          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access). A key that is bound to a Foundry user always writes as that user",
           "location": "query/body",
           "name": "userId",
           "type": "string"
         }
       ],
       "path": "/upload",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "file:write"
     },
     {
       "description": "Get actor sheet as screenshot image",
@@ -3598,13 +5867,13 @@
           "type": "string"
         },
         {
-          "description": "Whether to screenshot the selected entity's sheet",
+          "description": "Whether to screenshot the sheet of the selected entity",
           "location": "query",
           "name": "selected",
           "type": "boolean"
         },
         {
-          "description": "Whether to use the selected token's actor if selected is true",
+          "description": "Whether to use the actor of the selected token when selected is true",
           "location": "query",
           "name": "actor",
           "type": "boolean"
@@ -3634,14 +5903,15 @@
           "type": "number"
         },
         {
-          "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+          "description": "Foundry user ID or username to scope permissions (omit for GM-level access). A key that is bound to a Foundry user always reads as that user",
           "location": "query",
           "name": "userId",
           "type": "string"
         }
       ],
       "path": "/sheet",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "sheet:read"
     },
     {
       "description": "Create a handshake token for secure authentication",
@@ -3663,30 +5933,24 @@
           "type": "string"
         },
         {
-          "description": "Foundry URL header",
+          "description": "URL of the Foundry server as the relay reaches it, for example http://192.168.1.42:30000",
           "location": "header",
           "name": "x-foundry-url",
           "type": "string"
         },
         {
-          "description": "Username header",
+          "description": "Name of a Foundry user with the Gamemaster role",
           "location": "header",
           "name": "x-username",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "session:manage"
     },
     {
-      "description": "Start a headless Foundry session using puppeteer",
+      "description": "Start a headless Foundry session",
       "method": "POST",
-      "optionalParameters": [
-        {
-          "description": "Log level for browser console capture (\"error\", \"warn\", or \"debug\")",
-          "location": "body",
-          "name": "captureBrowserConsole",
-          "type": "string"
-        }
-      ],
+      "optionalParameters": [],
       "path": "/start-session",
       "requiredParameters": [
         {
@@ -3707,7 +5971,8 @@
           "name": "x-api-key",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "session:manage"
     },
     {
       "description": "Stop a headless Foundry session",
@@ -3727,7 +5992,8 @@
           "name": "x-api-key",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "session:manage"
     },
     {
       "description": "Get all active headless Foundry sessions",
@@ -3741,7 +6007,8 @@
           "name": "x-api-key",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "session:manage"
     },
     {
       "description": "Subscribe to real-time events via Server-Sent Events (SSE)",
@@ -3766,7 +6033,7 @@
           "type": "string"
         },
         {
-          "description": "Actor UUID to subscribe to (actor type only; optional — omit to receive events for all actors on this client)",
+          "description": "Actor UUID to subscribe to. It applies to the actor type only, and it is optional. Omit it to receive the events of every actor on this client",
           "location": "query",
           "name": "actorUuid",
           "type": "string"
@@ -3779,7 +6046,8 @@
         }
       ],
       "path": "/hooks/subscribe",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "events:subscribe"
     },
     {
       "description": "Subscribe to real-time events via Server-Sent Events (SSE)",
@@ -3804,7 +6072,7 @@
           "type": "string"
         },
         {
-          "description": "Actor UUID to subscribe to (actor type only; optional — omit to receive events for all actors on this client)",
+          "description": "Actor UUID to subscribe to. It applies to the actor type only, and it is optional. Omit it to receive the events of every actor on this client",
           "location": "query",
           "name": "actorUuid",
           "type": "string"
@@ -3817,7 +6085,8 @@
         }
       ],
       "path": "/encounters/subscribe",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "events:subscribe"
     },
     {
       "description": "Subscribe to real-time events via Server-Sent Events (SSE)",
@@ -3842,7 +6111,7 @@
           "type": "string"
         },
         {
-          "description": "Actor UUID to subscribe to (actor type only; optional — omit to receive events for all actors on this client)",
+          "description": "Actor UUID to subscribe to. It applies to the actor type only, and it is optional. Omit it to receive the events of every actor on this client",
           "location": "query",
           "name": "actorUuid",
           "type": "string"
@@ -3855,7 +6124,8 @@
         }
       ],
       "path": "/actor/subscribe",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "events:subscribe"
     },
     {
       "description": "Subscribe to real-time events via Server-Sent Events (SSE)",
@@ -3880,7 +6150,7 @@
           "type": "string"
         },
         {
-          "description": "Actor UUID to subscribe to (actor type only; optional — omit to receive events for all actors on this client)",
+          "description": "Actor UUID to subscribe to. It applies to the actor type only, and it is optional. Omit it to receive the events of every actor on this client",
           "location": "query",
           "name": "actorUuid",
           "type": "string"
@@ -3893,14 +6163,107 @@
         }
       ],
       "path": "/scene/subscribe",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "events:subscribe"
+    },
+    {
+      "description": "Register an outbound webhook",
+      "method": "POST",
+      "optionalParameters": [
+        {
+          "description": "Optional human-readable label. At most 200 characters",
+          "location": "body",
+          "name": "label",
+          "type": "string"
+        }
+      ],
+      "path": "/webhooks",
+      "requiredParameters": [
+        {
+          "description": "Destination URL (http/https, not a loopback or cloud-internal address) that receives the POST callbacks. At most 2048 bytes",
+          "location": "body",
+          "name": "url",
+          "type": "string"
+        },
+        {
+          "description": "Event types to subscribe to (roll, chat, combat-start, combat-end, hp-change, connect, disconnect). The relay stores a repeated event one time",
+          "location": "body",
+          "name": "events",
+          "type": "array"
+        }
+      ],
+      "x-required-scope": "webhooks:manage"
+    },
+    {
+      "description": "List registered webhooks",
+      "method": "GET",
+      "optionalParameters": [],
+      "path": "/webhooks",
+      "requiredParameters": [],
+      "x-required-scope": "webhooks:manage"
+    },
+    {
+      "description": "Update a webhook",
+      "method": "PATCH",
+      "optionalParameters": [
+        {
+          "description": "New destination URL (re-validated). At most 2048 bytes",
+          "location": "body",
+          "name": "url",
+          "type": "string"
+        },
+        {
+          "description": "Replacement event type list (non-empty). The relay stores a repeated event one time. Needs a key with the events:subscribe scope",
+          "location": "body",
+          "name": "events",
+          "type": "array"
+        },
+        {
+          "description": "New label. At most 200 characters",
+          "location": "body",
+          "name": "label",
+          "type": "string"
+        },
+        {
+          "description": "Enable or disable deliveries. To enable a disabled webhook, the key needs the events:subscribe scope",
+          "location": "body",
+          "name": "enabled",
+          "type": "boolean"
+        }
+      ],
+      "path": "/webhooks/:webhookId",
+      "requiredParameters": [
+        {
+          "description": "Webhook ID",
+          "location": "path",
+          "name": "webhookId",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "webhooks:manage"
+    },
+    {
+      "description": "Delete a webhook",
+      "method": "DELETE",
+      "optionalParameters": [],
+      "path": "/webhooks/:webhookId",
+      "requiredParameters": [
+        {
+          "description": "Webhook ID",
+          "location": "path",
+          "name": "webhookId",
+          "type": "string"
+        }
+      ],
+      "x-required-scope": "webhooks:manage"
     },
     {
       "description": "This route is deprecated",
       "method": "GET",
       "optionalParameters": [],
       "path": "/contents/:path",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "structure:read"
     },
     {
       "description": "Get detailed information for a specific D\u0026D 5e actor",
@@ -3928,12 +6291,13 @@
           "type": "string"
         },
         {
-          "description": "Array of detail types to retrieve (e.g., [\"resources\", \"items\", \"spells\", \"features\"])",
+          "description": "Array of detail types to retrieve. The values are `resources`, `spells`, `items`, `features`, `stats`, `abilities`, `skills`, `details` and `conditions`. Example: [\"stats\", \"spells\"]",
           "location": "body/query",
           "name": "details",
           "type": "array"
         }
-      ]
+      ],
+      "x-required-scope": "dnd5e:read"
     },
     {
       "description": "Modify the charges for a specific item owned by an actor",
@@ -3978,10 +6342,11 @@
           "name": "amount",
           "type": "number"
         }
-      ]
+      ],
+      "x-required-scope": "dnd5e:write"
     },
     {
-      "description": "Perform a short rest for an actor",
+      "description": "Take a short rest for an actor",
       "method": "POST",
       "optionalParameters": [
         {
@@ -4022,10 +6387,11 @@
         }
       ],
       "path": "/dnd5e/short-rest",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "dnd5e:write"
     },
     {
-      "description": "Perform a long rest for an actor",
+      "description": "Take a long rest for an actor",
       "method": "POST",
       "optionalParameters": [
         {
@@ -4060,7 +6426,8 @@
         }
       ],
       "path": "/dnd5e/long-rest",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "dnd5e:write"
     },
     {
       "description": "Roll a skill check for an actor",
@@ -4117,7 +6484,8 @@
           "name": "skill",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "dnd5e:write"
     },
     {
       "description": "Roll an ability saving throw for an actor",
@@ -4174,7 +6542,8 @@
           "name": "ability",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "dnd5e:write"
     },
     {
       "description": "Roll an ability check for an actor",
@@ -4231,7 +6600,8 @@
           "name": "ability",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "dnd5e:write"
     },
     {
       "description": "Roll a death saving throw for an actor",
@@ -4270,7 +6640,8 @@
           "name": "actorUuid",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "dnd5e:write"
     },
     {
       "description": "Modify the experience points for a specific actor",
@@ -4309,10 +6680,11 @@
           "name": "amount",
           "type": "number"
         }
-      ]
+      ],
+      "x-required-scope": "dnd5e:write"
     },
     {
-      "description": "Check if an actor is concentrating on a spell",
+      "description": "Check whether an actor holds concentration on a spell",
       "method": "GET",
       "optionalParameters": [
         {
@@ -4341,10 +6713,11 @@
         }
       ],
       "path": "/dnd5e/concentration",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "dnd5e:read"
     },
     {
-      "description": "Break an actor's concentration",
+      "description": "Break the concentration of an actor",
       "method": "POST",
       "optionalParameters": [
         {
@@ -4373,7 +6746,8 @@
         }
       ],
       "path": "/dnd5e/break-concentration",
-      "requiredParameters": []
+      "requiredParameters": [],
+      "x-required-scope": "dnd5e:write"
     },
     {
       "description": "Roll a concentration saving throw",
@@ -4436,7 +6810,8 @@
           "name": "damage",
           "type": "number"
         }
-      ]
+      ],
+      "x-required-scope": "dnd5e:write"
     },
     {
       "description": "Equip or unequip an item",
@@ -4487,7 +6862,8 @@
           "name": "equipped",
           "type": "boolean"
         }
-      ]
+      ],
+      "x-required-scope": "dnd5e:write"
     },
     {
       "description": "Attune or unattune an item",
@@ -4538,7 +6914,8 @@
           "name": "attuned",
           "type": "boolean"
         }
-      ]
+      ],
+      "x-required-scope": "dnd5e:write"
     },
     {
       "description": "Transfer currency between actors",
@@ -4589,7 +6966,8 @@
           "name": "currency",
           "type": "object"
         }
-      ]
+      ],
+      "x-required-scope": "dnd5e:write"
     },
     {
       "description": "Modify currency balance for a single actor (delta-based, not a transfer between actors)",
@@ -4628,7 +7006,8 @@
           "name": "amount",
           "type": "number"
         }
-      ]
+      ],
+      "x-required-scope": "dnd5e:write"
     },
     {
       "description": "Prepare or unprepare a spell for an actor",
@@ -4667,7 +7046,8 @@
           "name": "prepared",
           "type": "boolean"
         }
-      ]
+      ],
+      "x-required-scope": "dnd5e:write"
     },
     {
       "description": "Use an ability",
@@ -4704,6 +7084,30 @@
           "type": "string"
         },
         {
+          "description": "Roll the ability's d20 (attack or check) with advantage",
+          "location": "body/query",
+          "name": "advantage",
+          "type": "boolean"
+        },
+        {
+          "description": "Roll the ability's d20 (attack or check) with disadvantage",
+          "location": "body/query",
+          "name": "disadvantage",
+          "type": "boolean"
+        },
+        {
+          "description": "Extra bonus formula added to the ability's d20 roll (e.g., \"1d4\", \"+2\")",
+          "location": "body/query",
+          "name": "bonus",
+          "type": "string"
+        },
+        {
+          "description": "Puts the measured template of the ability on the active scene. Give x and y as scene pixel coordinates. The optional direction, angle, distance, width, elevation and hidden fields replace the values D\u0026D 5e calculates. Example: {\"x\": 1500, \"y\": 900, \"direction\": 270}. The response then holds a templates array with the uuid and id of each template. Omit this parameter to place no template. This parameter also needs the canvas:write scope, because a measured template is a canvas document.",
+          "location": "body/query",
+          "name": "placeTemplate",
+          "type": "object"
+        },
+        {
           "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
           "location": "query/body",
           "name": "userId",
@@ -4718,7 +7122,8 @@
           "name": "actorUuid",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "dnd5e:write"
     },
     {
       "description": "Use a feature",
@@ -4755,6 +7160,30 @@
           "type": "string"
         },
         {
+          "description": "Roll the ability's d20 (attack or check) with advantage",
+          "location": "body/query",
+          "name": "advantage",
+          "type": "boolean"
+        },
+        {
+          "description": "Roll the ability's d20 (attack or check) with disadvantage",
+          "location": "body/query",
+          "name": "disadvantage",
+          "type": "boolean"
+        },
+        {
+          "description": "Extra bonus formula added to the ability's d20 roll (e.g., \"1d4\", \"+2\")",
+          "location": "body/query",
+          "name": "bonus",
+          "type": "string"
+        },
+        {
+          "description": "Puts the measured template of the ability on the active scene. Give x and y as scene pixel coordinates. The optional direction, angle, distance, width, elevation and hidden fields replace the values D\u0026D 5e calculates. Example: {\"x\": 1500, \"y\": 900, \"direction\": 270}. The response then holds a templates array with the uuid and id of each template. Omit this parameter to place no template. This parameter also needs the canvas:write scope, because a measured template is a canvas document.",
+          "location": "body/query",
+          "name": "placeTemplate",
+          "type": "object"
+        },
+        {
           "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
           "location": "query/body",
           "name": "userId",
@@ -4769,7 +7198,8 @@
           "name": "actorUuid",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "dnd5e:write"
     },
     {
       "description": "Use a spell",
@@ -4806,6 +7236,30 @@
           "type": "string"
         },
         {
+          "description": "Roll the ability's d20 (attack or check) with advantage",
+          "location": "body/query",
+          "name": "advantage",
+          "type": "boolean"
+        },
+        {
+          "description": "Roll the ability's d20 (attack or check) with disadvantage",
+          "location": "body/query",
+          "name": "disadvantage",
+          "type": "boolean"
+        },
+        {
+          "description": "Extra bonus formula added to the ability's d20 roll (e.g., \"1d4\", \"+2\")",
+          "location": "body/query",
+          "name": "bonus",
+          "type": "string"
+        },
+        {
+          "description": "Puts the measured template of the ability on the active scene. Give x and y as scene pixel coordinates. The optional direction, angle, distance, width, elevation and hidden fields replace the values D\u0026D 5e calculates. Example: {\"x\": 1500, \"y\": 900, \"direction\": 270}. The response then holds a templates array with the uuid and id of each template. Omit this parameter to place no template. This parameter also needs the canvas:write scope, because a measured template is a canvas document.",
+          "location": "body/query",
+          "name": "placeTemplate",
+          "type": "object"
+        },
+        {
           "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
           "location": "query/body",
           "name": "userId",
@@ -4820,7 +7274,8 @@
           "name": "actorUuid",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "dnd5e:write"
     },
     {
       "description": "Use an item",
@@ -4857,6 +7312,30 @@
           "type": "string"
         },
         {
+          "description": "Roll the ability's d20 (attack or check) with advantage",
+          "location": "body/query",
+          "name": "advantage",
+          "type": "boolean"
+        },
+        {
+          "description": "Roll the ability's d20 (attack or check) with disadvantage",
+          "location": "body/query",
+          "name": "disadvantage",
+          "type": "boolean"
+        },
+        {
+          "description": "Extra bonus formula added to the ability's d20 roll (e.g., \"1d4\", \"+2\")",
+          "location": "body/query",
+          "name": "bonus",
+          "type": "string"
+        },
+        {
+          "description": "Puts the measured template of the ability on the active scene. Give x and y as scene pixel coordinates. The optional direction, angle, distance, width, elevation and hidden fields replace the values D\u0026D 5e calculates. Example: {\"x\": 1500, \"y\": 900, \"direction\": 270}. The response then holds a templates array with the uuid and id of each template. Omit this parameter to place no template. This parameter also needs the canvas:write scope, because a measured template is a canvas document.",
+          "location": "body/query",
+          "name": "placeTemplate",
+          "type": "object"
+        },
+        {
           "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
           "location": "query/body",
           "name": "userId",
@@ -4871,7 +7350,8 @@
           "name": "actorUuid",
           "type": "string"
         }
-      ]
+      ],
+      "x-required-scope": "dnd5e:write"
     },
     {
       "description": "Request a scoped API key",
@@ -4959,5 +7439,5 @@
       ]
     }
   ],
-  "version": "3.4.1"
+  "version": "dev"
 }

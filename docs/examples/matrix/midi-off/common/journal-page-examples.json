@@ -1,0 +1,118 @@
+[
+  {
+    "endpoint": "/journals//pages",
+    "method": "GET",
+    "description": "/journals/{uuid}/pages - list",
+    "request": {
+      "url": "http://localhost:3010/journals//pages",
+      "method": "GET",
+      "headers": {
+        "x-api-key": "your-api-key-here",
+        "Content-Type": "application/json"
+      }
+    },
+    "response": {
+      "status": 401,
+      "data": {
+        "error": "Invalid API key"
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/journals//pages';\nconst params = {\n  clientId: ''\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'x-api-key': 'test-api-key',\n    'Content-Type': 'application/json'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X GET 'http://localhost:3010/journals//pages?clientId=' \\\n  -H \"x-api-key: test-api-key\" \\\n  -H \"Content-Type: application/json\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/journals//pages'\nparams = {\n    'clientId': ''\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'test-api-key',\n        'Content-Type': 'application/json'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/journals//pages';\n  const params = {\n    clientId: ''\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'x-api-key': 'test-api-key',\n      'Content-Type': 'application/json'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/journals//pages🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Build HTTP request\n  🔤GET /journals//pages🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: test-api-key❌r❌nContent-Type: application/json❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  },
+  {
+    "endpoint": "/journals//pages",
+    "method": "POST",
+    "description": "/journals/{uuid}/pages - create",
+    "request": {
+      "url": "http://localhost:3010/journals//pages",
+      "method": "POST",
+      "headers": {
+        "x-api-key": "your-api-key-here",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "name": "Session 1 Recap",
+        "content": "<p>The party <b>survived</b>.</p>"
+      }
+    },
+    "response": {
+      "status": 401,
+      "data": {
+        "error": "Invalid API key"
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/journals//pages';\nconst params = {\n  clientId: ''\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'x-api-key': 'test-api-key',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"name\": \"Session 1 Recap\",\n      \"content\": \"<p>The party <b>survived</b>.</p>\"\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X POST 'http://localhost:3010/journals//pages?clientId=' \\\n  -H \"x-api-key: test-api-key\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"name\":\"Session 1 Recap\",\"content\":\"<p>The party <b>survived</b>.</p>\"}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/journals//pages'\nparams = {\n    'clientId': ''\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'test-api-key',\n        'Content-Type': 'application/json'\n    },\n    json={\n      \"name\": \"Session 1 Recap\",\n      \"content\": \"<p>The party <b>survived</b>.</p>\"\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/journals//pages';\n  const params = {\n    clientId: ''\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'x-api-key': 'test-api-key',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"name\": \"Session 1 Recap\",\n        \"content\": \"<p>The party <b>survived</b>.</p>\"\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/journals//pages🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Request body\n  🔤{\"name\":\"Session 1 Recap\",\"content\":\"<p>The party <b>survived</b>.</p>\"}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /journals//pages🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: test-api-key❌r❌nContent-Type: application/json❌r❌nContent-Length: 12❌r❌n❌r❌n🧲body🧲🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  },
+  {
+    "endpoint": "/journals//pages/",
+    "method": "PATCH",
+    "description": "/journals/{uuid}/pages/{pageId} - append",
+    "request": {
+      "url": "http://localhost:3010/journals//pages/",
+      "method": "PATCH",
+      "headers": {
+        "x-api-key": "your-api-key-here",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "content": "<p>Then they rested.</p>",
+        "mode": "append"
+      }
+    },
+    "response": {
+      "status": 404,
+      "data": "404 page not found\n"
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/journals//pages/';\nconst params = {\n  clientId: ''\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'PATCH',\n  headers: {\n    'x-api-key': 'test-api-key',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"content\": \"<p>Then they rested.</p>\",\n      \"mode\": \"append\"\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X PATCH 'http://localhost:3010/journals//pages/?clientId=' \\\n  -H \"x-api-key: test-api-key\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"content\":\"<p>Then they rested.</p>\",\"mode\":\"append\"}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/journals//pages/'\nparams = {\n    'clientId': ''\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.patch(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'test-api-key',\n        'Content-Type': 'application/json'\n    },\n    json={\n      \"content\": \"<p>Then they rested.</p>\",\n      \"mode\": \"append\"\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/journals//pages/';\n  const params = {\n    clientId: ''\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'patch',\n    headers: {\n      'x-api-key': 'test-api-key',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"content\": \"<p>Then they rested.</p>\",\n        \"mode\": \"append\"\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/journals//pages/🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Request body\n  🔤{\"content\":\"<p>Then they rested.</p>\",\"mode\":\"append\"}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤PATCH /journals//pages/🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: test-api-key❌r❌nContent-Type: application/json❌r❌nContent-Length: 12❌r❌n❌r❌n🧲body🧲🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  },
+  {
+    "endpoint": "/journals//pages/order",
+    "method": "PUT",
+    "description": "/journals/{uuid}/pages/order - reorder",
+    "request": {
+      "url": "http://localhost:3010/journals//pages/order",
+      "method": "PUT",
+      "headers": {
+        "x-api-key": "your-api-key-here",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "pageIds": [
+          null,
+          null
+        ]
+      }
+    },
+    "response": {
+      "status": 401,
+      "data": {
+        "error": "Invalid API key"
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/journals//pages/order';\nconst params = {\n  clientId: ''\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'PUT',\n  headers: {\n    'x-api-key': 'test-api-key',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"pageIds\": [\n        null,\n        null\n      ]\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X PUT 'http://localhost:3010/journals//pages/order?clientId=' \\\n  -H \"x-api-key: test-api-key\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"pageIds\":[null,null]}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/journals//pages/order'\nparams = {\n    'clientId': ''\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.put(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'test-api-key',\n        'Content-Type': 'application/json'\n    },\n    json={\n      \"pageIds\": [\n        None,\n        None\n      ]\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/journals//pages/order';\n  const params = {\n    clientId: ''\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'put',\n    headers: {\n      'x-api-key': 'test-api-key',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"pageIds\": [\n          null,\n          null\n        ]\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/journals//pages/order🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Request body\n  🔤{\"pageIds\":[null,null]}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤PUT /journals//pages/order🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: test-api-key❌r❌nContent-Type: application/json❌r❌nContent-Length: 12❌r❌n❌r❌n🧲body🧲🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  }
+]

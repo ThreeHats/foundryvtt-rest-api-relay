@@ -1,0 +1,342 @@
+[
+  {
+    "endpoint": "/compendium",
+    "method": "GET",
+    "description": "/compendium",
+    "request": {
+      "url": "http://localhost:3010/compendium",
+      "method": "GET",
+      "headers": {
+        "x-api-key": "your-api-key-here"
+      }
+    },
+    "response": {
+      "status": 200,
+      "data": {
+        "compendiums": [
+          {
+            "id": "dnd5e.heroes",
+            "label": "Starter Heroes",
+            "documentType": "Actor",
+            "package": "dnd5e",
+            "packageType": "system",
+            "system": "dnd5e",
+            "path": "systems/dnd5e/packs/heroes",
+            "size": 12
+          },
+          {
+            "id": "dnd5e.monsters",
+            "label": "Monsters (SRD)",
+            "documentType": "Actor",
+            "package": "dnd5e",
+            "packageType": "system",
+            "system": "dnd5e",
+            "path": "systems/dnd5e/packs/monsters",
+            "size": 331
+          },
+          {
+            "id": "dnd5e.items",
+            "label": "Items (SRD)",
+            "documentType": "Item",
+            "package": "dnd5e",
+            "packageType": "system",
+            "system": "dnd5e",
+            "path": "systems/dnd5e/packs/items",
+            "size": 872
+          },
+          {
+            "id": "dnd5e.tradegoods",
+            "label": "Trade Goods (SRD)",
+            "documentType": "Item",
+            "package": "dnd5e",
+            "packageType": "system",
+            "system": "dnd5e",
+            "path": "systems/dnd5e/packs/tradegoods",
+            "size": 23
+          },
+          {
+            "id": "dnd5e.spells",
+            "label": "Spells (SRD)",
+            "documentType": "Item",
+            "package": "dnd5e",
+            "packageType": "system",
+            "system": "dnd5e",
+            "path": "systems/dnd5e/packs/spells",
+            "size": 319
+          },
+          {
+            "id": "dnd5e.backgrounds",
+            "label": "Backgrounds (SRD)",
+            "documentType": "Item",
+            "package": "dnd5e",
+            "packageType": "system",
+            "system": "dnd5e",
+            "path": "systems/dnd5e/packs/backgrounds",
+            "size": 3
+          },
+          {
+            "id": "dnd5e.classes",
+            "label": "Classes (SRD)",
+            "documentType": "Item",
+            "package": "dnd5e",
+            "packageType": "system",
+            "system": "dnd5e",
+            "path": "systems/dnd5e/packs/classes",
+            "size": 12
+          },
+          {
+            "id": "dnd5e.subclasses",
+            "label": "Subclasses (SRD)",
+            "documentType": "Item",
+            "package": "dnd5e",
+            "packageType": "system",
+            "system": "dnd5e",
+            "path": "systems/dnd5e/packs/subclasses",
+            "size": 12
+          },
+          {
+            "id": "dnd5e.classfeatures",
+            "label": "Class & Subclass Features (SRD)",
+            "documentType": "Item",
+            "package": "dnd5e",
+            "packageType": "system",
+            "system": "dnd5e",
+            "path": "systems/dnd5e/packs/classfeatures",
+            "size": 235
+          },
+          {
+            "id": "dnd5e.races",
+            "label": "Races (SRD)",
+            "documentType": "Item",
+            "package": "dnd5e",
+            "packageType": "system",
+            "system": "dnd5e",
+            "path": "systems/dnd5e/packs/races",
+            "size": 34
+          },
+          {
+            "id": "dnd5e.monsterfeatures",
+            "label": "Monster Features (SRD)",
+            "documentType": "Item",
+            "package": "dnd5e",
+            "packageType": "system",
+            "system": "dnd5e",
+            "path": "systems/dnd5e/packs/monsterfeatures",
+            "size": 252
+          },
+          {
+            "id": "dnd5e.rules",
+            "label": "Rules (SRD)",
+            "documentType": "JournalEntry",
+            "package": "dnd5e",
+            "packageType": "system",
+            "system": "dnd5e",
+            "path": "systems/dnd5e/packs/rules",
+            "size": 20
+          },
+          {
+            "id": "dnd5e.tables",
+            "label": "Tables (SRD)",
+            "documentType": "RollTable",
+            "package": "dnd5e",
+            "packageType": "system",
+            "system": "dnd5e",
+            "path": "systems/dnd5e/packs/tables",
+            "size": 31
+          },
+          {
+            "id": "dnd5e.content24",
+            "label": "Rules",
+            "documentType": "JournalEntry",
+            "package": "dnd5e",
+            "packageType": "system",
+            "system": "dnd5e",
+            "path": "systems/dnd5e/packs/content24",
+            "size": 53
+          },
+          {
+            "id": "dnd5e.classes24",
+            "label": "Character Classes",
+            "documentType": "Item",
+            "package": "dnd5e",
+            "packageType": "system",
+            "system": "dnd5e",
+            "path": "systems/dnd5e/packs/classes24",
+            "size": 282
+          },
+          {
+            "id": "dnd5e.origins24",
+            "label": "Character Origins",
+            "documentType": "Item",
+            "package": "dnd5e",
+            "packageType": "system",
+            "system": "dnd5e",
+            "path": "systems/dnd5e/packs/origins24",
+            "size": 54
+          },
+          {
+            "id": "dnd5e.feats24",
+            "label": "Feats",
+            "documentType": "Item",
+            "package": "dnd5e",
+            "packageType": "system",
+            "system": "dnd5e",
+            "path": "systems/dnd5e/packs/feats24",
+            "size": 17
+          },
+          {
+            "id": "dnd5e.spells24",
+            "label": "Spells",
+            "documentType": "Item",
+            "package": "dnd5e",
+            "packageType": "system",
+            "system": "dnd5e",
+            "path": "systems/dnd5e/packs/spells24",
+            "size": 340
+          },
+          {
+            "id": "dnd5e.equipment24",
+            "label": "Equipment",
+            "documentType": "Item",
+            "package": "dnd5e",
+            "packageType": "system",
+            "system": "dnd5e",
+            "path": "systems/dnd5e/packs/equipment24",
+            "size": 619
+          },
+          {
+            "id": "dnd5e.tables24",
+            "label": "Roll Tables",
+            "documentType": "RollTable",
+            "package": "dnd5e",
+            "packageType": "system",
+            "system": "dnd5e",
+            "path": "systems/dnd5e/packs/tables24",
+            "size": 66
+          },
+          {
+            "id": "dnd5e.actors24",
+            "label": "Actors",
+            "documentType": "Actor",
+            "package": "dnd5e",
+            "packageType": "system",
+            "system": "dnd5e",
+            "path": "systems/dnd5e/packs/actors24",
+            "size": 391
+          },
+          {
+            "id": "midi-qol.midiqol-sample-items",
+            "label": "MidiQOL Sample Items",
+            "documentType": "Item",
+            "package": "midi-qol",
+            "packageType": "module",
+            "system": "dnd5e",
+            "path": "modules/midi-qol/packs/sampleitems",
+            "size": 78
+          }
+        ],
+        "type": "list-compendiums-result",
+        "requestId": "list-compendiums_1735689600000_1-0a1b2c3d"
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/compendium';\nconst params = {\n  clientId: 'your-client-id'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'x-api-key': 'your-api-key-here'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X GET 'http://localhost:3010/compendium?clientId=your-client-id' \\\n  -H \"x-api-key: your-api-key-here\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/compendium'\nparams = {\n    'clientId': 'your-client-id'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/compendium';\n  const params = {\n    clientId: 'your-client-id'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'x-api-key': 'your-api-key-here'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/compendium🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Build HTTP request\n  🔤GET /compendium🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  },
+  {
+    "endpoint": "/compendium/dnd5e.items/EXAMPLEID0000001",
+    "method": "GET",
+    "description": "/compendium/{pack}/{id}",
+    "request": {
+      "url": "http://localhost:3010/compendium/dnd5e.items/EXAMPLEID0000001",
+      "method": "GET",
+      "headers": {
+        "x-api-key": "your-api-key-here"
+      }
+    },
+    "response": {
+      "status": 200,
+      "data": {
+        "pack": "dnd5e.items",
+        "document": {
+          "uuid": "Compendium.dnd5e.items.Item.EXAMPLEID0000001",
+          "id": "EXAMPLEID0000001",
+          "name": "Abacus",
+          "documentType": "Item",
+          "img": "icons/commodities/treasure/broach-jewel-gold-blue.webp",
+          "data": {
+            "_id": "EXAMPLEID0000001",
+            "name": "Abacus",
+            "type": "loot",
+            "img": "icons/commodities/treasure/broach-jewel-gold-blue.webp",
+            "system": {
+              "description": {
+                "value": "<p>The abacus, also called a counting frame, is a calculating tool.</p>",
+                "chat": ""
+              },
+              "source": {
+                "custom": "",
+                "book": "SRD 5.1",
+                "page": "",
+                "license": "CC-BY-4.0",
+                "rules": "2014",
+                "revision": 1
+              },
+              "quantity": 1,
+              "weight": {
+                "value": 2,
+                "units": "lb"
+              },
+              "price": {
+                "value": 2,
+                "denomination": "gp"
+              },
+              "rarity": "",
+              "identified": true,
+              "type": {
+                "value": "",
+                "subtype": ""
+              },
+              "unidentified": {
+                "description": ""
+              },
+              "container": null,
+              "properties": [],
+              "identifier": "abacus"
+            },
+            "effects": [],
+            "folder": "EXAMPLEID0000002",
+            "sort": 0,
+            "ownership": {
+              "default": 0
+            },
+            "flags": {},
+            "_stats": {
+              "duplicateSource": null,
+              "coreVersion": "12.331",
+              "systemId": "dnd5e",
+              "systemVersion": "4.0.0",
+              "createdTime": 1735689653000,
+              "modifiedTime": 1735689606000,
+              "lastModifiedBy": "EXAMPLEID0000003",
+              "compendiumSource": null
+            }
+          }
+        },
+        "type": "get-compendium-document-result",
+        "requestId": "get-compendium-document_1735689600000_1-0a1b2c3d"
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/compendium/dnd5e.items/EXAMPLEID0000001';\nconst params = {\n  clientId: 'your-client-id'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'x-api-key': 'your-api-key-here'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X GET 'http://localhost:3010/compendium/dnd5e.items/EXAMPLEID0000001?clientId=your-client-id' \\\n  -H \"x-api-key: your-api-key-here\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/compendium/dnd5e.items/EXAMPLEID0000001'\nparams = {\n    'clientId': 'your-client-id'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/compendium/dnd5e.items/EXAMPLEID0000001';\n  const params = {\n    clientId: 'your-client-id'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'x-api-key': 'your-api-key-here'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/compendium/dnd5e.items/EXAMPLEID0000001🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Build HTTP request\n  🔤GET /compendium/dnd5e.items/EXAMPLEID0000001🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  }
+]

@@ -1,0 +1,230 @@
+[
+  {
+    "endpoint": "/time",
+    "method": "PUT",
+    "description": "/time",
+    "request": {
+      "url": "http://localhost:3010/time",
+      "method": "PUT",
+      "headers": {
+        "x-api-key": "your-api-key-here",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "time": 86400
+      }
+    },
+    "response": {
+      "status": 200,
+      "data": {
+        "worldTime": 86400,
+        "type": "set-time-result",
+        "requestId": "set-time_1735689600000_1-0a1b2c3d"
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/time';\nconst params = {\n  clientId: 'your-client-id'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'PUT',\n  headers: {\n    'x-api-key': 'your-api-key-here',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"time\": 86400\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X PUT 'http://localhost:3010/time?clientId=your-client-id' \\\n  -H \"x-api-key: your-api-key-here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"time\":86400}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/time'\nparams = {\n    'clientId': 'your-client-id'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.put(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here',\n        'Content-Type': 'application/json'\n    },\n    json={\n      \"time\": 86400\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/time';\n  const params = {\n    clientId: 'your-client-id'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'put',\n    headers: {\n      'x-api-key': 'your-api-key-here',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"time\": 86400\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/time🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Request body\n  🔤{\"time\":86400}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤PUT /time🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌nContent-Type: application/json❌r❌nContent-Length: 12❌r❌n❌r❌n🧲body🧲🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  },
+  {
+    "endpoint": "/time",
+    "method": "GET",
+    "description": "/time",
+    "request": {
+      "url": "http://localhost:3010/time",
+      "method": "GET",
+      "headers": {
+        "x-api-key": "your-api-key-here",
+        "Content-Type": "application/json"
+      }
+    },
+    "response": {
+      "status": 200,
+      "data": {
+        "source": "seasons-and-stars",
+        "worldTime": 86400,
+        "display": "Sunday, 2nd January, 0",
+        "components": {
+          "year": 0,
+          "month": 1,
+          "monthName": "January",
+          "day": 2,
+          "weekday": 0,
+          "weekdayName": "Sunday",
+          "hour": 0,
+          "minute": 0,
+          "second": 0,
+          "seasonName": "Winter"
+        },
+        "sunrise": 112443,
+        "sunset": 147259,
+        "moons": [],
+        "type": "get-time-result",
+        "requestId": "get-time_1735689600000_1-0a1b2c3d"
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/time';\nconst params = {\n  clientId: 'your-client-id'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'x-api-key': 'your-api-key-here',\n    'Content-Type': 'application/json'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X GET 'http://localhost:3010/time?clientId=your-client-id' \\\n  -H \"x-api-key: your-api-key-here\" \\\n  -H \"Content-Type: application/json\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/time'\nparams = {\n    'clientId': 'your-client-id'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here',\n        'Content-Type': 'application/json'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/time';\n  const params = {\n    clientId: 'your-client-id'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'x-api-key': 'your-api-key-here',\n      'Content-Type': 'application/json'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/time🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Build HTTP request\n  🔤GET /time🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌nContent-Type: application/json❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  },
+  {
+    "endpoint": "/time/advance",
+    "method": "POST",
+    "description": "/time/advance",
+    "request": {
+      "url": "http://localhost:3010/time/advance",
+      "method": "POST",
+      "headers": {
+        "x-api-key": "your-api-key-here",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "seconds": 3600
+      }
+    },
+    "response": {
+      "status": 200,
+      "data": {
+        "advancedSeconds": 3600,
+        "source": "seasons-and-stars",
+        "worldTime": 90000,
+        "display": "Sunday, 2nd January, 0",
+        "components": {
+          "year": 0,
+          "month": 1,
+          "monthName": "January",
+          "day": 2,
+          "weekday": 0,
+          "weekdayName": "Sunday",
+          "hour": 1,
+          "minute": 0,
+          "second": 0,
+          "seasonName": "Winter"
+        },
+        "sunrise": 112443,
+        "sunset": 147259,
+        "moons": [],
+        "type": "advance-time-result",
+        "requestId": "advance-time_1735689600000_1-0a1b2c3d"
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/time/advance';\nconst params = {\n  clientId: 'your-client-id'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'x-api-key': 'your-api-key-here',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"seconds\": 3600\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X POST 'http://localhost:3010/time/advance?clientId=your-client-id' \\\n  -H \"x-api-key: your-api-key-here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"seconds\":3600}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/time/advance'\nparams = {\n    'clientId': 'your-client-id'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here',\n        'Content-Type': 'application/json'\n    },\n    json={\n      \"seconds\": 3600\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/time/advance';\n  const params = {\n    clientId: 'your-client-id'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'x-api-key': 'your-api-key-here',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"seconds\": 3600\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/time/advance🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Request body\n  🔤{\"seconds\":3600}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /time/advance🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌nContent-Type: application/json❌r❌nContent-Length: 12❌r❌n❌r❌n🧲body🧲🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  },
+  {
+    "endpoint": "/time/date",
+    "method": "PUT",
+    "description": "/time/date",
+    "request": {
+      "url": "http://localhost:3010/time/date",
+      "method": "PUT",
+      "headers": {
+        "x-api-key": "your-api-key-here",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "hour": 10,
+        "minute": 30,
+        "second": 0
+      }
+    },
+    "response": {
+      "status": 200,
+      "data": {
+        "source": "seasons-and-stars",
+        "worldTime": 124200,
+        "display": "Sunday, 2nd January, 0",
+        "components": {
+          "year": 0,
+          "month": 1,
+          "monthName": "January",
+          "day": 2,
+          "weekday": 0,
+          "weekdayName": "Sunday",
+          "hour": 10,
+          "minute": 30,
+          "second": 0,
+          "seasonName": "Winter"
+        },
+        "sunrise": 112443,
+        "sunset": 147259,
+        "moons": [],
+        "type": "set-time-date-result",
+        "requestId": "set-time-date_1735689600000_1-0a1b2c3d"
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/time/date';\nconst params = {\n  clientId: 'your-client-id'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'PUT',\n  headers: {\n    'x-api-key': 'your-api-key-here',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"hour\": 10,\n      \"minute\": 30,\n      \"second\": 0\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X PUT 'http://localhost:3010/time/date?clientId=your-client-id' \\\n  -H \"x-api-key: your-api-key-here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"hour\":10,\"minute\":30,\"second\":0}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/time/date'\nparams = {\n    'clientId': 'your-client-id'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.put(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here',\n        'Content-Type': 'application/json'\n    },\n    json={\n      \"hour\": 10,\n      \"minute\": 30,\n      \"second\": 0\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/time/date';\n  const params = {\n    clientId: 'your-client-id'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'put',\n    headers: {\n      'x-api-key': 'your-api-key-here',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"hour\": 10,\n        \"minute\": 30,\n        \"second\": 0\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/time/date🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Request body\n  🔤{\"hour\":10,\"minute\":30,\"second\":0}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤PUT /time/date🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌nContent-Type: application/json❌r❌nContent-Length: 12❌r❌n❌r❌n🧲body🧲🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  },
+  {
+    "endpoint": "/time/advance-to",
+    "method": "POST",
+    "description": "/time/advance-to",
+    "request": {
+      "url": "http://localhost:3010/time/advance-to",
+      "method": "POST",
+      "headers": {
+        "x-api-key": "your-api-key-here",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "target": "dawn",
+        "advance": false
+      }
+    },
+    "response": {
+      "status": 200,
+      "data": {
+        "target": "dawn",
+        "advanced": false,
+        "deltaSeconds": 74643,
+        "targetWorldTime": 198843,
+        "source": "seasons-and-stars",
+        "worldTime": 124200,
+        "display": "Sunday, 2nd January, 0",
+        "components": {
+          "year": 0,
+          "month": 1,
+          "monthName": "January",
+          "day": 2,
+          "weekday": 0,
+          "weekdayName": "Sunday",
+          "hour": 10,
+          "minute": 30,
+          "second": 0,
+          "seasonName": "Winter"
+        },
+        "sunrise": 112443,
+        "sunset": 147259,
+        "moons": [],
+        "type": "advance-time-to-result",
+        "requestId": "advance-time-to_1735689600000_1-0a1b2c3d"
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/time/advance-to';\nconst params = {\n  clientId: 'your-client-id'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'x-api-key': 'your-api-key-here',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"target\": \"dawn\",\n      \"advance\": false\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X POST 'http://localhost:3010/time/advance-to?clientId=your-client-id' \\\n  -H \"x-api-key: your-api-key-here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"target\":\"dawn\",\"advance\":false}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/time/advance-to'\nparams = {\n    'clientId': 'your-client-id'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here',\n        'Content-Type': 'application/json'\n    },\n    json={\n      \"target\": \"dawn\",\n      \"advance\": False\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/time/advance-to';\n  const params = {\n    clientId: 'your-client-id'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'x-api-key': 'your-api-key-here',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"target\": \"dawn\",\n        \"advance\": false\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/time/advance-to🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Request body\n  🔤{\"target\":\"dawn\",\"advance\":false}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /time/advance-to🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌nContent-Type: application/json❌r❌nContent-Length: 12❌r❌n❌r❌n🧲body🧲🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  }
+]

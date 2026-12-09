@@ -1,0 +1,712 @@
+[
+  {
+    "endpoint": "/environment-export",
+    "method": "GET",
+    "description": "/environment-export",
+    "request": {
+      "url": "http://localhost:3010/environment-export",
+      "method": "GET",
+      "headers": {
+        "x-api-key": "your-api-key-here"
+      }
+    },
+    "response": {
+      "status": 200,
+      "data": {
+        "data": {
+          "foundry": {
+            "version": "14.365",
+            "generation": 14
+          },
+          "system": {
+            "id": "dnd5e",
+            "version": "5.3.3",
+            "manifest": "https://raw.githubusercontent.com/foundryvtt/dnd5e/master/system.json",
+            "compatibility": {
+              "minimum": "13.347",
+              "verified": "14",
+              "maximum": null
+            }
+          },
+          "modules": [
+            {
+              "id": "3ds-atlas",
+              "title": "3DS:ATLAS",
+              "version": "1.2",
+              "active": true,
+              "manifest": "https://github.com/Sayshal/3DS-ATLAS/releases/latest/download/module.json",
+              "compatibility": {
+                "minimum": "14",
+                "verified": "14.364",
+                "maximum": null
+              }
+            },
+            {
+              "id": "calendaria",
+              "title": "Calendaria",
+              "version": "1.3.2",
+              "active": true,
+              "manifest": "https://github.com/Sayshal/Calendaria/releases/latest/download/module.json",
+              "compatibility": {
+                "minimum": "14",
+                "verified": "14.365",
+                "maximum": null
+              }
+            },
+            {
+              "id": "dae",
+              "title": "Dynamic effects using Active Effects (DAE)",
+              "version": "14.0.13",
+              "active": false,
+              "manifest": "https://example.com/tposney/dae/raw/v14/package/module.json",
+              "compatibility": {
+                "minimum": "14",
+                "verified": "14.356",
+                "maximum": "14.999"
+              }
+            },
+            {
+              "id": "foundry-rest-api",
+              "title": "Foundry REST API",
+              "version": "0.0.0-dev",
+              "active": true,
+              "manifest": null,
+              "compatibility": {
+                "minimum": "12",
+                "verified": "14",
+                "maximum": null
+              }
+            },
+            {
+              "id": "lib-wrapper",
+              "title": "libWrapper",
+              "version": "1.13.5.1",
+              "active": false,
+              "manifest": "https://github.com/ruipin/fvtt-lib-wrapper/releases/latest/download/module.json",
+              "compatibility": {
+                "minimum": "0.6.5",
+                "verified": "14",
+                "maximum": null
+              }
+            },
+            {
+              "id": "midi-qol",
+              "title": "Midi QOL",
+              "version": "14.0.11",
+              "active": false,
+              "manifest": "https://example.com/tposney/midi-qol/raw/v14/package/module.json",
+              "compatibility": {
+                "minimum": "14",
+                "verified": "14.357",
+                "maximum": "14.999"
+              }
+            },
+            {
+              "id": "socketlib",
+              "title": "socketlib",
+              "version": "v1.1.4",
+              "active": true,
+              "manifest": "https://github.com/farling42/foundryvtt-socketlib/releases/latest/download/module.json",
+              "compatibility": {
+                "minimum": "11",
+                "verified": "14",
+                "maximum": null
+              }
+            }
+          ],
+          "world": {
+            "id": "test-world",
+            "title": "Test World",
+            "coreVersion": "14.365",
+            "systemVersion": "5.3.3"
+          },
+          "settings": {
+            "world": {
+              "3ds-atlas.notifiedAvailable": {
+                "calendaria": "1.4.4"
+              },
+              "3ds-atlas.seenVersions": {
+                "calendaria": "1.3.2"
+              },
+              "calendaria.calendarHUDPosition": {
+                "left": 240,
+                "top": 75,
+                "zoneId": "top-center"
+              },
+              "calendaria.displayFormats": {
+                "hudDate": {
+                  "gm": "calendarDefault",
+                  "player": "calendarDefault"
+                },
+                "hudTime": {
+                  "gm": "calendarDefault",
+                  "player": "calendarDefault"
+                },
+                "microCalHeader": {
+                  "gm": "approxDateTime",
+                  "player": "approxDateTime"
+                },
+                "miniCalHeader": {
+                  "gm": "calendarDefault",
+                  "player": "calendarDefault"
+                },
+                "miniCalTime": {
+                  "gm": "calendarDefault",
+                  "player": "calendarDefault"
+                },
+                "bigCalHeader": {
+                  "gm": "calendarDefault",
+                  "player": "calendarDefault"
+                },
+                "chatTimestamp": {
+                  "gm": "calendarDefault",
+                  "player": "calendarDefault"
+                },
+                "stopwatchRealtime": {
+                  "gm": "stopwatchRealtimeFull",
+                  "player": "stopwatchRealtimeFull"
+                },
+                "stopwatchGametime": {
+                  "gm": "stopwatchGametimeFull",
+                  "player": "stopwatchGametimeFull"
+                },
+                "noteViewerDate": {
+                  "gm": "calendarDefault",
+                  "player": "calendarDefault"
+                },
+                "cinematicDate": {
+                  "gm": "calendarDefault",
+                  "player": "calendarDefault"
+                },
+                "cinematicTime": {
+                  "gm": "time24",
+                  "player": "time24"
+                },
+                "timekeeperDate": {
+                  "gm": "calendarDefault",
+                  "player": "calendarDefault"
+                },
+                "timekeeperTime": {
+                  "gm": "calendarDefault",
+                  "player": "calendarDefault"
+                },
+                "bigCalWeekHeader": {
+                  "gm": "calendarDefault",
+                  "player": "calendarDefault"
+                },
+                "bigCalYearHeader": {
+                  "gm": "calendarDefault",
+                  "player": "calendarDefault"
+                },
+                "bigCalYearLabel": {
+                  "gm": "calendarDefault",
+                  "player": "calendarDefault"
+                },
+                "sundialTime": {
+                  "gm": "calendarDefault",
+                  "player": "calendarDefault"
+                }
+              },
+              "calendaria.intervalConditionFieldMigrationComplete": true,
+              "calendaria.seededCalendars": "[redacted]",
+              "calendaria.weatherDayIndexMigrated": true,
+              "calendaria.weatherForecastPlan": {},
+              "calendaria.weatherHistory": {},
+              "calendaria.weatherYearKeyMigrated": true,
+              "core.compendiumConfiguration": {
+                "dnd5e.actors24": {
+                  "folder": "EXAMPLEID0000001"
+                },
+                "dnd5e.backgrounds": {
+                  "folder": "EXAMPLEID0000002"
+                },
+                "dnd5e.classes": {
+                  "folder": "EXAMPLEID0000002"
+                },
+                "dnd5e.classes24": {
+                  "folder": "EXAMPLEID0000001"
+                },
+                "dnd5e.classfeatures": {
+                  "folder": "EXAMPLEID0000002"
+                },
+                "dnd5e.content24": {
+                  "folder": "EXAMPLEID0000001"
+                },
+                "dnd5e.equipment24": {
+                  "folder": "EXAMPLEID0000001"
+                },
+                "dnd5e.feats24": {
+                  "folder": "EXAMPLEID0000001"
+                },
+                "dnd5e.heroes": {
+                  "folder": "EXAMPLEID0000003"
+                },
+                "dnd5e.items": {
+                  "folder": "EXAMPLEID0000004"
+                },
+                "dnd5e.monsterfeatures": {
+                  "folder": "EXAMPLEID0000005"
+                },
+                "dnd5e.monsterfeatures24": {
+                  "folder": "EXAMPLEID0000001"
+                },
+                "dnd5e.monsters": {
+                  "folder": "EXAMPLEID0000005"
+                },
+                "dnd5e.origins24": {
+                  "folder": "EXAMPLEID0000001"
+                },
+                "dnd5e.races": {
+                  "folder": "EXAMPLEID0000002"
+                },
+                "dnd5e.rules": {
+                  "folder": "EXAMPLEID0000003"
+                },
+                "dnd5e.spells": {
+                  "folder": "EXAMPLEID0000004"
+                },
+                "dnd5e.spells24": {
+                  "folder": "EXAMPLEID0000001"
+                },
+                "dnd5e.subclasses": {
+                  "folder": "EXAMPLEID0000002"
+                },
+                "dnd5e.tables": {
+                  "folder": "EXAMPLEID0000003"
+                },
+                "dnd5e.tables24": {
+                  "folder": "EXAMPLEID0000001"
+                },
+                "dnd5e.tradegoods": {
+                  "folder": "EXAMPLEID0000004"
+                }
+              },
+              "core.moduleConfiguration": {
+                "foundry-rest-api": true,
+                "calendaria": true,
+                "3ds-atlas": true,
+                "lib-wrapper": false,
+                "socketlib": true,
+                "dae": false,
+                "midi-qol": false
+              },
+              "core.nue.shownTips": true,
+              "core.permissions": {
+                "ACTOR_CREATE": [
+                  3,
+                  4
+                ],
+                "BROADCAST_AUDIO": [
+                  2,
+                  3,
+                  4
+                ],
+                "BROADCAST_VIDEO": [
+                  2,
+                  3,
+                  4
+                ],
+                "CARDS_CREATE": [
+                  3,
+                  4
+                ],
+                "DRAWING_CREATE": [
+                  2,
+                  3,
+                  4
+                ],
+                "ITEM_CREATE": [
+                  3,
+                  4
+                ],
+                "FILES_BROWSE": [
+                  2,
+                  3,
+                  4
+                ],
+                "FILES_UPLOAD": [
+                  3,
+                  4
+                ],
+                "JOURNAL_CREATE": [
+                  2,
+                  3,
+                  4
+                ],
+                "MACRO_SCRIPT": [
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "MANUAL_ROLLS": [
+                  2,
+                  3,
+                  4
+                ],
+                "MESSAGE_WHISPER": [
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "NOTE_CREATE": [
+                  2,
+                  3,
+                  4
+                ],
+                "PING_CANVAS": [
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "PLAYLIST_CREATE": [
+                  3,
+                  4
+                ],
+                "REGION_CREATE": [
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "SETTINGS_MODIFY": [
+                  3,
+                  4
+                ],
+                "SHOW_CURSOR": [
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "SHOW_RULER": [
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "TOKEN_CREATE": "[redacted]",
+                "TOKEN_DELETE": "[redacted]",
+                "TOKEN_CONFIGURE": "[redacted]",
+                "WALL_DOORS": [
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "QUERY_USER": [
+                  1,
+                  2,
+                  3,
+                  4
+                ]
+              },
+              "core.time": 0,
+              "dnd5e.systemMigrationVersion": "5.3.3",
+              "foundry-rest-api.allowExecuteJs": true,
+              "foundry-rest-api.allowMacroExecute": true,
+              "foundry-rest-api.allowMacroWrite": true,
+              "foundry-rest-api.clientId": "your-client-id",
+              "foundry-rest-api.codeExecutionPermission": 4,
+              "foundry-rest-api.pairedRelayUrl": "ws://relay:3010",
+              "foundry-rest-api.wsRelayUrl": "ws://relay:3010"
+            },
+            "client": {
+              "3ds-atlas.customThemes": {},
+              "3ds-atlas.loggingLevel": "2",
+              "3ds-atlas.moduleThemes": {},
+              "calendaria.chronicleCategoryFilter": "[redacted]",
+              "calendaria.chronicleEmptyContentTypes": "[redacted]",
+              "calendaria.chronicleEntryDepth": "excerpt",
+              "calendaria.chronicleShowEmpty": false,
+              "calendaria.chronicleShowSeasonChanges": true,
+              "calendaria.chronicleShowWeather": true,
+              "calendaria.chronicleViewMode": "scroll",
+              "calendaria.defaultNotePreset": null,
+              "calendaria.enricherClickTarget": "auto",
+              "calendaria.hudCalendarButton": "bigcal",
+              "calendaria.hudWeatherFxMode": "off",
+              "calendaria.miniCalCompactMode": false,
+              "calendaria.noteOpenMode": "default",
+              "calendaria.showChronicle": false,
+              "calendaria.stopwatchState": null,
+              "calendaria.themeAtlasMigrationComplete": true,
+              "core.ambientLightPalette": {
+                "elevation": 0,
+                "levels": "[redacted]",
+                "walls": true,
+                "vision": false,
+                "hidden": false,
+                "config": {
+                  "negative": false,
+                  "priority": 0,
+                  "alpha": 0.5,
+                  "angle": 360,
+                  "color": null,
+                  "coloration": 1,
+                  "attenuation": 0.5,
+                  "luminosity": 0.5,
+                  "saturation": 0,
+                  "contrast": 0,
+                  "shadows": 0,
+                  "animation": {
+                    "type": null,
+                    "speed": 5,
+                    "intensity": 5,
+                    "reverse": false
+                  },
+                  "darkness": {
+                    "min": 0,
+                    "max": 1
+                  }
+                }
+              },
+              "core.ambientSoundPalette": {
+                "elevation": 0,
+                "levels": "[redacted]",
+                "repeat": false,
+                "volume": 0.5,
+                "walls": true,
+                "easing": true,
+                "hidden": false,
+                "darkness": {
+                  "min": 0,
+                  "max": 1
+                },
+                "effects": {
+                  "base": {
+                    "intensity": 5
+                  },
+                  "muffled": {
+                    "intensity": 5
+                  }
+                },
+                "flags": {}
+              },
+              "core.chatBubbles": true,
+              "core.chatBubblesPan": true,
+              "core.collectionSearchModes": {},
+              "core.collectionSortingModes": {
+                "dnd5e.actors24": "m",
+                "dnd5e.spells": "m",
+                "dnd5e.spells24": "m"
+              },
+              "core.combatTheme": "none",
+              "core.diceConfiguration": {},
+              "core.drawingPalette": {
+                "strokeWidth": 8,
+                "strokeColor": "[redacted]",
+                "strokeAlpha": 1,
+                "bezierFactor": 0.5,
+                "fillType": 0,
+                "fillColor": "[redacted]",
+                "fillAlpha": 0.5,
+                "texture": null,
+                "fontFamily": "",
+                "fontSize": 48,
+                "textColor": "[redacted]",
+                "textAlpha": 1,
+                "elevation": 0,
+                "levels": "[redacted]",
+                "interface": false
+              },
+              "core.experimental": {},
+              "core.favoritePaths": {
+                "data-/": {
+                  "source": "data",
+                  "path": "/",
+                  "label": "root"
+                },
+                "data-assets/": {
+                  "source": "data",
+                  "path": "assets/",
+                  "label": "assets"
+                }
+              },
+              "core.globalAmbientVolume": 0.5,
+              "core.globalInterfaceVolume": 0.5,
+              "core.globalPlaylistVolume": 0.5,
+              "core.hotbarLock": false,
+              "core.keybindings": {},
+              "core.language": "en",
+              "core.leftClickRelease": false,
+              "core.lightAnimation": true,
+              "core.maxFPS": 60,
+              "core.messageMode": "public",
+              "core.mipmap": true,
+              "core.noCanvas": false,
+              "core.notePalette": {
+                "elevation": 0,
+                "levels": "[redacted]",
+                "locked": false,
+                "texture": {
+                  "src": "icons/svg/book.svg",
+                  "anchorX": 0.5,
+                  "anchorY": 0.5,
+                  "fit": "contain",
+                  "scaleX": 1,
+                  "scaleY": 1,
+                  "tint": "[redacted]",
+                  "alphaThreshold": 0
+                },
+                "iconSize": 40,
+                "fontFamily": "",
+                "fontSize": 32,
+                "textAnchor": 1,
+                "textColor": "[redacted]",
+                "global": false,
+                "flags": {}
+              },
+              "core.notesDisplayToggle": true,
+              "core.performanceMode": 2,
+              "core.photosensitiveMode": false,
+              "core.pixelRatioResolutionScaling": true,
+              "core.playlist.playingLocation": "top",
+              "core.regionPalette": {
+                "color": null,
+                "elevation": {
+                  "bottom": null,
+                  "top": null,
+                  "topInclusive": false
+                },
+                "levels": "[redacted]",
+                "restriction": {
+                  "enabled": false,
+                  "type": "move",
+                  "priority": 0
+                },
+                "attachment": {
+                  "token": "your-token-here"
+                },
+                "visibility": 4,
+                "highlightMode": "shapes",
+                "displayMeasurements": false,
+                "hidden": false
+              },
+              "core.rollMode": null,
+              "core.rtcClientSettings": {
+                "videoSrc": "default",
+                "audioSrc": "default",
+                "audioSink": "default",
+                "dockPosition": "left",
+                "hidePlayerList": false,
+                "hideDock": false,
+                "muteAll": false,
+                "disableVideo": false,
+                "borderColors": false,
+                "dockWidth": 240,
+                "nameplates": 1,
+                "voice": {
+                  "mode": "ptt",
+                  "pttName": "`",
+                  "pttDelay": 100,
+                  "activityThreshold": -45
+                },
+                "users": {}
+              },
+              "core.sheetThemes": {},
+              "core.showToolclips": true,
+              "core.tilePalette": {
+                "texture": {
+                  "anchorX": 0.5,
+                  "anchorY": 0.5,
+                  "scaleX": 1,
+                  "scaleY": 1,
+                  "tint": "[redacted]"
+                },
+                "elevation": 0,
+                "levels": "[redacted]",
+                "alpha": 1,
+                "restrictions": {
+                  "light": false,
+                  "weather": false
+                },
+                "occlusion": {
+                  "modes": "[redacted]",
+                  "alpha": 0
+                },
+                "video": {
+                  "loop": true,
+                  "autoplay": true,
+                  "volume": 0
+                },
+                "flags": {}
+              },
+              "core.tourProgress": {
+                "core": {
+                  "welcome": 0
+                }
+              },
+              "core.uiConfig": {
+                "uiScale": 1,
+                "fontScale": 5,
+                "colorScheme": {
+                  "applications": "dark",
+                  "interface": "dark"
+                },
+                "chatNotifications": "cards",
+                "fade": {
+                  "opacity": 0.4,
+                  "speed": 500
+                }
+              },
+              "core.unconstrainedMovement": false,
+              "core.universalKeybindings": false,
+              "core.visionAnimation": true,
+              "core.wallPalette": {
+                "levels": "[redacted]",
+                "light": 20,
+                "move": 20,
+                "sight": 20,
+                "sound": 20,
+                "dir": 0,
+                "door": 0,
+                "ds": 0,
+                "threshold": {
+                  "light": null,
+                  "sight": null,
+                  "sound": null,
+                  "attenuation": false
+                },
+                "animation": null,
+                "flags": {}
+              },
+              "dnd5e.autoCollapseChatTrays": "older",
+              "dnd5e.autoCollapseItemCards": false,
+              "dnd5e.controlHints": true,
+              "dnd5e.defaultSkills": "[redacted]",
+              "dnd5e.theme": "",
+              "dnd5e.transformationSettings": "[redacted]",
+              "foundry-rest-api.connectionToken": "[redacted]",
+              "foundry-rest-api.tokenRelayUrl": "[redacted]"
+            }
+          },
+          "users": [
+            {
+              "id": "EXAMPLEID0000006",
+              "name": "Gamemaster",
+              "role": 4,
+              "active": true,
+              "isGM": true
+            }
+          ],
+          "warnings": [
+            "Module foundry-rest-api has no resolvable manifest. It cannot be reinstalled from this export.",
+            "Module foundry-rest-api reports version \"0.0.0-dev\", which cannot be pinned. This module is probably installed from source, not from a release."
+          ]
+        },
+        "type": "environment-export-result",
+        "requestId": "environment-export_1735689600000_1-0a1b2c3d"
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/environment-export';\nconst params = {\n  clientId: 'your-client-id'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'x-api-key': 'your-api-key-here'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X GET 'http://localhost:3010/environment-export?clientId=your-client-id' \\\n  -H \"x-api-key: your-api-key-here\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/environment-export'\nparams = {\n    'clientId': 'your-client-id'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/environment-export';\n  const params = {\n    clientId: 'your-client-id'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'x-api-key': 'your-api-key-here'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/environment-export🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Build HTTP request\n  🔤GET /environment-export🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  }
+]

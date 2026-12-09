@@ -1,0 +1,74 @@
+[
+  {
+    "endpoint": "/filter",
+    "method": "POST",
+    "description": "/filter - actors",
+    "request": {
+      "url": "http://localhost:3010/filter",
+      "method": "POST",
+      "headers": {
+        "x-api-key": "your-api-key-here",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "documentType": "Actor"
+      }
+    },
+    "response": {
+      "status": 200,
+      "data": {
+        "systemId": "dnd5e",
+        "documentType": "Actor",
+        "scope": "world",
+        "total": 2,
+        "offset": 0,
+        "limit": 100,
+        "returned": 2,
+        "truncated": false,
+        "results": [
+          {
+            "id": "EXAMPLEID0000001",
+            "uuid": "Actor.EXAMPLEID0000001",
+            "name": "Updated Test Actor",
+            "type": "character",
+            "img": "systems/dnd5e/tokens/heroes/ClericDragonborn.webp",
+            "cr": null,
+            "creatureType": "humanoid",
+            "size": "med",
+            "disposition": 1,
+            "hp": {
+              "value": 9,
+              "max": 9
+            },
+            "ac": 16
+          },
+          {
+            "id": "EXAMPLEID0000002",
+            "uuid": "Actor.EXAMPLEID0000002",
+            "name": "test-perrin (halfling monk)",
+            "type": "character",
+            "img": "systems/dnd5e/tokens/heroes/MonkStaff.webp",
+            "cr": null,
+            "creatureType": "humanoid",
+            "size": "sm",
+            "disposition": 1,
+            "hp": {
+              "value": 0,
+              "max": 9
+            },
+            "ac": 15
+          }
+        ],
+        "type": "filter-documents-result",
+        "requestId": "filter-documents_1735689600000_1-0a1b2c3d"
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/filter';\nconst params = {\n  clientId: 'your-client-id'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'x-api-key': 'your-api-key-here',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"documentType\": \"Actor\"\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X POST 'http://localhost:3010/filter?clientId=your-client-id' \\\n  -H \"x-api-key: your-api-key-here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"documentType\":\"Actor\"}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/filter'\nparams = {\n    'clientId': 'your-client-id'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here',\n        'Content-Type': 'application/json'\n    },\n    json={\n      \"documentType\": \"Actor\"\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/filter';\n  const params = {\n    clientId: 'your-client-id'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'x-api-key': 'your-api-key-here',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"documentType\": \"Actor\"\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/filter🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Request body\n  🔤{\"documentType\":\"Actor\"}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /filter🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌nContent-Type: application/json❌r❌nContent-Length: 12❌r❌n❌r❌n🧲body🧲🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  }
+]

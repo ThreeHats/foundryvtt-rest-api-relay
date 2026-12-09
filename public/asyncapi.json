@@ -202,24 +202,18 @@
           "name": "chat-event",
           "payload": {
             "properties": {
-              "clientId": {
-                "type": "string"
+              "data": {
+                "description": "Chat event as the module sends it. A key bound to a Foundry user gets only the messages that this user can read",
+                "type": "object"
               },
               "event": {
                 "description": "Event type",
                 "enum": [
-                  "create",
-                  "update",
-                  "delete"
+                  "chat-create",
+                  "chat-update",
+                  "chat-delete"
                 ],
                 "type": "string"
-              },
-              "message": {
-                "description": "Chat message data",
-                "type": "object"
-              },
-              "timestamp": {
-                "type": "number"
               },
               "type": {
                 "const": "chat-event",
@@ -228,7 +222,8 @@
             },
             "required": [
               "type",
-              "event"
+              "event",
+              "data"
             ],
             "type": "object"
           }
@@ -310,15 +305,9 @@
           "name": "roll-event",
           "payload": {
             "properties": {
-              "clientId": {
-                "type": "string"
-              },
-              "roll": {
-                "description": "Roll data",
+              "data": {
+                "description": "Roll event from the module, with the roll in data.data. A key bound to a Foundry user gets only the rolls that this user can see: public rolls, rolls whispered to the user, and the rolls of the user that are not blind",
                 "type": "object"
-              },
-              "timestamp": {
-                "type": "number"
               },
               "type": {
                 "const": "roll-event",
@@ -327,7 +316,7 @@
             },
             "required": [
               "type",
-              "roll"
+              "data"
             ],
             "type": "object"
           }
@@ -427,7 +416,8 @@
           "summary": "Roll an ability check for an actor"
         },
         "operationId": "send_ability-check",
-        "summary": "Send ability-check request"
+        "summary": "Send ability-check request",
+        "x-required-scope": "dnd5e:write"
       },
       "subscribe": {
         "message": {
@@ -519,7 +509,8 @@
           "summary": "Roll an ability saving throw for an actor"
         },
         "operationId": "send_ability-save",
-        "summary": "Send ability-save request"
+        "summary": "Send ability-save request",
+        "x-required-scope": "dnd5e:write"
       },
       "subscribe": {
         "message": {
@@ -553,6 +544,81 @@
         },
         "operationId": "receive_ability-save_result",
         "summary": "Receive ability-save response"
+      }
+    },
+    "request/actor-summary": {
+      "description": "Get lightweight actor summaries",
+      "publish": {
+        "message": {
+          "name": "actor-summary",
+          "payload": {
+            "properties": {
+              "actorType": {
+                "description": "Only actors of this type (e.g. character, npc)",
+                "type": "string"
+              },
+              "limit": {
+                "description": "Maximum number of actors to return (default 200, maximum 1000)",
+                "type": "number"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "type": {
+                "const": "actor-summary",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          },
+          "summary": "Get lightweight actor summaries"
+        },
+        "operationId": "send_actor-summary",
+        "summary": "Send actor-summary request",
+        "x-required-scope": "entity:read"
+      },
+      "subscribe": {
+        "message": {
+          "name": "actor-summary-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "actor-summary-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_actor-summary_result",
+        "summary": "Receive actor-summary response"
       }
     },
     "request/add-effect": {
@@ -598,7 +664,8 @@
           "summary": "Add an active effect to an actor or token"
         },
         "operationId": "send_add-effect",
-        "summary": "Send add-effect request"
+        "summary": "Send add-effect request",
+        "x-required-scope": "effects:write"
       },
       "subscribe": {
         "message": {
@@ -632,6 +699,178 @@
         },
         "operationId": "receive_add-effect_result",
         "summary": "Receive add-effect response"
+      }
+    },
+    "request/add-item": {
+      "description": "Add an item to an actor",
+      "publish": {
+        "message": {
+          "name": "add-item",
+          "payload": {
+            "properties": {
+              "actorName": {
+                "description": "Name of the actor (optional if actorUuid provided)",
+                "type": "string"
+              },
+              "actorUuid": {
+                "description": "UUID of the actor to add the item to (optional if actorName provided)",
+                "type": "string"
+              },
+              "itemName": {
+                "description": "Name of the source item, matched via the search index (optional if itemUuid provided)",
+                "type": "string"
+              },
+              "itemUuid": {
+                "description": "UUID of the source item, from the world or a compendium (optional if itemName provided)",
+                "type": "string"
+              },
+              "quantity": {
+                "description": "Quantity to add (default: 1)",
+                "type": "number"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "type": {
+                "const": "add-item",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          },
+          "summary": "Add an item to an actor"
+        },
+        "operationId": "send_add-item",
+        "summary": "Send add-item request",
+        "x-required-scope": "entity:write"
+      },
+      "subscribe": {
+        "message": {
+          "name": "add-item-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "add-item-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_add-item_result",
+        "summary": "Receive add-item response"
+      }
+    },
+    "request/add-resource": {
+      "description": "Add or adjust a named resource on an actor",
+      "publish": {
+        "message": {
+          "name": "add-resource",
+          "payload": {
+            "properties": {
+              "actorName": {
+                "description": "Name of the actor (optional if actorUuid provided)",
+                "type": "string"
+              },
+              "actorUuid": {
+                "description": "UUID of the actor (optional if actorName provided)",
+                "type": "string"
+              },
+              "amount": {
+                "description": "Amount to add (positive) or remove (negative)",
+                "type": "number"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "resourceName": {
+                "description": "Name of the resource to add or adjust",
+                "type": "string"
+              },
+              "type": {
+                "const": "add-resource",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "resourceName",
+              "amount"
+            ],
+            "type": "object"
+          },
+          "summary": "Add or adjust a named resource on an actor"
+        },
+        "operationId": "send_add-resource",
+        "summary": "Send add-resource request",
+        "x-required-scope": "entity:write"
+      },
+      "subscribe": {
+        "message": {
+          "name": "add-resource-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "add-resource-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_add-resource_result",
+        "summary": "Receive add-resource response"
       }
     },
     "request/add-to-encounter": {
@@ -680,7 +919,8 @@
           "summary": "Add tokens to an encounter"
         },
         "operationId": "send_add-to-encounter",
-        "summary": "Send add-to-encounter request"
+        "summary": "Send add-to-encounter request",
+        "x-required-scope": "encounter:manage"
       },
       "subscribe": {
         "message": {
@@ -714,6 +954,257 @@
         },
         "operationId": "receive_add-to-encounter_result",
         "summary": "Receive add-to-encounter response"
+      }
+    },
+    "request/advance-time": {
+      "description": "Advance the world time",
+      "publish": {
+        "message": {
+          "name": "advance-time",
+          "payload": {
+            "properties": {
+              "days": {
+                "description": "Number of days to advance",
+                "type": "number"
+              },
+              "hours": {
+                "description": "Number of hours to advance",
+                "type": "number"
+              },
+              "minutes": {
+                "description": "Number of minutes to advance",
+                "type": "number"
+              },
+              "months": {
+                "description": "Number of months to advance (calendar-aware month lengths)",
+                "type": "number"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "seconds": {
+                "description": "Number of seconds to advance (negative to rewind)",
+                "type": "number"
+              },
+              "type": {
+                "const": "advance-time",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              },
+              "weeks": {
+                "description": "Number of weeks to advance",
+                "type": "number"
+              },
+              "years": {
+                "description": "Number of years to advance",
+                "type": "number"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          },
+          "summary": "Advance the world time"
+        },
+        "operationId": "send_advance-time",
+        "summary": "Send advance-time request",
+        "x-required-scope": "world:control"
+      },
+      "subscribe": {
+        "message": {
+          "name": "advance-time-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "advance-time-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_advance-time_result",
+        "summary": "Receive advance-time response"
+      }
+    },
+    "request/advance-time-to": {
+      "description": "Advance to the next time of day",
+      "publish": {
+        "message": {
+          "name": "advance-time-to",
+          "payload": {
+            "properties": {
+              "advance": {
+                "description": "Set false to compute the target without advancing (default: true)",
+                "type": "boolean"
+              },
+              "hour": {
+                "description": "Explicit target hour (overrides target)",
+                "type": "number"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "target": {
+                "description": "Time of day: dawn, noon, dusk, or midnight (default: dawn)",
+                "type": "string"
+              },
+              "type": {
+                "const": "advance-time-to",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          },
+          "summary": "Advance to the next time of day"
+        },
+        "operationId": "send_advance-time-to",
+        "summary": "Send advance-time-to request",
+        "x-required-scope": "world:control"
+      },
+      "subscribe": {
+        "message": {
+          "name": "advance-time-to-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "advance-time-to-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_advance-time-to_result",
+        "summary": "Receive advance-time-to response"
+      }
+    },
+    "request/apply-patch": {
+      "description": "Apply a JSON Patch to a document",
+      "publish": {
+        "message": {
+          "name": "apply-patch",
+          "payload": {
+            "properties": {
+              "operations": {
+                "description": "RFC 6902 JSON Patch operations",
+                "type": "array"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "type": {
+                "const": "apply-patch",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              },
+              "uuid": {
+                "description": "UUID of the document to patch",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "uuid",
+              "operations"
+            ],
+            "type": "object"
+          },
+          "summary": "Apply a JSON Patch to a document"
+        },
+        "operationId": "send_apply-patch",
+        "summary": "Send apply-patch request",
+        "x-required-scope": "entity:write"
+      },
+      "subscribe": {
+        "message": {
+          "name": "apply-patch-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "apply-patch-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_apply-patch_result",
+        "summary": "Receive apply-patch response"
       }
     },
     "request/attune-item": {
@@ -767,7 +1258,8 @@
           "summary": "Attune or unattune an item"
         },
         "operationId": "send_attune-item",
-        "summary": "Send attune-item request"
+        "summary": "Send attune-item request",
+        "x-required-scope": "dnd5e:write"
       },
       "subscribe": {
         "message": {
@@ -804,7 +1296,7 @@
       }
     },
     "request/break-concentration": {
-      "description": "Break an actor's concentration",
+      "description": "Break the concentration of an actor",
       "publish": {
         "message": {
           "name": "break-concentration",
@@ -838,10 +1330,11 @@
             ],
             "type": "object"
           },
-          "summary": "Break an actor's concentration"
+          "summary": "Break the concentration of an actor"
         },
         "operationId": "send_break-concentration",
-        "summary": "Send break-concentration request"
+        "summary": "Send break-concentration request",
+        "x-required-scope": "dnd5e:write"
       },
       "subscribe": {
         "message": {
@@ -912,7 +1405,8 @@
           "summary": "Delete a specific chat message"
         },
         "operationId": "send_chat-delete",
-        "summary": "Send chat-delete request"
+        "summary": "Send chat-delete request",
+        "x-required-scope": "chat:write"
       },
       "subscribe": {
         "message": {
@@ -978,7 +1472,8 @@
           "summary": "Clear all chat messages"
         },
         "operationId": "send_chat-flush",
-        "summary": "Send chat-flush request"
+        "summary": "Send chat-flush request",
+        "x-required-scope": "chat:write"
       },
       "subscribe": {
         "message": {
@@ -1060,7 +1555,8 @@
           "summary": "Get chat messages"
         },
         "operationId": "send_chat-messages",
-        "summary": "Send chat-messages request"
+        "summary": "Send chat-messages request",
+        "x-required-scope": "chat:read"
       },
       "subscribe": {
         "message": {
@@ -1151,7 +1647,8 @@
           "summary": "Send a chat message"
         },
         "operationId": "send_chat-send",
-        "summary": "Send chat-send request"
+        "summary": "Send chat-send request",
+        "x-required-scope": "chat:write"
       },
       "subscribe": {
         "message": {
@@ -1185,6 +1682,156 @@
         },
         "operationId": "receive_chat-send_result",
         "summary": "Receive chat-send response"
+      }
+    },
+    "request/clear-ownership": {
+      "description": "Clear document ownership",
+      "publish": {
+        "message": {
+          "name": "clear-ownership",
+          "payload": {
+            "properties": {
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "selector": {
+                "description": "Actor selector: \"party\" or \"friendly-npcs\". Pass exactly one of uuid, uuids, selector",
+                "type": "string"
+              },
+              "targetUserId": {
+                "description": "User ID or name whose ownership entry is removed. Omit to remove every per-user entry. \"default\" is not a valid target",
+                "type": "string"
+              },
+              "type": {
+                "const": "clear-ownership",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              },
+              "uuid": {
+                "description": "Full UUID of one document to clear. Pass exactly one of uuid, uuids, selector",
+                "type": "string"
+              },
+              "uuids": {
+                "description": "Full UUIDs of the documents to clear. Pass exactly one of uuid, uuids, selector",
+                "type": "array"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          },
+          "summary": "Clear document ownership"
+        },
+        "operationId": "send_clear-ownership",
+        "summary": "Send clear-ownership request",
+        "x-required-scope": "entity:write"
+      },
+      "subscribe": {
+        "message": {
+          "name": "clear-ownership-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "clear-ownership-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_clear-ownership_result",
+        "summary": "Receive clear-ownership response"
+      }
+    },
+    "request/clear-targets": {
+      "description": "Clear targeted tokens",
+      "publish": {
+        "message": {
+          "name": "clear-targets",
+          "payload": {
+            "properties": {
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "type": {
+                "const": "clear-targets",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          },
+          "summary": "Clear targeted tokens"
+        },
+        "operationId": "send_clear-targets",
+        "summary": "Send clear-targets request",
+        "x-required-scope": "canvas:write"
+      },
+      "subscribe": {
+        "message": {
+          "name": "clear-targets-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "clear-targets-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_clear-targets_result",
+        "summary": "Receive clear-targets response"
       }
     },
     "request/concentration-save": {
@@ -1246,7 +1893,8 @@
           "summary": "Roll a concentration saving throw"
         },
         "operationId": "send_concentration-save",
-        "summary": "Send concentration-save request"
+        "summary": "Send concentration-save request",
+        "x-required-scope": "dnd5e:write"
       },
       "subscribe": {
         "message": {
@@ -1298,7 +1946,7 @@
                 "type": "string"
               },
               "folder": {
-                "description": "Optional folder UUID to place the new entity in",
+                "description": "ID of the folder for the new entity, for example `Xyz123AbCdEfGhIj`. This parameter wins over a `folder` field inside `data`. Without this parameter, module 4.0.0 uses the `folder` field inside `data`. With no folder in the request, the new entity has no folder. Module 4.0.0 accepts the folder ID and the folder UUID (`Folder.Xyz123AbCdEfGhIj`), in this parameter and in the `folder` field inside `data`. For module 3.4.1, give the ID, not the UUID: remove `Folder.` from a folder UUID",
                 "type": "string"
               },
               "keepId": {
@@ -1334,7 +1982,8 @@
           "summary": "Create a new entity"
         },
         "operationId": "send_create",
-        "summary": "Send create request"
+        "summary": "Send create request",
+        "x-required-scope": "entity:write"
       },
       "subscribe": {
         "message": {
@@ -1414,7 +2063,8 @@
           "summary": "Create canvas embedded document(s)"
         },
         "operationId": "send_create-canvas-document",
-        "summary": "Send create-canvas-document request"
+        "summary": "Send create-canvas-document request",
+        "x-required-scope": "canvas:write"
       },
       "subscribe": {
         "message": {
@@ -1462,11 +2112,15 @@
                 "type": "string"
               },
               "name": {
-                "description": "Name of the new folder",
+                "description": "Name of the new folder. Give `name` or `path`, not the two. A name can contain `/`",
                 "type": "string"
               },
               "parentFolderId": {
                 "description": "ID of the parent folder (optional for root level)",
+                "type": "string"
+              },
+              "path": {
+                "description": "Folder names with `/` between them, for example `Campaign/NPCs/Town`. The path starts at `parentFolderId`, or at the root. Each name has 1 to 255 characters, and a name of spaces only is an empty name. Give `name` or `path`, not the two. Needs module 4.0.0",
                 "type": "string"
               },
               "requestId": {
@@ -1486,7 +2140,6 @@
             "required": [
               "type",
               "requestId",
-              "name",
               "folderType"
             ],
             "type": "object"
@@ -1494,7 +2147,8 @@
           "summary": "Create a new folder"
         },
         "operationId": "send_create-folder",
-        "summary": "Send create-folder request"
+        "summary": "Send create-folder request",
+        "x-required-scope": "structure:write"
       },
       "subscribe": {
         "message": {
@@ -1565,7 +2219,8 @@
           "summary": "Create a new scene"
         },
         "operationId": "send_create-scene",
-        "summary": "Send create-scene request"
+        "summary": "Send create-scene request",
+        "x-required-scope": "scene:write"
       },
       "subscribe": {
         "message": {
@@ -1599,6 +2254,102 @@
         },
         "operationId": "receive_create-scene_result",
         "summary": "Receive create-scene response"
+      }
+    },
+    "request/create-table": {
+      "description": "Create a rollable table",
+      "publish": {
+        "message": {
+          "name": "create-table",
+          "payload": {
+            "properties": {
+              "description": {
+                "description": "Description of the table",
+                "type": "string"
+              },
+              "displayRoll": {
+                "description": "Whether rolls on this table are posted to chat",
+                "type": "boolean"
+              },
+              "formula": {
+                "description": "Dice formula used to roll on the table (e.g., \"1d20\")",
+                "type": "string"
+              },
+              "img": {
+                "description": "Image path for the table",
+                "type": "string"
+              },
+              "name": {
+                "description": "Name of the new table",
+                "type": "string"
+              },
+              "replacement": {
+                "description": "Whether drawn results remain available for future draws",
+                "type": "boolean"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "results": {
+                "description": "Array of table result objects (text, weight, range, etc.)",
+                "type": "array"
+              },
+              "type": {
+                "const": "create-table",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "name"
+            ],
+            "type": "object"
+          },
+          "summary": "Create a rollable table"
+        },
+        "operationId": "send_create-table",
+        "summary": "Send create-table request",
+        "x-required-scope": "entity:write"
+      },
+      "subscribe": {
+        "message": {
+          "name": "create-table-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "create-table-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_create-table_result",
+        "summary": "Receive create-table response"
       }
     },
     "request/create-user": {
@@ -1644,7 +2395,8 @@
           "summary": "Create a new Foundry user"
         },
         "operationId": "send_create-user",
-        "summary": "Send create-user request"
+        "summary": "Send create-user request",
+        "x-required-scope": "user:write"
       },
       "subscribe": {
         "message": {
@@ -1723,7 +2475,8 @@
           "summary": "Roll a death saving throw for an actor"
         },
         "operationId": "send_death-save",
-        "summary": "Send death-save request"
+        "summary": "Send death-save request",
+        "x-required-scope": "dnd5e:write"
       },
       "subscribe": {
         "message": {
@@ -1807,7 +2560,8 @@
           "summary": "Decrease an attribute"
         },
         "operationId": "send_decrease",
-        "summary": "Send decrease request"
+        "summary": "Send decrease request",
+        "x-required-scope": "entity:write"
       },
       "subscribe": {
         "message": {
@@ -1881,7 +2635,8 @@
           "summary": "Delete an entity"
         },
         "operationId": "send_delete",
-        "summary": "Send delete request"
+        "summary": "Send delete request",
+        "x-required-scope": "entity:write"
       },
       "subscribe": {
         "message": {
@@ -1961,7 +2716,8 @@
           "summary": "Delete a canvas embedded document"
         },
         "operationId": "send_delete-canvas-document",
-        "summary": "Send delete-canvas-document request"
+        "summary": "Send delete-canvas-document request",
+        "x-required-scope": "canvas:write"
       },
       "subscribe": {
         "message": {
@@ -2036,7 +2792,8 @@
           "summary": "Delete a folder"
         },
         "operationId": "send_delete-folder",
-        "summary": "Send delete-folder request"
+        "summary": "Send delete-folder request",
+        "x-required-scope": "structure:write"
       },
       "subscribe": {
         "message": {
@@ -2110,7 +2867,8 @@
           "summary": "Delete a scene"
         },
         "operationId": "send_delete-scene",
-        "summary": "Send delete-scene request"
+        "summary": "Send delete-scene request",
+        "x-required-scope": "scene:write"
       },
       "subscribe": {
         "message": {
@@ -2144,6 +2902,78 @@
         },
         "operationId": "receive_delete-scene_result",
         "summary": "Receive delete-scene response"
+      }
+    },
+    "request/delete-table": {
+      "description": "Delete a rollable table",
+      "publish": {
+        "message": {
+          "name": "delete-table",
+          "payload": {
+            "properties": {
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "tableId": {
+                "description": "ID or name of the rollable table",
+                "type": "string"
+              },
+              "type": {
+                "const": "delete-table",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "tableId"
+            ],
+            "type": "object"
+          },
+          "summary": "Delete a rollable table"
+        },
+        "operationId": "send_delete-table",
+        "summary": "Send delete-table request",
+        "x-required-scope": "entity:write"
+      },
+      "subscribe": {
+        "message": {
+          "name": "delete-table-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "delete-table-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_delete-table_result",
+        "summary": "Receive delete-table response"
       }
     },
     "request/delete-user": {
@@ -2184,7 +3014,8 @@
           "summary": "Delete a Foundry user"
         },
         "operationId": "send_delete-user",
-        "summary": "Send delete-user request"
+        "summary": "Send delete-user request",
+        "x-required-scope": "user:write"
       },
       "subscribe": {
         "message": {
@@ -2221,7 +3052,7 @@
       }
     },
     "request/download-file": {
-      "description": "Download a file from Foundry's file system",
+      "description": "Download a file from the Foundry file system",
       "publish": {
         "message": {
           "name": "download-file",
@@ -2259,10 +3090,11 @@
             ],
             "type": "object"
           },
-          "summary": "Download a file from Foundry's file system"
+          "summary": "Download a file from the Foundry file system"
         },
         "operationId": "send_download-file",
-        "summary": "Send download-file request"
+        "summary": "Send download-file request",
+        "x-required-scope": "file:read"
       },
       "subscribe": {
         "message": {
@@ -2328,7 +3160,8 @@
           "summary": "Get all active encounters"
         },
         "operationId": "send_encounters",
-        "summary": "Send encounters request"
+        "summary": "Send encounters request",
+        "x-required-scope": "encounter:read"
       },
       "subscribe": {
         "message": {
@@ -2398,7 +3231,8 @@
           "summary": "End an encounter"
         },
         "operationId": "send_end-encounter",
-        "summary": "Send end-encounter request"
+        "summary": "Send end-encounter request",
+        "x-required-scope": "encounter:manage"
       },
       "subscribe": {
         "message": {
@@ -2445,6 +3279,10 @@
                 "description": "Return the actor of specified entity",
                 "type": "boolean"
               },
+              "fields": {
+                "description": "Comma list of the fields to return, as dot paths, for example `name,system.attributes.hp,items.name`. A path that goes through an array applies to each element: `items.name` gives the name of each item. The response keeps `_id` and `uuid` at the top level and in each array element. The module ignores a path that the entity does not have. With `selected=true`, the list applies to each entity. Limits: 50 paths, and 200 characters for each path. Needs module 4.0.0",
+                "type": "string"
+              },
               "requestId": {
                 "description": "Unique request ID for correlation",
                 "type": "string"
@@ -2476,7 +3314,8 @@
           "summary": "Get entity details"
         },
         "operationId": "send_entity",
-        "summary": "Send entity request"
+        "summary": "Send entity request",
+        "x-required-scope": "entity:read"
       },
       "subscribe": {
         "message": {
@@ -2510,6 +3349,73 @@
         },
         "operationId": "receive_entity_result",
         "summary": "Receive entity response"
+      }
+    },
+    "request/environment-export": {
+      "description": "Export the full environment",
+      "publish": {
+        "message": {
+          "name": "environment-export",
+          "payload": {
+            "properties": {
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "type": {
+                "const": "environment-export",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          },
+          "summary": "Export the full environment"
+        },
+        "operationId": "send_environment-export",
+        "summary": "Send environment-export request",
+        "x-required-scope": "environment:export"
+      },
+      "subscribe": {
+        "message": {
+          "name": "environment-export-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "environment-export-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_environment-export_result",
+        "summary": "Receive environment-export response"
       }
     },
     "request/equip-item": {
@@ -2563,7 +3469,8 @@
           "summary": "Equip or unequip an item"
         },
         "operationId": "send_equip-item",
-        "summary": "Send equip-item request"
+        "summary": "Send equip-item request",
+        "x-required-scope": "dnd5e:write"
       },
       "subscribe": {
         "message": {
@@ -2633,7 +3540,8 @@
           "summary": "Execute JavaScript"
         },
         "operationId": "send_execute-js",
-        "summary": "Send execute-js request"
+        "summary": "Send execute-js request",
+        "x-required-scope": "execute-js"
       },
       "subscribe": {
         "message": {
@@ -2667,6 +3575,85 @@
         },
         "operationId": "receive_execute-js_result",
         "summary": "Receive execute-js response"
+      }
+    },
+    "request/export-chat": {
+      "description": "Export the chat log",
+      "publish": {
+        "message": {
+          "name": "export-chat",
+          "payload": {
+            "properties": {
+              "format": {
+                "description": "Export format: json (default) or text",
+                "type": "string"
+              },
+              "from": {
+                "description": "Only include messages at/after this time (epoch ms or ISO date)",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "to": {
+                "description": "Only include messages at/before this time (epoch ms or ISO date)",
+                "type": "string"
+              },
+              "type": {
+                "const": "export-chat",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          },
+          "summary": "Export the chat log"
+        },
+        "operationId": "send_export-chat",
+        "summary": "Send export-chat request",
+        "x-required-scope": "chat:read"
+      },
+      "subscribe": {
+        "message": {
+          "name": "export-chat-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "export-chat-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_export-chat_result",
+        "summary": "Receive export-chat response"
       }
     },
     "request/file-system": {
@@ -2711,7 +3698,8 @@
           "summary": "Get file system structure"
         },
         "operationId": "send_file-system",
-        "summary": "Send file-system request"
+        "summary": "Send file-system request",
+        "x-required-scope": "file:read"
       },
       "subscribe": {
         "message": {
@@ -2747,6 +3735,94 @@
         "summary": "Receive file-system response"
       }
     },
+    "request/filter-documents": {
+      "description": "Filter documents by system-aware criteria",
+      "publish": {
+        "message": {
+          "name": "filter-documents",
+          "payload": {
+            "properties": {
+              "criteria": {
+                "description": "Criteria object, e.g. {\"crMin\":5}; unknown keys are rejected. Generic keys: name, actorType/itemType. System keys (dnd5e) for actors: crMin, crMax, creatureType, size, disposition, hpMin, hpMax, acMin, acMax, abilities; for items: rarity, spellLevel, requiresAttunement, priceMax, weightMax",
+                "type": "object"
+              },
+              "documentType": {
+                "description": "Document type to filter: Actor or Item",
+                "type": "string"
+              },
+              "limit": {
+                "description": "Maximum number of results to return (default: 100, capped at 1000)",
+                "type": "number"
+              },
+              "offset": {
+                "description": "Number of matching results to skip before the page starts, a non-negative integer (default: 0)",
+                "type": "number"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "scope": {
+                "description": "Where to search: world (default), actors (items embedded in actors; Item only), all (world plus actors; Item only), or compendium (the pre-built index)",
+                "type": "string"
+              },
+              "type": {
+                "const": "filter-documents",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "documentType"
+            ],
+            "type": "object"
+          },
+          "summary": "Filter documents by system-aware criteria"
+        },
+        "operationId": "send_filter-documents",
+        "summary": "Send filter-documents request",
+        "x-required-scope": "entity:read"
+      },
+      "subscribe": {
+        "message": {
+          "name": "filter-documents-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "filter-documents-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_filter-documents_result",
+        "summary": "Receive filter-documents response"
+      }
+    },
     "request/get-actor-details": {
       "description": "Get detailed information for a specific D\u0026D 5e actor",
       "publish": {
@@ -2759,7 +3835,7 @@
                 "type": "string"
               },
               "details": {
-                "description": "Array of detail types to retrieve (e.g., [\"resources\", \"items\", \"spells\", \"features\"])",
+                "description": "Array of detail types to retrieve. The values are `resources`, `spells`, `items`, `features`, `stats`, `abilities`, `skills`, `details` and `conditions`. Example: [\"stats\", \"spells\"]",
                 "type": "array"
               },
               "requestId": {
@@ -2787,7 +3863,8 @@
           "summary": "Get detailed information for a specific D\u0026D 5e actor"
         },
         "operationId": "send_get-actor-details",
-        "summary": "Send get-actor-details request"
+        "summary": "Send get-actor-details request",
+        "x-required-scope": "dnd5e:read"
       },
       "subscribe": {
         "message": {
@@ -2866,7 +3943,8 @@
           "summary": "Get canvas embedded documents"
         },
         "operationId": "send_get-canvas-documents",
-        "summary": "Send get-canvas-documents request"
+        "summary": "Send get-canvas-documents request",
+        "x-required-scope": "canvas:read"
       },
       "subscribe": {
         "message": {
@@ -2902,8 +3980,220 @@
         "summary": "Receive get-canvas-documents response"
       }
     },
+    "request/get-compendium-document": {
+      "description": "Get a document from a compendium pack",
+      "publish": {
+        "message": {
+          "name": "get-compendium-document",
+          "payload": {
+            "properties": {
+              "id": {
+                "description": "Document ID or exact name within the pack",
+                "type": "string"
+              },
+              "pack": {
+                "description": "Compendium pack collection ID (e.g. dnd5e.monsters)",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "type": {
+                "const": "get-compendium-document",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "pack",
+              "id"
+            ],
+            "type": "object"
+          },
+          "summary": "Get a document from a compendium pack"
+        },
+        "operationId": "send_get-compendium-document",
+        "summary": "Send get-compendium-document request",
+        "x-required-scope": "entity:read"
+      },
+      "subscribe": {
+        "message": {
+          "name": "get-compendium-document-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "get-compendium-document-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_get-compendium-document_result",
+        "summary": "Receive get-compendium-document response"
+      }
+    },
+    "request/get-compendium-index": {
+      "description": "Get the compendium index",
+      "publish": {
+        "message": {
+          "name": "get-compendium-index",
+          "payload": {
+            "properties": {
+              "crMax": {
+                "description": "Maximum challenge rating (dnd5e Actor index)",
+                "type": "number"
+              },
+              "crMin": {
+                "description": "Minimum challenge rating (dnd5e Actor index)",
+                "type": "number"
+              },
+              "creatureType": {
+                "description": "Creature type filter (e.g. dragon, undead; dnd5e Actor index)",
+                "type": "string"
+              },
+              "documentType": {
+                "description": "Document type of the index to read: Actor (default) or Item",
+                "type": "string"
+              },
+              "itemType": {
+                "description": "Item subtype filter (e.g. weapon, spell; Item index)",
+                "type": "string"
+              },
+              "legendary": {
+                "description": "Only legendary (true) or non-legendary (false) creatures (dnd5e Actor index)",
+                "type": "boolean"
+              },
+              "limit": {
+                "description": "Maximum number of entries to return (default 200, capped at 1000)",
+                "type": "number"
+              },
+              "name": {
+                "description": "Case-insensitive name substring filter",
+                "type": "string"
+              },
+              "offset": {
+                "description": "Number of matching entries to skip before the page starts, a non-negative integer (default: 0)",
+                "type": "number"
+              },
+              "pack": {
+                "description": "Only entries from this pack ID",
+                "type": "string"
+              },
+              "priceMax": {
+                "description": "Maximum price in the item's denomination (dnd5e Item index)",
+                "type": "number"
+              },
+              "rarity": {
+                "description": "Rarity filter, e.g. common, rare, veryRare, legendary (dnd5e Item index)",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "requiresAttunement": {
+                "description": "Only items that require attunement (true) or do not (false) (dnd5e Item index)",
+                "type": "boolean"
+              },
+              "size": {
+                "description": "Size filter (e.g. tiny, sm, med, lg, huge, grg; dnd5e Actor index)",
+                "type": "string"
+              },
+              "spellLevel": {
+                "description": "Exact spell level (dnd5e Item index)",
+                "type": "number"
+              },
+              "spellcasting": {
+                "description": "Only spellcasters (true) or non-spellcasters (false) (dnd5e Actor index)",
+                "type": "boolean"
+              },
+              "type": {
+                "const": "get-compendium-index",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              },
+              "weightMax": {
+                "description": "Maximum weight (dnd5e Item index)",
+                "type": "number"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          },
+          "summary": "Get the compendium index"
+        },
+        "operationId": "send_get-compendium-index",
+        "summary": "Send get-compendium-index request",
+        "x-required-scope": "entity:read"
+      },
+      "subscribe": {
+        "message": {
+          "name": "get-compendium-index-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "get-compendium-index-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_get-compendium-index_result",
+        "summary": "Receive get-compendium-index response"
+      }
+    },
     "request/get-concentration": {
-      "description": "Check if an actor is concentrating on a spell",
+      "description": "Check whether an actor holds concentration on a spell",
       "publish": {
         "message": {
           "name": "get-concentration",
@@ -2937,10 +4227,11 @@
             ],
             "type": "object"
           },
-          "summary": "Check if an actor is concentrating on a spell"
+          "summary": "Check whether an actor holds concentration on a spell"
         },
         "operationId": "send_get-concentration",
-        "summary": "Send get-concentration request"
+        "summary": "Send get-concentration request",
+        "x-required-scope": "dnd5e:read"
       },
       "subscribe": {
         "message": {
@@ -3011,7 +4302,8 @@
           "summary": "Get all active effects on an actor or token"
         },
         "operationId": "send_get-effects",
-        "summary": "Send get-effects request"
+        "summary": "Send get-effects request",
+        "x-required-scope": "effects:read"
       },
       "subscribe": {
         "message": {
@@ -3082,7 +4374,8 @@
           "summary": "Get a specific folder by name"
         },
         "operationId": "send_get-folder",
-        "summary": "Send get-folder request"
+        "summary": "Send get-folder request",
+        "x-required-scope": "structure:read"
       },
       "subscribe": {
         "message": {
@@ -3118,6 +4411,78 @@
         "summary": "Receive get-folder response"
       }
     },
+    "request/get-ownership": {
+      "description": "Get document ownership",
+      "publish": {
+        "message": {
+          "name": "get-ownership",
+          "payload": {
+            "properties": {
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "type": {
+                "const": "get-ownership",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              },
+              "uuid": {
+                "description": "Full UUID of the document to read (Actor.xyz, Item.abc, JournalEntry.def, ...)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "uuid"
+            ],
+            "type": "object"
+          },
+          "summary": "Get document ownership"
+        },
+        "operationId": "send_get-ownership",
+        "summary": "Send get-ownership request",
+        "x-required-scope": "entity:read"
+      },
+      "subscribe": {
+        "message": {
+          "name": "get-ownership-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "get-ownership-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_get-ownership_result",
+        "summary": "Receive get-ownership response"
+      }
+    },
     "request/get-playlists": {
       "description": "Get all playlists",
       "publish": {
@@ -3148,7 +4513,8 @@
           "summary": "Get all playlists"
         },
         "operationId": "send_get-playlists",
-        "summary": "Send get-playlists request"
+        "summary": "Send get-playlists request",
+        "x-required-scope": "playlist:control"
       },
       "subscribe": {
         "message": {
@@ -3234,7 +4600,8 @@
           "summary": "Get scene(s)"
         },
         "operationId": "send_get-scene",
-        "summary": "Send get-scene request"
+        "summary": "Send get-scene request",
+        "x-required-scope": "scene:read"
       },
       "subscribe": {
         "message": {
@@ -3300,7 +4667,8 @@
           "summary": "List all available status effects"
         },
         "operationId": "send_get-status-effects",
-        "summary": "Send get-status-effects request"
+        "summary": "Send get-status-effects request",
+        "x-required-scope": "effects:read"
       },
       "subscribe": {
         "message": {
@@ -3334,6 +4702,284 @@
         },
         "operationId": "receive_get-status-effects_result",
         "summary": "Receive get-status-effects response"
+      }
+    },
+    "request/get-table": {
+      "description": "Get a rollable table",
+      "publish": {
+        "message": {
+          "name": "get-table",
+          "payload": {
+            "properties": {
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "tableId": {
+                "description": "ID or name of the rollable table",
+                "type": "string"
+              },
+              "type": {
+                "const": "get-table",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "tableId"
+            ],
+            "type": "object"
+          },
+          "summary": "Get a rollable table"
+        },
+        "operationId": "send_get-table",
+        "summary": "Send get-table request",
+        "x-required-scope": "entity:read"
+      },
+      "subscribe": {
+        "message": {
+          "name": "get-table-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "get-table-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_get-table_result",
+        "summary": "Receive get-table response"
+      }
+    },
+    "request/get-table-results": {
+      "description": "Get the results of a rollable table",
+      "publish": {
+        "message": {
+          "name": "get-table-results",
+          "payload": {
+            "properties": {
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "tableId": {
+                "description": "ID or name of the rollable table",
+                "type": "string"
+              },
+              "type": {
+                "const": "get-table-results",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "tableId"
+            ],
+            "type": "object"
+          },
+          "summary": "Get the results of a rollable table"
+        },
+        "operationId": "send_get-table-results",
+        "summary": "Send get-table-results request",
+        "x-required-scope": "entity:read"
+      },
+      "subscribe": {
+        "message": {
+          "name": "get-table-results-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "get-table-results-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_get-table-results_result",
+        "summary": "Receive get-table-results response"
+      }
+    },
+    "request/get-targets": {
+      "description": "Get targeted tokens",
+      "publish": {
+        "message": {
+          "name": "get-targets",
+          "payload": {
+            "properties": {
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "type": {
+                "const": "get-targets",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          },
+          "summary": "Get targeted tokens"
+        },
+        "operationId": "send_get-targets",
+        "summary": "Send get-targets request",
+        "x-required-scope": "canvas:read"
+      },
+      "subscribe": {
+        "message": {
+          "name": "get-targets-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "get-targets-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_get-targets_result",
+        "summary": "Receive get-targets response"
+      }
+    },
+    "request/get-time": {
+      "description": "Get the current world time and date",
+      "publish": {
+        "message": {
+          "name": "get-time",
+          "payload": {
+            "properties": {
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "type": {
+                "const": "get-time",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          },
+          "summary": "Get the current world time and date"
+        },
+        "operationId": "send_get-time",
+        "summary": "Send get-time request",
+        "x-required-scope": "world:info"
+      },
+      "subscribe": {
+        "message": {
+          "name": "get-time-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "get-time-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_get-time_result",
+        "summary": "Receive get-time response"
       }
     },
     "request/get-user": {
@@ -3374,7 +5020,8 @@
           "summary": "Get a single Foundry user"
         },
         "operationId": "send_get-user",
-        "summary": "Send get-user request"
+        "summary": "Send get-user request",
+        "x-required-scope": "user:read"
       },
       "subscribe": {
         "message": {
@@ -3440,7 +5087,8 @@
           "summary": "List all Foundry users"
         },
         "operationId": "send_get-users",
-        "summary": "Send get-users request"
+        "summary": "Send get-users request",
+        "x-required-scope": "user:read"
       },
       "subscribe": {
         "message": {
@@ -3530,7 +5178,8 @@
           "summary": "Give an item to another entity"
         },
         "operationId": "send_give",
-        "summary": "Send give request"
+        "summary": "Send give request",
+        "x-required-scope": "entity:write"
       },
       "subscribe": {
         "message": {
@@ -3614,7 +5263,8 @@
           "summary": "Increase an attribute"
         },
         "operationId": "send_increase",
-        "summary": "Send increase request"
+        "summary": "Send increase request",
+        "x-required-scope": "entity:write"
       },
       "subscribe": {
         "message": {
@@ -3648,6 +5298,511 @@
         },
         "operationId": "receive_increase_result",
         "summary": "Receive increase response"
+      }
+    },
+    "request/journal-page-create": {
+      "description": "Create a journal page",
+      "publish": {
+        "message": {
+          "name": "journal-page-create",
+          "payload": {
+            "properties": {
+              "caption": {
+                "description": "Caption for an image page",
+                "type": "string"
+              },
+              "content": {
+                "description": "Body for a text page",
+                "type": "string"
+              },
+              "format": {
+                "description": "Text page format: html (default) or markdown",
+                "type": "string"
+              },
+              "name": {
+                "description": "Page name",
+                "type": "string"
+              },
+              "pageType": {
+                "description": "Page type: text (default), image, pdf, video",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "sort": {
+                "description": "Sort order within the entry",
+                "type": "number"
+              },
+              "src": {
+                "description": "Path or URL to the file; required for image, pdf and video pages",
+                "type": "string"
+              },
+              "type": {
+                "const": "journal-page-create",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              },
+              "uuid": {
+                "description": "UUID of the JournalEntry",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "uuid",
+              "name"
+            ],
+            "type": "object"
+          },
+          "summary": "Create a journal page"
+        },
+        "operationId": "send_journal-page-create",
+        "summary": "Send journal-page-create request",
+        "x-required-scope": "entity:write"
+      },
+      "subscribe": {
+        "message": {
+          "name": "journal-page-create-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "journal-page-create-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_journal-page-create_result",
+        "summary": "Receive journal-page-create response"
+      }
+    },
+    "request/journal-page-delete": {
+      "description": "Delete a journal page",
+      "publish": {
+        "message": {
+          "name": "journal-page-delete",
+          "payload": {
+            "properties": {
+              "pageId": {
+                "description": "ID or name of the page within the entry",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "type": {
+                "const": "journal-page-delete",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              },
+              "uuid": {
+                "description": "UUID of the JournalEntry",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "uuid",
+              "pageId"
+            ],
+            "type": "object"
+          },
+          "summary": "Delete a journal page"
+        },
+        "operationId": "send_journal-page-delete",
+        "summary": "Send journal-page-delete request",
+        "x-required-scope": "entity:write"
+      },
+      "subscribe": {
+        "message": {
+          "name": "journal-page-delete-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "journal-page-delete-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_journal-page-delete_result",
+        "summary": "Receive journal-page-delete response"
+      }
+    },
+    "request/journal-page-get": {
+      "description": "Get one journal page",
+      "publish": {
+        "message": {
+          "name": "journal-page-get",
+          "payload": {
+            "properties": {
+              "pageId": {
+                "description": "ID of the page within the entry",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "type": {
+                "const": "journal-page-get",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              },
+              "uuid": {
+                "description": "UUID of the JournalEntry",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "uuid",
+              "pageId"
+            ],
+            "type": "object"
+          },
+          "summary": "Get one journal page"
+        },
+        "operationId": "send_journal-page-get",
+        "summary": "Send journal-page-get request",
+        "x-required-scope": "entity:read"
+      },
+      "subscribe": {
+        "message": {
+          "name": "journal-page-get-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "journal-page-get-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_journal-page-get_result",
+        "summary": "Receive journal-page-get response"
+      }
+    },
+    "request/journal-page-update": {
+      "description": "Update or append to a journal page",
+      "publish": {
+        "message": {
+          "name": "journal-page-update",
+          "payload": {
+            "properties": {
+              "caption": {
+                "description": "New caption for an image page",
+                "type": "string"
+              },
+              "content": {
+                "description": "Body to write (text pages only)",
+                "type": "string"
+              },
+              "mode": {
+                "description": "replace (default) or append",
+                "type": "string"
+              },
+              "name": {
+                "description": "New page name",
+                "type": "string"
+              },
+              "pageId": {
+                "description": "ID of the page within the entry",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "sort": {
+                "description": "New sort order within the entry",
+                "type": "number"
+              },
+              "src": {
+                "description": "New file path or URL (image, pdf and video pages only)",
+                "type": "string"
+              },
+              "type": {
+                "const": "journal-page-update",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              },
+              "uuid": {
+                "description": "UUID of the JournalEntry",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "uuid",
+              "pageId"
+            ],
+            "type": "object"
+          },
+          "summary": "Update or append to a journal page"
+        },
+        "operationId": "send_journal-page-update",
+        "summary": "Send journal-page-update request",
+        "x-required-scope": "entity:write"
+      },
+      "subscribe": {
+        "message": {
+          "name": "journal-page-update-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "journal-page-update-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_journal-page-update_result",
+        "summary": "Receive journal-page-update response"
+      }
+    },
+    "request/journal-pages-get": {
+      "description": "List the pages of a journal entry",
+      "publish": {
+        "message": {
+          "name": "journal-pages-get",
+          "payload": {
+            "properties": {
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "type": {
+                "const": "journal-pages-get",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              },
+              "uuid": {
+                "description": "UUID of the JournalEntry",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "uuid"
+            ],
+            "type": "object"
+          },
+          "summary": "List the pages of a journal entry"
+        },
+        "operationId": "send_journal-pages-get",
+        "summary": "Send journal-pages-get request",
+        "x-required-scope": "entity:read"
+      },
+      "subscribe": {
+        "message": {
+          "name": "journal-pages-get-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "journal-pages-get-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_journal-pages-get_result",
+        "summary": "Receive journal-pages-get response"
+      }
+    },
+    "request/journal-pages-reorder": {
+      "description": "Reorder journal pages",
+      "publish": {
+        "message": {
+          "name": "journal-pages-reorder",
+          "payload": {
+            "properties": {
+              "pageIds": {
+                "description": "Page ids or names in the desired order",
+                "type": "array"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "type": {
+                "const": "journal-pages-reorder",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              },
+              "uuid": {
+                "description": "UUID of the JournalEntry",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "uuid",
+              "pageIds"
+            ],
+            "type": "object"
+          },
+          "summary": "Reorder journal pages"
+        },
+        "operationId": "send_journal-pages-reorder",
+        "summary": "Send journal-pages-reorder request",
+        "x-required-scope": "entity:write"
+      },
+      "subscribe": {
+        "message": {
+          "name": "journal-pages-reorder-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "journal-pages-reorder-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_journal-pages-reorder_result",
+        "summary": "Receive journal-pages-reorder response"
       }
     },
     "request/kill": {
@@ -3688,7 +5843,8 @@
           "summary": "Kill an entity"
         },
         "operationId": "send_kill",
-        "summary": "Send kill request"
+        "summary": "Send kill request",
+        "x-required-scope": "entity:write"
       },
       "subscribe": {
         "message": {
@@ -3754,7 +5910,8 @@
           "summary": "Get the last roll"
         },
         "operationId": "send_last-roll",
-        "summary": "Send last-roll request"
+        "summary": "Send last-roll request",
+        "x-required-scope": "roll:read"
       },
       "subscribe": {
         "message": {
@@ -3824,7 +5981,8 @@
           "summary": "Go back to the last round in the encounter"
         },
         "operationId": "send_last-round",
-        "summary": "Send last-round request"
+        "summary": "Send last-round request",
+        "x-required-scope": "encounter:manage"
       },
       "subscribe": {
         "message": {
@@ -3894,7 +6052,8 @@
           "summary": "Go back to the last turn in the encounter"
         },
         "operationId": "send_last-turn",
-        "summary": "Send last-turn request"
+        "summary": "Send last-turn request",
+        "x-required-scope": "encounter:manage"
       },
       "subscribe": {
         "message": {
@@ -3930,8 +6089,75 @@
         "summary": "Receive last-turn response"
       }
     },
+    "request/list-compendiums": {
+      "description": "List all compendium packs",
+      "publish": {
+        "message": {
+          "name": "list-compendiums",
+          "payload": {
+            "properties": {
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "type": {
+                "const": "list-compendiums",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          },
+          "summary": "List all compendium packs"
+        },
+        "operationId": "send_list-compendiums",
+        "summary": "Send list-compendiums request",
+        "x-required-scope": "entity:read"
+      },
+      "subscribe": {
+        "message": {
+          "name": "list-compendiums-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "list-compendiums-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_list-compendiums_result",
+        "summary": "Receive list-compendiums response"
+      }
+    },
     "request/long-rest": {
-      "description": "Perform a long rest for an actor",
+      "description": "Take a long rest for an actor",
       "publish": {
         "message": {
           "name": "long-rest",
@@ -3969,10 +6195,11 @@
             ],
             "type": "object"
           },
-          "summary": "Perform a long rest for an actor"
+          "summary": "Take a long rest for an actor"
         },
         "operationId": "send_long-rest",
-        "summary": "Send long-rest request"
+        "summary": "Send long-rest request",
+        "x-required-scope": "dnd5e:write"
       },
       "subscribe": {
         "message": {
@@ -4047,7 +6274,8 @@
           "summary": "Execute a macro by UUID"
         },
         "operationId": "send_macro-execute",
-        "summary": "Send macro-execute request"
+        "summary": "Send macro-execute request",
+        "x-required-scope": "macro:execute"
       },
       "subscribe": {
         "message": {
@@ -4113,7 +6341,8 @@
           "summary": "Get all macros"
         },
         "operationId": "send_macros",
-        "summary": "Send macros request"
+        "summary": "Send macros request",
+        "x-required-scope": "macro:list"
       },
       "subscribe": {
         "message": {
@@ -4215,7 +6444,8 @@
           "summary": "Measure the distance between two points or tokens"
         },
         "operationId": "send_measure-distance",
-        "summary": "Send measure-distance request"
+        "summary": "Send measure-distance request",
+        "x-required-scope": "canvas:read"
       },
       "subscribe": {
         "message": {
@@ -4296,7 +6526,8 @@
           "summary": "Modify currency balance for a single actor (delta-based, not a transfer between actors)"
         },
         "operationId": "send_modify-currency",
-        "summary": "Send modify-currency request"
+        "summary": "Send modify-currency request",
+        "x-required-scope": "dnd5e:write"
       },
       "subscribe": {
         "message": {
@@ -4375,7 +6606,8 @@
           "summary": "Modify the experience points for a specific actor"
         },
         "operationId": "send_modify-experience",
-        "summary": "Send modify-experience request"
+        "summary": "Send modify-experience request",
+        "x-required-scope": "dnd5e:write"
       },
       "subscribe": {
         "message": {
@@ -4409,6 +6641,91 @@
         },
         "operationId": "receive_modify-experience_result",
         "summary": "Receive modify-experience response"
+      }
+    },
+    "request/modify-hp": {
+      "description": "Apply a system-agnostic hp delta",
+      "publish": {
+        "message": {
+          "name": "modify-hp",
+          "payload": {
+            "properties": {
+              "actorId": {
+                "description": "UUID of the actor (or a token uuid)",
+                "type": "string"
+              },
+              "clampToMax": {
+                "description": "Cap healing at max hp (default true)",
+                "type": "boolean"
+              },
+              "delta": {
+                "description": "Signed hp change (negative = damage)",
+                "type": "number"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "temp": {
+                "description": "Adjust temporary hp instead of current hp",
+                "type": "boolean"
+              },
+              "type": {
+                "const": "modify-hp",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "actorId",
+              "delta"
+            ],
+            "type": "object"
+          },
+          "summary": "Apply a system-agnostic hp delta"
+        },
+        "operationId": "send_modify-hp",
+        "summary": "Send modify-hp request",
+        "x-required-scope": "entity:write"
+      },
+      "subscribe": {
+        "message": {
+          "name": "modify-hp-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "modify-hp-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_modify-hp_result",
+        "summary": "Receive modify-hp response"
       }
     },
     "request/modify-item-charges": {
@@ -4459,7 +6776,8 @@
           "summary": "Modify the charges for a specific item owned by an actor"
         },
         "operationId": "send_modify-item-charges",
-        "summary": "Send modify-item-charges request"
+        "summary": "Send modify-item-charges request",
+        "x-required-scope": "dnd5e:write"
       },
       "subscribe": {
         "message": {
@@ -4555,7 +6873,8 @@
           "summary": "Move a token to specific coordinates"
         },
         "operationId": "send_move-token",
-        "summary": "Send move-token request"
+        "summary": "Send move-token request",
+        "x-required-scope": "canvas:write"
       },
       "subscribe": {
         "message": {
@@ -4625,7 +6944,8 @@
           "summary": "Advance to the next round in the encounter"
         },
         "operationId": "send_next-round",
-        "summary": "Send next-round request"
+        "summary": "Send next-round request",
+        "x-required-scope": "encounter:manage"
       },
       "subscribe": {
         "message": {
@@ -4695,7 +7015,8 @@
           "summary": "Advance to the next turn in the encounter"
         },
         "operationId": "send_next-turn",
-        "summary": "Send next-turn request"
+        "summary": "Send next-turn request",
+        "x-required-scope": "encounter:manage"
       },
       "subscribe": {
         "message": {
@@ -4731,8 +7052,75 @@
         "summary": "Receive next-turn response"
       }
     },
+    "request/pause-game": {
+      "description": "Pause the game",
+      "publish": {
+        "message": {
+          "name": "pause-game",
+          "payload": {
+            "properties": {
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "type": {
+                "const": "pause-game",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          },
+          "summary": "Pause the game"
+        },
+        "operationId": "send_pause-game",
+        "summary": "Send pause-game request",
+        "x-required-scope": "world:control"
+      },
+      "subscribe": {
+        "message": {
+          "name": "pause-game-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "pause-game-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_pause-game_result",
+        "summary": "Receive pause-game response"
+      }
+    },
     "request/play-sound": {
-      "description": "",
+      "description": "Play a one-shot sound effect",
       "publish": {
         "message": {
           "name": "play-sound",
@@ -4771,10 +7159,11 @@
             ],
             "type": "object"
           },
-          "summary": ""
+          "summary": "Play a one-shot sound effect"
         },
         "operationId": "send_play-sound",
-        "summary": "Send play-sound request"
+        "summary": "Send play-sound request",
+        "x-required-scope": "playlist:control"
       },
       "subscribe": {
         "message": {
@@ -4810,6 +7199,167 @@
         "summary": "Receive play-sound response"
       }
     },
+    "request/player-prompt-create": {
+      "description": "Prompt players for a choice or free-text answer",
+      "publish": {
+        "message": {
+          "name": "player-prompt-create",
+          "payload": {
+            "properties": {
+              "options": {
+                "description": "Up to 6 choice buttons; omit for a free-text prompt",
+                "type": "array"
+              },
+              "question": {
+                "description": "The question to ask",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "timeoutSeconds": {
+                "description": "Response window in seconds (default 300; 0 = never expire)",
+                "type": "number"
+              },
+              "type": {
+                "const": "player-prompt-create",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              },
+              "users": {
+                "description": "Target players (user ids or names)",
+                "type": "array"
+              },
+              "visibility": {
+                "description": "public (default; the card and answers are visible to the table) or gm-only (whispered to the targets plus GMs)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "users",
+              "question"
+            ],
+            "type": "object"
+          },
+          "summary": "Prompt players for a choice or free-text answer"
+        },
+        "operationId": "send_player-prompt-create",
+        "summary": "Send player-prompt-create request",
+        "x-required-scope": "player:interact"
+      },
+      "subscribe": {
+        "message": {
+          "name": "player-prompt-create-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "player-prompt-create-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_player-prompt-create_result",
+        "summary": "Receive player-prompt-create response"
+      }
+    },
+    "request/player-prompt-status": {
+      "description": "Get player prompt status",
+      "publish": {
+        "message": {
+          "name": "player-prompt-status",
+          "payload": {
+            "properties": {
+              "promptId": {
+                "description": "ID returned by POST /players/prompt",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "type": {
+                "const": "player-prompt-status",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "promptId"
+            ],
+            "type": "object"
+          },
+          "summary": "Get player prompt status"
+        },
+        "operationId": "send_player-prompt-status",
+        "summary": "Send player-prompt-status request",
+        "x-required-scope": "player:interact"
+      },
+      "subscribe": {
+        "message": {
+          "name": "player-prompt-status-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "player-prompt-status-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_player-prompt-status_result",
+        "summary": "Receive player-prompt-status response"
+      }
+    },
     "request/players": {
       "description": "Get players/users",
       "publish": {
@@ -4840,7 +7390,8 @@
           "summary": "Get players/users"
         },
         "operationId": "send_players",
-        "summary": "Send players request"
+        "summary": "Send players request",
+        "x-required-scope": "entity:read"
       },
       "subscribe": {
         "message": {
@@ -4914,7 +7465,8 @@
           "summary": "Skip to next track in a playlist"
         },
         "operationId": "send_playlist-next",
-        "summary": "Send playlist-next request"
+        "summary": "Send playlist-next request",
+        "x-required-scope": "playlist:control"
       },
       "subscribe": {
         "message": {
@@ -4996,7 +7548,8 @@
           "summary": "Play a playlist or specific sound"
         },
         "operationId": "send_playlist-play",
-        "summary": "Send playlist-play request"
+        "summary": "Send playlist-play request",
+        "x-required-scope": "playlist:control"
       },
       "subscribe": {
         "message": {
@@ -5070,7 +7623,8 @@
           "summary": "Stop a playlist"
         },
         "operationId": "send_playlist-stop",
-        "summary": "Send playlist-stop request"
+        "summary": "Send playlist-stop request",
+        "x-required-scope": "playlist:control"
       },
       "subscribe": {
         "message": {
@@ -5157,7 +7711,8 @@
           "summary": "Set volume for a playlist or specific sound"
         },
         "operationId": "send_playlist-volume",
-        "summary": "Send playlist-volume request"
+        "summary": "Send playlist-volume request",
+        "x-required-scope": "playlist:control"
       },
       "subscribe": {
         "message": {
@@ -5238,7 +7793,8 @@
           "summary": "Prepare or unprepare a spell for an actor"
         },
         "operationId": "send_prepare-spell",
-        "summary": "Send prepare-spell request"
+        "summary": "Send prepare-spell request",
+        "x-required-scope": "dnd5e:write"
       },
       "subscribe": {
         "message": {
@@ -5272,6 +7828,81 @@
         },
         "operationId": "receive_prepare-spell_result",
         "summary": "Receive prepare-spell response"
+      }
+    },
+    "request/rebuild-compendium-index": {
+      "description": "Rebuild the compendium index",
+      "publish": {
+        "message": {
+          "name": "rebuild-compendium-index",
+          "payload": {
+            "properties": {
+              "documentType": {
+                "description": "Document type to index: Actor (default) or Item",
+                "type": "string"
+              },
+              "packs": {
+                "description": "Limit the rebuild to these pack IDs of the document type (default: all its packs)",
+                "type": "array"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "type": {
+                "const": "rebuild-compendium-index",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          },
+          "summary": "Rebuild the compendium index"
+        },
+        "operationId": "send_rebuild-compendium-index",
+        "summary": "Send rebuild-compendium-index request",
+        "x-required-scope": "entity:write"
+      },
+      "subscribe": {
+        "message": {
+          "name": "rebuild-compendium-index-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "rebuild-compendium-index-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_rebuild-compendium-index_result",
+        "summary": "Receive rebuild-compendium-index response"
       }
     },
     "request/remove": {
@@ -5324,7 +7955,8 @@
           "summary": "Remove an item from an entity"
         },
         "operationId": "send_remove",
-        "summary": "Send remove request"
+        "summary": "Send remove request",
+        "x-required-scope": "entity:write"
       },
       "subscribe": {
         "message": {
@@ -5403,7 +8035,8 @@
           "summary": "Remove an active effect from an actor or token"
         },
         "operationId": "send_remove-effect",
-        "summary": "Send remove-effect request"
+        "summary": "Send remove-effect request",
+        "x-required-scope": "effects:write"
       },
       "subscribe": {
         "message": {
@@ -5481,7 +8114,8 @@
           "summary": "Remove tokens from an encounter"
         },
         "operationId": "send_remove-from-encounter",
-        "summary": "Send remove-from-encounter request"
+        "summary": "Send remove-from-encounter request",
+        "x-required-scope": "encounter:manage"
       },
       "subscribe": {
         "message": {
@@ -5515,6 +8149,297 @@
         },
         "operationId": "receive_remove-from-encounter_result",
         "summary": "Receive remove-from-encounter response"
+      }
+    },
+    "request/reroll-initiative": {
+      "description": "Reroll the initiative of a combatant",
+      "publish": {
+        "message": {
+          "name": "reroll-initiative",
+          "payload": {
+            "properties": {
+              "combatantId": {
+                "description": "ID of the combatant",
+                "type": "string"
+              },
+              "encounterId": {
+                "description": "ID of the encounter",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "type": {
+                "const": "reroll-initiative",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "encounterId",
+              "combatantId"
+            ],
+            "type": "object"
+          },
+          "summary": "Reroll the initiative of a combatant"
+        },
+        "operationId": "send_reroll-initiative",
+        "summary": "Send reroll-initiative request",
+        "x-required-scope": "encounter:manage"
+      },
+      "subscribe": {
+        "message": {
+          "name": "reroll-initiative-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "reroll-initiative-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_reroll-initiative_result",
+        "summary": "Receive reroll-initiative response"
+      }
+    },
+    "request/reset-fog": {
+      "description": "Reset fog of war",
+      "publish": {
+        "message": {
+          "name": "reset-fog",
+          "payload": {
+            "properties": {
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "sceneId": {
+                "description": "Scene to reset (default: the currently viewed scene). Any scene may be targeted.",
+                "type": "string"
+              },
+              "type": {
+                "const": "reset-fog",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              },
+              "users": {
+                "description": "User IDs or names whose fog to clear (default: every user). 64 entries max, and the relay removes the duplicates",
+                "type": "array"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          },
+          "summary": "Reset fog of war"
+        },
+        "operationId": "send_reset-fog",
+        "summary": "Send reset-fog request",
+        "x-required-scope": "canvas:write"
+      },
+      "subscribe": {
+        "message": {
+          "name": "reset-fog-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "reset-fog-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_reset-fog_result",
+        "summary": "Receive reset-fog response"
+      }
+    },
+    "request/reset-table": {
+      "description": "Reset a rollable table",
+      "publish": {
+        "message": {
+          "name": "reset-table",
+          "payload": {
+            "properties": {
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "tableId": {
+                "description": "ID or name of the rollable table",
+                "type": "string"
+              },
+              "type": {
+                "const": "reset-table",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "tableId"
+            ],
+            "type": "object"
+          },
+          "summary": "Reset a rollable table"
+        },
+        "operationId": "send_reset-table",
+        "summary": "Send reset-table request",
+        "x-required-scope": "entity:write"
+      },
+      "subscribe": {
+        "message": {
+          "name": "reset-table-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "reset-table-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_reset-table_result",
+        "summary": "Receive reset-table response"
+      }
+    },
+    "request/resume-game": {
+      "description": "Resume the game",
+      "publish": {
+        "message": {
+          "name": "resume-game",
+          "payload": {
+            "properties": {
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "type": {
+                "const": "resume-game",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          },
+          "summary": "Resume the game"
+        },
+        "operationId": "send_resume-game",
+        "summary": "Send resume-game request",
+        "x-required-scope": "world:control"
+      },
+      "subscribe": {
+        "message": {
+          "name": "resume-game-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "resume-game-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_resume-game_result",
+        "summary": "Receive resume-game response"
       }
     },
     "request/roll": {
@@ -5568,7 +8493,8 @@
           "summary": "Make a roll"
         },
         "operationId": "send_roll",
-        "summary": "Send roll request"
+        "summary": "Send roll request",
+        "x-required-scope": "roll:execute"
       },
       "subscribe": {
         "message": {
@@ -5602,6 +8528,243 @@
         },
         "operationId": "receive_roll_result",
         "summary": "Receive roll response"
+      }
+    },
+    "request/roll-request-create": {
+      "description": "Request rolls from players",
+      "publish": {
+        "message": {
+          "name": "roll-request-create",
+          "payload": {
+            "properties": {
+              "characters": {
+                "description": "Characters to request rolls from (actor uuids, ids, or names)",
+                "type": "array"
+              },
+              "formula": {
+                "description": "Roll formula, evaluated with each actor's roll data (e.g. 1d20+@abilities.dex.mod)",
+                "type": "string"
+              },
+              "label": {
+                "description": "Label shown on the request message (defaults to Roll plus the formula)",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "timeoutSeconds": {
+                "description": "Response window in seconds (default 300; 0 = never expire)",
+                "type": "number"
+              },
+              "type": {
+                "const": "roll-request-create",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              },
+              "visibility": {
+                "description": "Result visibility: public (default) or gm-only (players roll gmroll)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "characters",
+              "formula"
+            ],
+            "type": "object"
+          },
+          "summary": "Request rolls from players"
+        },
+        "operationId": "send_roll-request-create",
+        "summary": "Send roll-request-create request",
+        "x-required-scope": "roll:execute"
+      },
+      "subscribe": {
+        "message": {
+          "name": "roll-request-create-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "roll-request-create-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_roll-request-create_result",
+        "summary": "Receive roll-request-create response"
+      }
+    },
+    "request/roll-request-status": {
+      "description": "Get roll request status",
+      "publish": {
+        "message": {
+          "name": "roll-request-status",
+          "payload": {
+            "properties": {
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "rollRequestId": {
+                "description": "ID returned by POST /rolls/request",
+                "type": "string"
+              },
+              "type": {
+                "const": "roll-request-status",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "rollRequestId"
+            ],
+            "type": "object"
+          },
+          "summary": "Get roll request status"
+        },
+        "operationId": "send_roll-request-status",
+        "summary": "Send roll-request-status request",
+        "x-required-scope": "roll:read"
+      },
+      "subscribe": {
+        "message": {
+          "name": "roll-request-status-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "roll-request-status-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_roll-request-status_result",
+        "summary": "Receive roll-request-status response"
+      }
+    },
+    "request/roll-table": {
+      "description": "Roll on a table",
+      "publish": {
+        "message": {
+          "name": "roll-table",
+          "payload": {
+            "properties": {
+              "displayChat": {
+                "description": "Whether to post the drawn result to chat (default: true)",
+                "type": "boolean"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "tableId": {
+                "description": "ID or name of the rollable table",
+                "type": "string"
+              },
+              "type": {
+                "const": "roll-table",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "tableId"
+            ],
+            "type": "object"
+          },
+          "summary": "Roll on a table"
+        },
+        "operationId": "send_roll-table",
+        "summary": "Send roll-table request",
+        "x-required-scope": "roll:execute"
+      },
+      "subscribe": {
+        "message": {
+          "name": "roll-table-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "roll-table-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_roll-table_result",
+        "summary": "Receive roll-table response"
       }
     },
     "request/rolls": {
@@ -5638,7 +8801,8 @@
           "summary": "Get recent rolls"
         },
         "operationId": "send_rolls",
-        "summary": "Send rolls request"
+        "summary": "Send rolls request",
+        "x-required-scope": "roll:read"
       },
       "subscribe": {
         "message": {
@@ -5712,7 +8876,8 @@
           "summary": "Get the raw background image of a scene"
         },
         "operationId": "send_scene-raw-image",
-        "summary": "Send scene-raw-image request"
+        "summary": "Send scene-raw-image request",
+        "x-required-scope": "scene:read"
       },
       "subscribe": {
         "message": {
@@ -5755,6 +8920,10 @@
           "name": "search",
           "payload": {
             "properties": {
+              "assignedCharacter": {
+                "description": "If true, keep only the actors that are the assigned character of a user who is not a GM (default: false). Needs module 4.0.0",
+                "type": "boolean"
+              },
               "excludeCompendiums": {
                 "description": "Exclude compendium entries from results (default: false — compendiums are included by default)",
                 "type": "boolean"
@@ -5762,6 +8931,10 @@
               "filter": {
                 "description": "Filter string — simple: filter=\"Actor\"; compound: filter=\"documentType:Item,subType:weapon\". Supported keys: documentType, subType, folder, package, resultType",
                 "type": "string"
+              },
+              "hasPlayerOwner": {
+                "description": "If true, keep only the documents on which a user who is not a GM has Owner permission (default: false). Needs module 4.0.0",
+                "type": "boolean"
               },
               "limit": {
                 "description": "Maximum number of results to return (default: 200, max: 500)",
@@ -5774,6 +8947,10 @@
               "ownedByUserId": {
                 "description": "Filter results to only documents the specified Foundry user (ID or username) has Owner permission on",
                 "type": "string"
+              },
+              "ownerActive": {
+                "description": "If true, keep only the documents on which a user who is not a GM, and who is logged in now, has Owner permission (default: false). Needs module 4.0.0",
+                "type": "boolean"
               },
               "query": {
                 "description": "Search query string (omit to browse all entities matching filter)",
@@ -5802,7 +8979,8 @@
           "summary": "Search entities"
         },
         "operationId": "send_search",
-        "summary": "Send search request"
+        "summary": "Send search request",
+        "x-required-scope": "search"
       },
       "subscribe": {
         "message": {
@@ -5888,7 +9066,8 @@
           "summary": "Select token(s)"
         },
         "operationId": "send_select",
-        "summary": "Send select request"
+        "summary": "Send select request",
+        "x-required-scope": "canvas:write"
       },
       "subscribe": {
         "message": {
@@ -5954,7 +9133,8 @@
           "summary": "Get selected token(s)"
         },
         "operationId": "send_selected",
-        "summary": "Send selected request"
+        "summary": "Send selected request",
+        "x-required-scope": "entity:read"
       },
       "subscribe": {
         "message": {
@@ -5990,8 +9170,413 @@
         "summary": "Receive selected response"
       }
     },
+    "request/set-door-state": {
+      "description": "Set the door state of a wall",
+      "publish": {
+        "message": {
+          "name": "set-door-state",
+          "payload": {
+            "properties": {
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "sceneId": {
+                "description": "Scene containing the wall (defaults to the active scene)",
+                "type": "string"
+              },
+              "state": {
+                "description": "Door state: open, closed, locked (or 1, 0, 2)",
+                "type": "string"
+              },
+              "type": {
+                "const": "set-door-state",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              },
+              "wallId": {
+                "description": "ID of the wall document",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "wallId",
+              "state"
+            ],
+            "type": "object"
+          },
+          "summary": "Set the door state of a wall"
+        },
+        "operationId": "send_set-door-state",
+        "summary": "Send set-door-state request",
+        "x-required-scope": "canvas:write"
+      },
+      "subscribe": {
+        "message": {
+          "name": "set-door-state-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "set-door-state-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_set-door-state_result",
+        "summary": "Receive set-door-state response"
+      }
+    },
+    "request/set-ownership": {
+      "description": "Set document ownership",
+      "publish": {
+        "message": {
+          "name": "set-ownership",
+          "payload": {
+            "properties": {
+              "level": {
+                "description": "Ownership level: NONE, LIMITED, OBSERVER, OWNER or 0-3",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "selector": {
+                "description": "Actor selector: \"party\" (all character actors) or \"friendly-npcs\" (non-character actors with a FRIENDLY prototype token). Pass exactly one of uuid, uuids, selector",
+                "type": "string"
+              },
+              "targetUserId": {
+                "description": "User ID or name to grant the level to, or \"default\" for the document's fallback level",
+                "type": "string"
+              },
+              "type": {
+                "const": "set-ownership",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              },
+              "uuid": {
+                "description": "Full UUID of one document to update. Pass exactly one of uuid, uuids, selector",
+                "type": "string"
+              },
+              "uuids": {
+                "description": "Full UUIDs of the documents to update. Pass exactly one of uuid, uuids, selector",
+                "type": "array"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "targetUserId",
+              "level"
+            ],
+            "type": "object"
+          },
+          "summary": "Set document ownership"
+        },
+        "operationId": "send_set-ownership",
+        "summary": "Send set-ownership request",
+        "x-required-scope": "entity:write"
+      },
+      "subscribe": {
+        "message": {
+          "name": "set-ownership-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "set-ownership-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_set-ownership_result",
+        "summary": "Receive set-ownership response"
+      }
+    },
+    "request/set-targets": {
+      "description": "Set targeted tokens",
+      "publish": {
+        "message": {
+          "name": "set-targets",
+          "payload": {
+            "properties": {
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "type": {
+                "const": "set-targets",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              },
+              "uuids": {
+                "description": "Token UUIDs to target",
+                "type": "array"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "uuids"
+            ],
+            "type": "object"
+          },
+          "summary": "Set targeted tokens"
+        },
+        "operationId": "send_set-targets",
+        "summary": "Send set-targets request",
+        "x-required-scope": "canvas:write"
+      },
+      "subscribe": {
+        "message": {
+          "name": "set-targets-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "set-targets-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_set-targets_result",
+        "summary": "Receive set-targets response"
+      }
+    },
+    "request/set-time": {
+      "description": "Set the world time",
+      "publish": {
+        "message": {
+          "name": "set-time",
+          "payload": {
+            "properties": {
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "time": {
+                "description": "Absolute world time in seconds",
+                "type": "number"
+              },
+              "type": {
+                "const": "set-time",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "time"
+            ],
+            "type": "object"
+          },
+          "summary": "Set the world time"
+        },
+        "operationId": "send_set-time",
+        "summary": "Send set-time request",
+        "x-required-scope": "world:control"
+      },
+      "subscribe": {
+        "message": {
+          "name": "set-time-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "set-time-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_set-time_result",
+        "summary": "Receive set-time response"
+      }
+    },
+    "request/set-time-date": {
+      "description": "Set the calendar date",
+      "publish": {
+        "message": {
+          "name": "set-time-date",
+          "payload": {
+            "properties": {
+              "day": {
+                "description": "Day of month (1-based)",
+                "type": "number"
+              },
+              "hour": {
+                "description": "Hour of day",
+                "type": "number"
+              },
+              "minute": {
+                "description": "Minute of hour",
+                "type": "number"
+              },
+              "month": {
+                "description": "Month of year (1-based)",
+                "type": "number"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "second": {
+                "description": "Second of minute",
+                "type": "number"
+              },
+              "type": {
+                "const": "set-time-date",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              },
+              "year": {
+                "description": "Absolute year",
+                "type": "number"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          },
+          "summary": "Set the calendar date"
+        },
+        "operationId": "send_set-time-date",
+        "summary": "Send set-time-date request",
+        "x-required-scope": "world:control"
+      },
+      "subscribe": {
+        "message": {
+          "name": "set-time-date-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "set-time-date-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_set-time-date_result",
+        "summary": "Receive set-time-date response"
+      }
+    },
     "request/short-rest": {
-      "description": "Perform a short rest for an actor",
+      "description": "Take a short rest for an actor",
       "publish": {
         "message": {
           "name": "short-rest",
@@ -6033,10 +9618,11 @@
             ],
             "type": "object"
           },
-          "summary": "Perform a short rest for an actor"
+          "summary": "Take a short rest for an actor"
         },
         "operationId": "send_short-rest",
-        "summary": "Send short-rest request"
+        "summary": "Send short-rest request",
+        "x-required-scope": "dnd5e:write"
       },
       "subscribe": {
         "message": {
@@ -6070,6 +9656,90 @@
         },
         "operationId": "receive_short-rest_result",
         "summary": "Receive short-rest response"
+      }
+    },
+    "request/show-image": {
+      "description": "Show an image or handout to players",
+      "publish": {
+        "message": {
+          "name": "show-image",
+          "payload": {
+            "properties": {
+              "popout": {
+                "description": "Also render the popout on the GM's own screen (default true)",
+                "type": "boolean"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "src": {
+                "description": "Foundry-served path or URL of the image",
+                "type": "string"
+              },
+              "title": {
+                "description": "Caption shown above the image",
+                "type": "string"
+              },
+              "type": {
+                "const": "show-image",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              },
+              "users": {
+                "description": "Target users (ids or names); omit to show all (v13+ only)",
+                "type": "array"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "src"
+            ],
+            "type": "object"
+          },
+          "summary": "Show an image or handout to players"
+        },
+        "operationId": "send_show-image",
+        "summary": "Send show-image request",
+        "x-required-scope": "player:interact"
+      },
+      "subscribe": {
+        "message": {
+          "name": "show-image-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "show-image-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_show-image_result",
+        "summary": "Receive show-image response"
       }
     },
     "request/skill-check": {
@@ -6128,7 +9798,8 @@
           "summary": "Roll a skill check for an actor"
         },
         "operationId": "send_skill-check",
-        "summary": "Send skill-check request"
+        "summary": "Send skill-check request",
+        "x-required-scope": "dnd5e:write"
       },
       "subscribe": {
         "message": {
@@ -6162,6 +9833,110 @@
         },
         "operationId": "receive_skill-check_result",
         "summary": "Receive skill-check response"
+      }
+    },
+    "request/spawn-token": {
+      "description": "Spawn token(s) from an actor",
+      "publish": {
+        "message": {
+          "name": "spawn-token",
+          "payload": {
+            "properties": {
+              "actorUuid": {
+                "description": "UUID of the actor to spawn",
+                "type": "string"
+              },
+              "addToCombat": {
+                "description": "Add the spawned tokens to combat (requires encounter:manage)",
+                "type": "boolean"
+              },
+              "count": {
+                "description": "How many tokens to spawn (default 1)",
+                "type": "number"
+              },
+              "hidden": {
+                "description": "Spawn hidden (GM-only visibility)",
+                "type": "boolean"
+              },
+              "nearUuid": {
+                "description": "Place adjacent to this existing token instead of x/y",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "rollInitiative": {
+                "description": "Roll initiative for the added combatants",
+                "type": "boolean"
+              },
+              "sceneId": {
+                "description": "Target scene (default the active scene)",
+                "type": "string"
+              },
+              "type": {
+                "const": "spawn-token",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              },
+              "x": {
+                "description": "Scene X coordinate for the first token",
+                "type": "number"
+              },
+              "y": {
+                "description": "Scene Y coordinate for the first token",
+                "type": "number"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "actorUuid"
+            ],
+            "type": "object"
+          },
+          "summary": "Spawn token(s) from an actor"
+        },
+        "operationId": "send_spawn-token",
+        "summary": "Send spawn-token request",
+        "x-required-scope": "canvas:write"
+      },
+      "subscribe": {
+        "message": {
+          "name": "spawn-token-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "spawn-token-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_spawn-token_result",
+        "summary": "Receive spawn-token response"
       }
     },
     "request/start-encounter": {
@@ -6218,7 +9993,8 @@
           "summary": "Start a new encounter"
         },
         "operationId": "send_start-encounter",
-        "summary": "Send start-encounter request"
+        "summary": "Send start-encounter request",
+        "x-required-scope": "encounter:manage"
       },
       "subscribe": {
         "message": {
@@ -6255,7 +10031,7 @@
       }
     },
     "request/stop-sound": {
-      "description": "Play a one-shot sound effect",
+      "description": "Stop a playing sound",
       "publish": {
         "message": {
           "name": "stop-sound",
@@ -6285,10 +10061,11 @@
             ],
             "type": "object"
           },
-          "summary": "Play a one-shot sound effect"
+          "summary": "Stop a playing sound"
         },
         "operationId": "send_stop-sound",
-        "summary": "Send stop-sound request"
+        "summary": "Send stop-sound request",
+        "x-required-scope": "playlist:control"
       },
       "subscribe": {
         "message": {
@@ -6374,7 +10151,8 @@
           "summary": "Get the structure of the Foundry world"
         },
         "operationId": "send_structure",
-        "summary": "Send structure request"
+        "summary": "Send structure request",
+        "x-required-scope": "structure:read"
       },
       "subscribe": {
         "message": {
@@ -6448,7 +10226,8 @@
           "summary": "Switch the active scene"
         },
         "operationId": "send_switch-scene",
-        "summary": "Send switch-scene request"
+        "summary": "Send switch-scene request",
+        "x-required-scope": "scene:write"
       },
       "subscribe": {
         "message": {
@@ -6482,6 +10261,73 @@
         },
         "operationId": "receive_switch-scene_result",
         "summary": "Receive switch-scene response"
+      }
+    },
+    "request/tables": {
+      "description": "List all rollable tables",
+      "publish": {
+        "message": {
+          "name": "tables",
+          "payload": {
+            "properties": {
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "type": {
+                "const": "tables",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          },
+          "summary": "List all rollable tables"
+        },
+        "operationId": "send_tables",
+        "summary": "Send tables request",
+        "x-required-scope": "entity:read"
+      },
+      "subscribe": {
+        "message": {
+          "name": "tables-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "tables-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_tables_result",
+        "summary": "Receive tables response"
       }
     },
     "request/transfer-currency": {
@@ -6535,7 +10381,8 @@
           "summary": "Transfer currency between actors"
         },
         "operationId": "send_transfer-currency",
-        "summary": "Send transfer-currency request"
+        "summary": "Send transfer-currency request",
+        "x-required-scope": "dnd5e:write"
       },
       "subscribe": {
         "message": {
@@ -6569,6 +10416,99 @@
         },
         "operationId": "receive_transfer-currency_result",
         "summary": "Receive transfer-currency response"
+      }
+    },
+    "request/trigger-ping": {
+      "description": "Trigger a map ping",
+      "publish": {
+        "message": {
+          "name": "trigger-ping",
+          "payload": {
+            "properties": {
+              "pingColor": {
+                "description": "Ping color as a hex string (e.g. #ff6400)",
+                "type": "string"
+              },
+              "pingStyle": {
+                "description": "Ping style: pulse (default), alert, arrow, chevron",
+                "type": "string"
+              },
+              "pull": {
+                "description": "Pan all users to the ping location (GM only)",
+                "type": "boolean"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "sceneId": {
+                "description": "Must match the currently viewed scene when provided (pings only render on the viewed scene)",
+                "type": "string"
+              },
+              "type": {
+                "const": "trigger-ping",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              },
+              "x": {
+                "description": "Scene X coordinate of the ping",
+                "type": "number"
+              },
+              "y": {
+                "description": "Scene Y coordinate of the ping",
+                "type": "number"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "x",
+              "y"
+            ],
+            "type": "object"
+          },
+          "summary": "Trigger a map ping"
+        },
+        "operationId": "send_trigger-ping",
+        "summary": "Send trigger-ping request",
+        "x-required-scope": "canvas:write"
+      },
+      "subscribe": {
+        "message": {
+          "name": "trigger-ping-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "trigger-ping-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_trigger-ping_result",
+        "summary": "Receive trigger-ping response"
       }
     },
     "request/update": {
@@ -6618,7 +10558,8 @@
           "summary": "Update an entity"
         },
         "operationId": "send_update",
-        "summary": "Send update request"
+        "summary": "Send update request",
+        "x-required-scope": "entity:write"
       },
       "subscribe": {
         "message": {
@@ -6703,7 +10644,8 @@
           "summary": "Update a canvas embedded document"
         },
         "operationId": "send_update-canvas-document",
-        "summary": "Send update-canvas-document request"
+        "summary": "Send update-canvas-document request",
+        "x-required-scope": "canvas:write"
       },
       "subscribe": {
         "message": {
@@ -6737,6 +10679,88 @@
         },
         "operationId": "receive_update-canvas-document_result",
         "summary": "Receive update-canvas-document response"
+      }
+    },
+    "request/update-initiative": {
+      "description": "Update the initiative of a combatant",
+      "publish": {
+        "message": {
+          "name": "update-initiative",
+          "payload": {
+            "properties": {
+              "combatantId": {
+                "description": "ID of the combatant",
+                "type": "string"
+              },
+              "encounterId": {
+                "description": "ID of the encounter",
+                "type": "string"
+              },
+              "initiative": {
+                "description": "The initiative value to set",
+                "type": "number"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "type": {
+                "const": "update-initiative",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "encounterId",
+              "combatantId",
+              "initiative"
+            ],
+            "type": "object"
+          },
+          "summary": "Update the initiative of a combatant"
+        },
+        "operationId": "send_update-initiative",
+        "summary": "Send update-initiative request",
+        "x-required-scope": "encounter:manage"
+      },
+      "subscribe": {
+        "message": {
+          "name": "update-initiative-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "update-initiative-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_update-initiative_result",
+        "summary": "Receive update-initiative response"
       }
     },
     "request/update-scene": {
@@ -6786,7 +10810,8 @@
           "summary": "Update an existing scene"
         },
         "operationId": "send_update-scene",
-        "summary": "Send update-scene request"
+        "summary": "Send update-scene request",
+        "x-required-scope": "scene:write"
       },
       "subscribe": {
         "message": {
@@ -6820,6 +10845,83 @@
         },
         "operationId": "receive_update-scene_result",
         "summary": "Receive update-scene response"
+      }
+    },
+    "request/update-table": {
+      "description": "Update a rollable table",
+      "publish": {
+        "message": {
+          "name": "update-table",
+          "payload": {
+            "properties": {
+              "data": {
+                "description": "Object containing the table fields to update",
+                "type": "object"
+              },
+              "requestId": {
+                "description": "Unique request ID for correlation",
+                "type": "string"
+              },
+              "tableId": {
+                "description": "ID or name of the rollable table",
+                "type": "string"
+              },
+              "type": {
+                "const": "update-table",
+                "description": "Message type",
+                "type": "string"
+              },
+              "userId": {
+                "description": "Foundry user ID or username to scope permissions (omit for GM-level access)",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId",
+              "tableId",
+              "data"
+            ],
+            "type": "object"
+          },
+          "summary": "Update a rollable table"
+        },
+        "operationId": "send_update-table",
+        "summary": "Send update-table request",
+        "x-required-scope": "entity:write"
+      },
+      "subscribe": {
+        "message": {
+          "name": "update-table-result",
+          "payload": {
+            "properties": {
+              "clientId": {
+                "description": "Foundry client ID",
+                "type": "string"
+              },
+              "error": {
+                "description": "Error message if request failed",
+                "type": "string"
+              },
+              "requestId": {
+                "description": "Echoed request ID",
+                "type": "string"
+              },
+              "type": {
+                "const": "update-table-result",
+                "description": "Response message type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "requestId"
+            ],
+            "type": "object"
+          }
+        },
+        "operationId": "receive_update-table_result",
+        "summary": "Receive update-table response"
       }
     },
     "request/update-user": {
@@ -6865,7 +10967,8 @@
           "summary": "Update an existing Foundry user"
         },
         "operationId": "send_update-user",
-        "summary": "Send update-user request"
+        "summary": "Send update-user request",
+        "x-required-scope": "user:write"
       },
       "subscribe": {
         "message": {
@@ -6920,6 +11023,22 @@
                 "description": "UUID of the actor",
                 "type": "string"
               },
+              "advantage": {
+                "description": "Roll the ability's d20 (attack or check) with advantage",
+                "type": "boolean"
+              },
+              "bonus": {
+                "description": "Extra bonus formula added to the ability's d20 roll (e.g., \"1d4\", \"+2\")",
+                "type": "string"
+              },
+              "disadvantage": {
+                "description": "Roll the ability's d20 (attack or check) with disadvantage",
+                "type": "boolean"
+              },
+              "placeTemplate": {
+                "description": "Puts the measured template of the ability on the active scene. Give x and y as scene pixel coordinates. The optional direction, angle, distance, width, elevation and hidden fields replace the values D\u0026D 5e calculates. Example: {\"x\": 1500, \"y\": 900, \"direction\": 270}. The response then holds a templates array with the uuid and id of each template. Omit this parameter to place no template. This parameter also needs the canvas:write scope, because a measured template is a canvas document.",
+                "type": "object"
+              },
               "requestId": {
                 "description": "Unique request ID for correlation",
                 "type": "string"
@@ -6952,7 +11071,8 @@
           "summary": "Use an ability"
         },
         "operationId": "send_use-ability",
-        "summary": "Send use-ability request"
+        "summary": "Send use-ability request",
+        "x-required-scope": "dnd5e:write"
       },
       "subscribe": {
         "message": {
@@ -7007,6 +11127,22 @@
                 "description": "UUID of the actor",
                 "type": "string"
               },
+              "advantage": {
+                "description": "Roll the ability's d20 (attack or check) with advantage",
+                "type": "boolean"
+              },
+              "bonus": {
+                "description": "Extra bonus formula added to the ability's d20 roll (e.g., \"1d4\", \"+2\")",
+                "type": "string"
+              },
+              "disadvantage": {
+                "description": "Roll the ability's d20 (attack or check) with disadvantage",
+                "type": "boolean"
+              },
+              "placeTemplate": {
+                "description": "Puts the measured template of the ability on the active scene. Give x and y as scene pixel coordinates. The optional direction, angle, distance, width, elevation and hidden fields replace the values D\u0026D 5e calculates. Example: {\"x\": 1500, \"y\": 900, \"direction\": 270}. The response then holds a templates array with the uuid and id of each template. Omit this parameter to place no template. This parameter also needs the canvas:write scope, because a measured template is a canvas document.",
+                "type": "object"
+              },
               "requestId": {
                 "description": "Unique request ID for correlation",
                 "type": "string"
@@ -7039,7 +11175,8 @@
           "summary": "Use a feature"
         },
         "operationId": "send_use-feature",
-        "summary": "Send use-feature request"
+        "summary": "Send use-feature request",
+        "x-required-scope": "dnd5e:write"
       },
       "subscribe": {
         "message": {
@@ -7094,6 +11231,22 @@
                 "description": "UUID of the actor",
                 "type": "string"
               },
+              "advantage": {
+                "description": "Roll the ability's d20 (attack or check) with advantage",
+                "type": "boolean"
+              },
+              "bonus": {
+                "description": "Extra bonus formula added to the ability's d20 roll (e.g., \"1d4\", \"+2\")",
+                "type": "string"
+              },
+              "disadvantage": {
+                "description": "Roll the ability's d20 (attack or check) with disadvantage",
+                "type": "boolean"
+              },
+              "placeTemplate": {
+                "description": "Puts the measured template of the ability on the active scene. Give x and y as scene pixel coordinates. The optional direction, angle, distance, width, elevation and hidden fields replace the values D\u0026D 5e calculates. Example: {\"x\": 1500, \"y\": 900, \"direction\": 270}. The response then holds a templates array with the uuid and id of each template. Omit this parameter to place no template. This parameter also needs the canvas:write scope, because a measured template is a canvas document.",
+                "type": "object"
+              },
               "requestId": {
                 "description": "Unique request ID for correlation",
                 "type": "string"
@@ -7126,7 +11279,8 @@
           "summary": "Use an item"
         },
         "operationId": "send_use-item",
-        "summary": "Send use-item request"
+        "summary": "Send use-item request",
+        "x-required-scope": "dnd5e:write"
       },
       "subscribe": {
         "message": {
@@ -7181,6 +11335,22 @@
                 "description": "UUID of the actor",
                 "type": "string"
               },
+              "advantage": {
+                "description": "Roll the ability's d20 (attack or check) with advantage",
+                "type": "boolean"
+              },
+              "bonus": {
+                "description": "Extra bonus formula added to the ability's d20 roll (e.g., \"1d4\", \"+2\")",
+                "type": "string"
+              },
+              "disadvantage": {
+                "description": "Roll the ability's d20 (attack or check) with disadvantage",
+                "type": "boolean"
+              },
+              "placeTemplate": {
+                "description": "Puts the measured template of the ability on the active scene. Give x and y as scene pixel coordinates. The optional direction, angle, distance, width, elevation and hidden fields replace the values D\u0026D 5e calculates. Example: {\"x\": 1500, \"y\": 900, \"direction\": 270}. The response then holds a templates array with the uuid and id of each template. Omit this parameter to place no template. This parameter also needs the canvas:write scope, because a measured template is a canvas document.",
+                "type": "object"
+              },
               "requestId": {
                 "description": "Unique request ID for correlation",
                 "type": "string"
@@ -7213,7 +11383,8 @@
           "summary": "Use a spell"
         },
         "operationId": "send_use-spell",
-        "summary": "Send use-spell request"
+        "summary": "Send use-spell request",
+        "x-required-scope": "dnd5e:write"
       },
       "subscribe": {
         "message": {
@@ -7250,7 +11421,7 @@
       }
     },
     "request/world-info": {
-      "description": "Get comprehensive world information",
+      "description": "Get full world information",
       "publish": {
         "message": {
           "name": "world-info",
@@ -7276,10 +11447,11 @@
             ],
             "type": "object"
           },
-          "summary": "Get comprehensive world information"
+          "summary": "Get full world information"
         },
         "operationId": "send_world-info",
-        "summary": "Send world-info request"
+        "summary": "Send world-info request",
+        "x-required-scope": "world:info"
       },
       "subscribe": {
         "message": {
@@ -7473,7 +11645,7 @@
       }
     },
     "ws/remote-request": {
-      "description": "Invoke any supported action on a remote Foundry world via the relay tunnel The source connection token must list the target in allowedTargetClients and hold the required scope in remoteScopes. Configure these in the dashboard → Connections → Edit browser.",
+      "description": "Invoke any supported action on a remote Foundry world via the relay tunnel The source connection token must list the target in allowedTargetClients and hold the required scope in remoteScopes. Configure these in the dashboard → Connections → Edit browser. The relay works on at most 100 requests of one source world at the same time. It refuses each request above that limit with an error.",
       "publish": {
         "message": {
           "name": "remote-request",
@@ -7488,7 +11660,7 @@
                 "type": "boolean"
               },
               "payload": {
-                "description": "Action payload forwarded verbatim to the target module",
+                "description": "Action payload for the target module. The relay removes the userId and the _scopes that the caller sent, then adds the granted remoteScopes of the source world as _scopes",
                 "type": "object"
               },
               "requestId": {
@@ -7528,7 +11700,7 @@
                 "type": "object"
               },
               "error": {
-                "description": "Error message if the action failed or was rejected",
+                "description": "Error message for an action that failed, or that the relay refused",
                 "type": "string"
               },
               "requestId": {
@@ -7611,7 +11783,7 @@
       "name": "MIT"
     },
     "title": "FoundryVTT WebSocket API",
-    "version": "3.4.1"
+    "version": "dev"
   },
   "servers": {
     "production": {

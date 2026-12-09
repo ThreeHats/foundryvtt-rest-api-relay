@@ -4,32 +4,32 @@
     "method": "POST",
     "description": "/auth/register",
     "request": {
-      "url": "http://localhost:3011/auth/register",
+      "url": "http://localhost:3010/auth/register",
       "method": "POST",
       "headers": {},
       "body": {
-        "email": "auth-test-1782956908690@example.com",
-        "password": "TestPassword1"
+        "email": "user@example.com",
+        "password": "your-password-here"
       }
     },
     "response": {
       "status": 201,
       "data": {
-        "createdAt": "2026-07-02T01:48:28Z",
-        "email": "auth-test-1782956908690@example.com",
+        "createdAt": "2025-01-01T00:00:43Z",
+        "email": "user@example.com",
         "emailVerified": true,
-        "id": 3,
-        "sessionExpiresAt": "2026-08-01T01:48:28Z",
-        "sessionToken": "6a1df8fcb5adfd64e4424bc7fd5d8da007bfbad8252bb15c40284b3018709aba",
+        "id": 1000,
+        "sessionExpiresAt": "2025-01-01T00:00:01Z",
+        "sessionToken": "your-api-key-here",
         "subscriptionStatus": "free"
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/auth/register';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"email\": \"auth-test-1782956908690@example.com\",\n      \"password\": \"TestPassword1\"\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X POST 'http://localhost:3011/auth/register' \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"email\":\"auth-test-1782956908690@example.com\",\"password\":\"TestPassword1\"}'",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/auth/register'\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    json={\n      \"email\": \"auth-test-1782956908690@example.com\",\n      \"password\": \"TestPassword1\"\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/auth/register';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"email\": \"auth-test-1782956908690@example.com\",\n        \"password\": \"TestPassword1\"\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/auth/register🔤 ➡️ path\n\n  💭 Request body\n  🔤{\"email\":\"auth-test-1782956908690@example.com\",\"password\":\"TestPassword1\"}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /auth/register HTTP/1.1❌r❌nHost: localhost:3011❌r❌nContent-Type: application/json❌r❌nContent-Length: 74❌r❌n❌r❌n{\"email\":\"auth-test-1782956908690@example.com\",\"password\":\"TestPassword1\"}🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/auth/register';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"email\": \"user@example.com\",\n      \"password\": \"your-password-here\"\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X POST 'http://localhost:3010/auth/register' \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"email\":\"user@example.com\",\"password\": \"your-password-here\"}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/auth/register'\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    json={\n      \"email\": \"user@example.com\",\n      \"password\": \"your-password-here\"\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/auth/register';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"email\": \"user@example.com\",\n        \"password\": \"your-password-here\"\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/auth/register🔤 ➡️ path\n\n  💭 Request body\n  🔤{\"email\":\"user@example.com\",\"password\": \"your-password-here\"}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /auth/register HTTP/1.1❌r❌nHost: localhost:3010❌r❌nContent-Type: application/json❌r❌nContent-Length: 61❌r❌n❌r❌n{\"email\":\"user@example.com\",\"password\": \"your-password-here\"}🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
@@ -37,34 +37,34 @@
     "method": "POST",
     "description": "/auth/login",
     "request": {
-      "url": "http://localhost:3011/auth/login",
+      "url": "http://localhost:3010/auth/login",
       "method": "POST",
       "headers": {},
       "body": {
-        "email": "relay-test-1782956900569@example.com",
-        "password": "TestPassword123!"
+        "email": "user@example.com",
+        "password": "your-password-here"
       }
     },
     "response": {
       "status": 200,
       "data": {
         "apiKeyRotationRequired": false,
-        "createdAt": "2026-07-02T01:48:20Z",
-        "email": "relay-test-1782956900569@example.com",
+        "createdAt": "2025-01-01T00:00:43Z",
+        "email": "user@example.com",
         "emailVerified": true,
-        "id": 2,
-        "requestsThisMonth": 142,
+        "id": 1000,
+        "requestsThisMonth": 0,
         "role": "user",
-        "sessionExpiresAt": "2026-08-01T01:48:29Z",
-        "sessionToken": "cde5359520832dd10dc59e6dde54e7ac11f017ce43906152723338f8cb43bdbd"
+        "sessionExpiresAt": "2025-01-01T00:00:01Z",
+        "sessionToken": "your-api-key-here"
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/auth/login';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"email\": \"relay-test-1782956900569@example.com\",\n      \"password\": \"TestPassword123!\"\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X POST 'http://localhost:3011/auth/login' \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"email\":\"relay-test-1782956900569@example.com\",\"password\":\"TestPassword123!\"}'",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/auth/login'\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    json={\n      \"email\": \"relay-test-1782956900569@example.com\",\n      \"password\": \"TestPassword123!\"\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/auth/login';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"email\": \"relay-test-1782956900569@example.com\",\n        \"password\": \"TestPassword123!\"\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/auth/login🔤 ➡️ path\n\n  💭 Request body\n  🔤{\"email\":\"relay-test-1782956900569@example.com\",\"password\":\"TestPassword123!\"}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /auth/login HTTP/1.1❌r❌nHost: localhost:3011❌r❌nContent-Type: application/json❌r❌nContent-Length: 78❌r❌n❌r❌n{\"email\":\"relay-test-1782956900569@example.com\",\"password\":\"TestPassword123!\"}🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/auth/login';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"email\": \"user@example.com\",\n      \"password\": \"your-password-here\"\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X POST 'http://localhost:3010/auth/login' \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"email\":\"user@example.com\",\"password\": \"your-password-here\"}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/auth/login'\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    json={\n      \"email\": \"user@example.com\",\n      \"password\": \"your-password-here\"\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/auth/login';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"email\": \"user@example.com\",\n        \"password\": \"your-password-here\"\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/auth/login🔤 ➡️ path\n\n  💭 Request body\n  🔤{\"email\":\"user@example.com\",\"password\": \"your-password-here\"}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /auth/login HTTP/1.1❌r❌nHost: localhost:3010❌r❌nContent-Type: application/json❌r❌nContent-Length: 61❌r❌n❌r❌n{\"email\":\"user@example.com\",\"password\": \"your-password-here\"}🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
@@ -72,19 +72,20 @@
     "method": "GET",
     "description": "/auth/user-data",
     "request": {
-      "url": "http://localhost:3011/auth/user-data",
+      "url": "http://localhost:3010/auth/user-data",
       "method": "GET",
       "headers": {
-        "Authorization": "Bearer f8f20f285f51adae8ee191ac59f3094775fea4a60800687e4c6ffafc4333bead"
+        "Authorization": "your-api-key-here"
       }
     },
     "response": {
       "status": 200,
       "data": {
         "apiKeyRotationRequired": false,
-        "email": "auth-test-1782956908690@example.com",
+        "email": "user@example.com",
         "emailVerified": true,
-        "id": 3,
+        "id": 1000,
+        "lastUsedAt": null,
         "limits": {
           "monthlyLimit": 0,
           "unlimitedMonthly": false
@@ -95,11 +96,11 @@
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/auth/user-data';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'Authorization': 'Bearer f8f20f285f51adae8ee191ac59f3094775fea4a60800687e4c6ffafc4333bead'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X GET 'http://localhost:3011/auth/user-data' \\\n  -H \"Authorization: Bearer f8f20f285f51adae8ee191ac59f3094775fea4a60800687e4c6ffafc4333bead\"",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/auth/user-data'\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    headers={\n        'Authorization': 'Bearer f8f20f285f51adae8ee191ac59f3094775fea4a60800687e4c6ffafc4333bead'\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/auth/user-data';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'Authorization': 'Bearer f8f20f285f51adae8ee191ac59f3094775fea4a60800687e4c6ffafc4333bead'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/auth/user-data🔤 ➡️ path\n\n  💭 Build HTTP request\n  🔤GET /auth/user-data HTTP/1.1❌r❌nHost: localhost:3011❌r❌nAuthorization: Bearer f8f20f285f51adae8ee191ac59f3094775fea4a60800687e4c6ffafc4333bead❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/auth/user-data';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'Authorization': 'Bearer your-api-key-here'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X GET 'http://localhost:3010/auth/user-data' \\\n  -H \"Authorization: Bearer your-api-key-here\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/auth/user-data'\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    headers={\n        'Authorization': 'Bearer your-api-key-here'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/auth/user-data';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'Authorization': 'Bearer your-api-key-here'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/auth/user-data🔤 ➡️ path\n\n  💭 Build HTTP request\n  🔤GET /auth/user-data HTTP/1.1❌r❌nHost: localhost:3010❌r❌nAuthorization: Bearer your-api-key-here❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
@@ -107,10 +108,10 @@
     "method": "GET",
     "description": "/auth/export-data",
     "request": {
-      "url": "http://localhost:3011/auth/export-data",
+      "url": "http://localhost:3010/auth/export-data",
       "method": "GET",
       "headers": {
-        "Authorization": "Bearer f8f20f285f51adae8ee191ac59f3094775fea4a60800687e4c6ffafc4333bead"
+        "Authorization": "your-api-key-here"
       }
     },
     "response": {
@@ -119,7 +120,7 @@
         "apiAccess": {
           "hasMasterKey": true
         },
-        "exportDate": "2026-07-02T01:48:29Z",
+        "exportDate": "2025-01-01T00:00:34Z",
         "scopedKeys": [],
         "subscription": {
           "status": "free",
@@ -131,19 +132,19 @@
           "requestsToday": 0
         },
         "user": {
-          "createdAt": "2026-07-02T01:48:28Z",
-          "email": "auth-test-1782956908690@example.com",
-          "id": 3,
-          "updatedAt": "2026-07-02T01:48:29Z"
+          "createdAt": "2025-01-01T00:00:43Z",
+          "email": "user@example.com",
+          "id": 1000,
+          "updatedAt": "2025-01-01T00:00:22Z"
         }
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/auth/export-data';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'Authorization': 'Bearer f8f20f285f51adae8ee191ac59f3094775fea4a60800687e4c6ffafc4333bead'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X GET 'http://localhost:3011/auth/export-data' \\\n  -H \"Authorization: Bearer f8f20f285f51adae8ee191ac59f3094775fea4a60800687e4c6ffafc4333bead\"",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/auth/export-data'\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    headers={\n        'Authorization': 'Bearer f8f20f285f51adae8ee191ac59f3094775fea4a60800687e4c6ffafc4333bead'\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/auth/export-data';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'Authorization': 'Bearer f8f20f285f51adae8ee191ac59f3094775fea4a60800687e4c6ffafc4333bead'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/auth/export-data🔤 ➡️ path\n\n  💭 Build HTTP request\n  🔤GET /auth/export-data HTTP/1.1❌r❌nHost: localhost:3011❌r❌nAuthorization: Bearer f8f20f285f51adae8ee191ac59f3094775fea4a60800687e4c6ffafc4333bead❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/auth/export-data';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'Authorization': 'Bearer your-api-key-here'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X GET 'http://localhost:3010/auth/export-data' \\\n  -H \"Authorization: Bearer your-api-key-here\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/auth/export-data'\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    headers={\n        'Authorization': 'Bearer your-api-key-here'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/auth/export-data';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'Authorization': 'Bearer your-api-key-here'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/auth/export-data🔤 ➡️ path\n\n  💭 Build HTTP request\n  🔤GET /auth/export-data HTTP/1.1❌r❌nHost: localhost:3010❌r❌nAuthorization: Bearer your-api-key-here❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
@@ -151,14 +152,14 @@
     "method": "POST",
     "description": "/auth/change-password",
     "request": {
-      "url": "http://localhost:3011/auth/change-password",
+      "url": "http://localhost:3010/auth/change-password",
       "method": "POST",
       "headers": {
-        "Authorization": "Bearer 6b7e2b25880f9cb9a8847625115b49dddc3e9fa383c4a7ada89997032b9a01f9"
+        "Authorization": "your-api-key-here"
       },
       "body": {
-        "currentPassword": "TestPassword123!",
-        "newPassword": "ChangedPassword2"
+        "currentPassword": "your-currentpassword-here",
+        "newPassword": "your-newpassword-here"
       }
     },
     "response": {
@@ -168,11 +169,11 @@
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/auth/change-password';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'Authorization': 'Bearer 6b7e2b25880f9cb9a8847625115b49dddc3e9fa383c4a7ada89997032b9a01f9',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"currentPassword\": \"TestPassword123!\",\n      \"newPassword\": \"ChangedPassword2\"\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X POST 'http://localhost:3011/auth/change-password' \\\n  -H \"Authorization: Bearer 6b7e2b25880f9cb9a8847625115b49dddc3e9fa383c4a7ada89997032b9a01f9\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"currentPassword\":\"TestPassword123!\",\"newPassword\":\"ChangedPassword2\"}'",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/auth/change-password'\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    headers={\n        'Authorization': 'Bearer 6b7e2b25880f9cb9a8847625115b49dddc3e9fa383c4a7ada89997032b9a01f9'\n    },\n    json={\n      \"currentPassword\": \"TestPassword123!\",\n      \"newPassword\": \"ChangedPassword2\"\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/auth/change-password';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'Authorization': 'Bearer 6b7e2b25880f9cb9a8847625115b49dddc3e9fa383c4a7ada89997032b9a01f9',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"currentPassword\": \"TestPassword123!\",\n        \"newPassword\": \"ChangedPassword2\"\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/auth/change-password🔤 ➡️ path\n\n  💭 Request body\n  🔤{\"currentPassword\":\"TestPassword123!\",\"newPassword\":\"ChangedPassword2\"}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /auth/change-password HTTP/1.1❌r❌nHost: localhost:3011❌r❌nAuthorization: Bearer 6b7e2b25880f9cb9a8847625115b49dddc3e9fa383c4a7ada89997032b9a01f9❌r❌nContent-Type: application/json❌r❌nContent-Length: 71❌r❌n❌r❌n{\"currentPassword\":\"TestPassword123!\",\"newPassword\":\"ChangedPassword2\"}🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/auth/change-password';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'Authorization': 'Bearer your-api-key-here',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"currentPassword\": \"your-currentpassword-here\",\n      \"newPassword\": \"your-newpassword-here\"\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X POST 'http://localhost:3010/auth/change-password' \\\n  -H \"Authorization: Bearer your-api-key-here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"currentPassword\": \"your-currentpassword-here\",\"newPassword\": \"your-newpassword-here\"}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/auth/change-password'\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    headers={\n        'Authorization': 'Bearer your-api-key-here'\n    },\n    json={\n      \"currentPassword\": \"your-currentpassword-here\",\n      \"newPassword\": \"your-newpassword-here\"\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/auth/change-password';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'Authorization': 'Bearer your-api-key-here',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"currentPassword\": \"your-currentpassword-here\",\n        \"newPassword\": \"your-newpassword-here\"\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/auth/change-password🔤 ➡️ path\n\n  💭 Request body\n  🔤{\"currentPassword\": \"your-currentpassword-here\",\"newPassword\": \"your-newpassword-here\"}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /auth/change-password HTTP/1.1❌r❌nHost: localhost:3010❌r❌nAuthorization: Bearer your-api-key-here❌r❌nContent-Type: application/json❌r❌nContent-Length: 87❌r❌n❌r❌n{\"currentPassword\": \"your-currentpassword-here\",\"newPassword\": \"your-newpassword-here\"}🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
@@ -180,26 +181,34 @@
     "method": "POST",
     "description": "/auth/regenerate-key",
     "request": {
-      "url": "http://localhost:3011/auth/regenerate-key",
+      "url": "http://localhost:3010/auth/regenerate-key",
       "method": "POST",
       "headers": {},
       "body": {
-        "email": "auth-test-1782956908690@example.com",
-        "password": "TestPassword1"
+        "email": "user@example.com",
+        "password": "your-password-here"
       }
     },
     "response": {
       "status": 200,
       "data": {
-        "apiKey": "bea366a9486a4bdf819ac3a03dcb42e58fbc5c8d8b66486378cea5d8a50e8d8e"
+        "deleted": {
+          "scopedKeys": 0,
+          "connectionTokens": 0,
+          "webhooks": 0,
+          "sessions": 0,
+          "clientsDisconnected": 0
+        },
+        "message": "The relay deleted every credential of this account: scoped API keys, connection tokens, key-bound webhooks and login sessions. Create a new scoped API key, then pair the Foundry module again.",
+        "success": true
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/auth/regenerate-key';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"email\": \"auth-test-1782956908690@example.com\",\n      \"password\": \"TestPassword1\"\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X POST 'http://localhost:3011/auth/regenerate-key' \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"email\":\"auth-test-1782956908690@example.com\",\"password\":\"TestPassword1\"}'",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/auth/regenerate-key'\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    json={\n      \"email\": \"auth-test-1782956908690@example.com\",\n      \"password\": \"TestPassword1\"\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/auth/regenerate-key';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"email\": \"auth-test-1782956908690@example.com\",\n        \"password\": \"TestPassword1\"\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/auth/regenerate-key🔤 ➡️ path\n\n  💭 Request body\n  🔤{\"email\":\"auth-test-1782956908690@example.com\",\"password\":\"TestPassword1\"}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /auth/regenerate-key HTTP/1.1❌r❌nHost: localhost:3011❌r❌nContent-Type: application/json❌r❌nContent-Length: 74❌r❌n❌r❌n{\"email\":\"auth-test-1782956908690@example.com\",\"password\":\"TestPassword1\"}🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/auth/regenerate-key';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"email\": \"user@example.com\",\n      \"password\": \"your-password-here\"\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X POST 'http://localhost:3010/auth/regenerate-key' \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"email\":\"user@example.com\",\"password\": \"your-password-here\"}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/auth/regenerate-key'\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    json={\n      \"email\": \"user@example.com\",\n      \"password\": \"your-password-here\"\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/auth/regenerate-key';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"email\": \"user@example.com\",\n        \"password\": \"your-password-here\"\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/auth/regenerate-key🔤 ➡️ path\n\n  💭 Request body\n  🔤{\"email\":\"user@example.com\",\"password\": \"your-password-here\"}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /auth/regenerate-key HTTP/1.1❌r❌nHost: localhost:3010❌r❌nContent-Type: application/json❌r❌nContent-Length: 61❌r❌n❌r❌n{\"email\":\"user@example.com\",\"password\": \"your-password-here\"}🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
@@ -207,11 +216,11 @@
     "method": "POST",
     "description": "/auth/forgot-password",
     "request": {
-      "url": "http://localhost:3011/auth/forgot-password",
+      "url": "http://localhost:3010/auth/forgot-password",
       "method": "POST",
       "headers": {},
       "body": {
-        "email": "auth-test-1782956908690@example.com"
+        "email": "user@example.com"
       }
     },
     "response": {
@@ -221,11 +230,61 @@
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/auth/forgot-password';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"email\": \"auth-test-1782956908690@example.com\"\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X POST 'http://localhost:3011/auth/forgot-password' \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"email\":\"auth-test-1782956908690@example.com\"}'",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/auth/forgot-password'\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    json={\n      \"email\": \"auth-test-1782956908690@example.com\"\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/auth/forgot-password';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"email\": \"auth-test-1782956908690@example.com\"\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/auth/forgot-password🔤 ➡️ path\n\n  💭 Request body\n  🔤{\"email\":\"auth-test-1782956908690@example.com\"}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /auth/forgot-password HTTP/1.1❌r❌nHost: localhost:3011❌r❌nContent-Type: application/json❌r❌nContent-Length: 47❌r❌n❌r❌n{\"email\":\"auth-test-1782956908690@example.com\"}🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/auth/forgot-password';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"email\": \"user@example.com\"\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X POST 'http://localhost:3010/auth/forgot-password' \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"email\":\"user@example.com\"}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/auth/forgot-password'\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    json={\n      \"email\": \"user@example.com\"\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/auth/forgot-password';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"email\": \"user@example.com\"\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/auth/forgot-password🔤 ➡️ path\n\n  💭 Request body\n  🔤{\"email\":\"user@example.com\"}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /auth/forgot-password HTTP/1.1❌r❌nHost: localhost:3010❌r❌nContent-Type: application/json❌r❌nContent-Length: 28❌r❌n❌r❌n{\"email\":\"user@example.com\"}🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  },
+  {
+    "endpoint": "/auth/validate-reset-token/your-api-key-here",
+    "method": "GET",
+    "description": "/auth/validate-reset-token/:token",
+    "request": {
+      "url": "http://localhost:3010/auth/validate-reset-token/your-api-key-here",
+      "method": "GET",
+      "headers": {}
+    },
+    "response": {
+      "status": 200,
+      "data": {
+        "valid": true
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/auth/validate-reset-token/your-api-key-here';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'GET'\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X GET 'http://localhost:3010/auth/validate-reset-token/your-api-key-here'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/auth/validate-reset-token/your-api-key-here'\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/auth/validate-reset-token/your-api-key-here';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'get',\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/auth/validate-reset-token/your-api-key-here🔤 ➡️ path\n\n  💭 Build HTTP request\n  🔤GET /auth/validate-reset-token/your-api-key-here HTTP/1.1❌r❌nHost: localhost:3010❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  },
+  {
+    "endpoint": "/auth/reset-password",
+    "method": "POST",
+    "description": "/auth/reset-password",
+    "request": {
+      "url": "http://localhost:3010/auth/reset-password",
+      "method": "POST",
+      "headers": {},
+      "body": {
+        "token": "your-api-key-here",
+        "password": "your-password-here"
+      }
+    },
+    "response": {
+      "status": 200,
+      "data": {
+        "message": "Password has been reset successfully"
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/auth/reset-password';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"token\": \"your-api-key-here\",\n      \"password\": \"your-password-here\"\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X POST 'http://localhost:3010/auth/reset-password' \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"token\":\"your-api-key-here\",\"password\": \"your-password-here\"}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/auth/reset-password'\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    json={\n      \"token\": \"your-api-key-here\",\n      \"password\": \"your-password-here\"\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/auth/reset-password';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"token\": \"your-api-key-here\",\n        \"password\": \"your-password-here\"\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/auth/reset-password🔤 ➡️ path\n\n  💭 Request body\n  🔤{\"token\":\"your-api-key-here\",\"password\": \"your-password-here\"}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /auth/reset-password HTTP/1.1❌r❌nHost: localhost:3010❌r❌nContent-Type: application/json❌r❌nContent-Length: 62❌r❌n❌r❌n{\"token\":\"your-api-key-here\",\"password\": \"your-password-here\"}🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
@@ -233,10 +292,10 @@
     "method": "POST",
     "description": "/auth/logout",
     "request": {
-      "url": "http://localhost:3011/auth/logout",
+      "url": "http://localhost:3010/auth/logout",
       "method": "POST",
       "headers": {
-        "Authorization": "Bearer a5257b66777b9b46351ed27c91831a4430c64f39fa6f17c00e498432a8bd400a"
+        "Authorization": "your-api-key-here"
       }
     },
     "response": {
@@ -246,11 +305,11 @@
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/auth/logout';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'Authorization': 'Bearer a5257b66777b9b46351ed27c91831a4430c64f39fa6f17c00e498432a8bd400a'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X POST 'http://localhost:3011/auth/logout' \\\n  -H \"Authorization: Bearer a5257b66777b9b46351ed27c91831a4430c64f39fa6f17c00e498432a8bd400a\"",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/auth/logout'\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    headers={\n        'Authorization': 'Bearer a5257b66777b9b46351ed27c91831a4430c64f39fa6f17c00e498432a8bd400a'\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/auth/logout';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'Authorization': 'Bearer a5257b66777b9b46351ed27c91831a4430c64f39fa6f17c00e498432a8bd400a'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/auth/logout🔤 ➡️ path\n\n  💭 Build HTTP request\n  🔤POST /auth/logout HTTP/1.1❌r❌nHost: localhost:3011❌r❌nAuthorization: Bearer a5257b66777b9b46351ed27c91831a4430c64f39fa6f17c00e498432a8bd400a❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/auth/logout';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'Authorization': 'Bearer your-api-key-here'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X POST 'http://localhost:3010/auth/logout' \\\n  -H \"Authorization: Bearer your-api-key-here\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/auth/logout'\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    headers={\n        'Authorization': 'Bearer your-api-key-here'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/auth/logout';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'Authorization': 'Bearer your-api-key-here'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/auth/logout🔤 ➡️ path\n\n  💭 Build HTTP request\n  🔤POST /auth/logout HTTP/1.1❌r❌nHost: localhost:3010❌r❌nAuthorization: Bearer your-api-key-here❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
@@ -258,10 +317,10 @@
     "method": "POST",
     "description": "/auth/resend-verification",
     "request": {
-      "url": "http://localhost:3011/auth/resend-verification",
+      "url": "http://localhost:3010/auth/resend-verification",
       "method": "POST",
       "headers": {
-        "Authorization": "Bearer 44a53408cd83d0a671b40bd79cee2eeabfa1fabd58187006b3f9571f20fbff91"
+        "Authorization": "your-api-key-here"
       }
     },
     "response": {
@@ -271,11 +330,11 @@
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/auth/resend-verification';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'Authorization': 'Bearer 44a53408cd83d0a671b40bd79cee2eeabfa1fabd58187006b3f9571f20fbff91'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X POST 'http://localhost:3011/auth/resend-verification' \\\n  -H \"Authorization: Bearer 44a53408cd83d0a671b40bd79cee2eeabfa1fabd58187006b3f9571f20fbff91\"",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/auth/resend-verification'\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    headers={\n        'Authorization': 'Bearer 44a53408cd83d0a671b40bd79cee2eeabfa1fabd58187006b3f9571f20fbff91'\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/auth/resend-verification';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'Authorization': 'Bearer 44a53408cd83d0a671b40bd79cee2eeabfa1fabd58187006b3f9571f20fbff91'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/auth/resend-verification🔤 ➡️ path\n\n  💭 Build HTTP request\n  🔤POST /auth/resend-verification HTTP/1.1❌r❌nHost: localhost:3011❌r❌nAuthorization: Bearer 44a53408cd83d0a671b40bd79cee2eeabfa1fabd58187006b3f9571f20fbff91❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/auth/resend-verification';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'Authorization': 'Bearer your-api-key-here'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X POST 'http://localhost:3010/auth/resend-verification' \\\n  -H \"Authorization: Bearer your-api-key-here\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/auth/resend-verification'\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    headers={\n        'Authorization': 'Bearer your-api-key-here'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/auth/resend-verification';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'Authorization': 'Bearer your-api-key-here'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/auth/resend-verification🔤 ➡️ path\n\n  💭 Build HTTP request\n  🔤POST /auth/resend-verification HTTP/1.1❌r❌nHost: localhost:3010❌r❌nAuthorization: Bearer your-api-key-here❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
@@ -283,10 +342,10 @@
     "method": "GET",
     "description": "/api/subscriptions/status",
     "request": {
-      "url": "http://localhost:3011/api/subscriptions/status",
+      "url": "http://localhost:3010/api/subscriptions/status",
       "method": "GET",
       "headers": {
-        "x-api-key": "c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796"
+        "x-api-key": "your-api-key-here"
       }
     },
     "response": {
@@ -297,11 +356,11 @@
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/api/subscriptions/status';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X GET 'http://localhost:3011/api/subscriptions/status' \\\n  -H \"x-api-key: c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796\"",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/api/subscriptions/status'\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    headers={\n        'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/api/subscriptions/status';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'x-api-key': 'c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/api/subscriptions/status🔤 ➡️ path\n\n  💭 Build HTTP request\n  🔤GET /api/subscriptions/status HTTP/1.1❌r❌nHost: localhost:3011❌r❌nx-api-key: c2f25bfd78a7fe3e7b3294dbf5f026285989fa0d7f7b73b2108305e68f64b796❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/api/subscriptions/status';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'x-api-key': 'your-api-key-here'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X GET 'http://localhost:3010/api/subscriptions/status' \\\n  -H \"x-api-key: your-api-key-here\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/api/subscriptions/status'\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    headers={\n        'x-api-key': 'your-api-key-here'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/api/subscriptions/status';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'x-api-key': 'your-api-key-here'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/api/subscriptions/status🔤 ➡️ path\n\n  💭 Build HTTP request\n  🔤GET /api/subscriptions/status HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
@@ -309,10 +368,10 @@
     "method": "POST",
     "description": "/auth/api-keys",
     "request": {
-      "url": "http://localhost:3011/auth/api-keys",
+      "url": "http://localhost:3010/auth/api-keys",
       "method": "POST",
       "headers": {
-        "Authorization": "Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b"
+        "Authorization": "your-api-key-here"
       },
       "body": {
         "name": "Test Scoped Key",
@@ -326,11 +385,13 @@
     "response": {
       "status": 201,
       "data": {
-        "createdAt": "2026-07-02T01:48:51Z",
+        "createdAt": "2025-01-01T00:00:43Z",
         "enabled": true,
+        "endpointAllowlist": null,
+        "endpointDenylist": null,
         "expiresAt": null,
-        "id": 2,
-        "key": "8f93c4f66a733ce6150460334ace829afcaddcaad29acc6498a8e129e4fb8b01",
+        "id": 1000,
+        "key": "your-api-key-here",
         "monthlyLimit": 500,
         "name": "Test Scoped Key",
         "scopedClientId": "",
@@ -344,11 +405,11 @@
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/auth/api-keys';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'Authorization': 'Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"name\": \"Test Scoped Key\",\n      \"scopes\": [\n        \"entity:read\",\n        \"structure:read\"\n      ],\n      \"monthlyLimit\": \"500\"\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X POST 'http://localhost:3011/auth/api-keys' \\\n  -H \"Authorization: Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"name\":\"Test Scoped Key\",\"scopes\":[\"entity:read\",\"structure:read\"],\"monthlyLimit\":\"500\"}'",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/auth/api-keys'\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    headers={\n        'Authorization': 'Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b'\n    },\n    json={\n      \"name\": \"Test Scoped Key\",\n      \"scopes\": [\n        \"entity:read\",\n        \"structure:read\"\n      ],\n      \"monthlyLimit\": \"500\"\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/auth/api-keys';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'Authorization': 'Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"name\": \"Test Scoped Key\",\n        \"scopes\": [\n          \"entity:read\",\n          \"structure:read\"\n        ],\n        \"monthlyLimit\": \"500\"\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/auth/api-keys🔤 ➡️ path\n\n  💭 Request body\n  🔤{\"name\":\"Test Scoped Key\",\"scopes\":[\"entity:read\",\"structure:read\"],\"monthlyLimit\":\"500\"}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /auth/api-keys HTTP/1.1❌r❌nHost: localhost:3011❌r❌nAuthorization: Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b❌r❌nContent-Type: application/json❌r❌nContent-Length: 89❌r❌n❌r❌n{\"name\":\"Test Scoped Key\",\"scopes\":[\"entity:read\",\"structure:read\"],\"monthlyLimit\":\"500\"}🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/auth/api-keys';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'Authorization': 'Bearer your-api-key-here',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"name\": \"Test Scoped Key\",\n      \"scopes\": [\n        \"entity:read\",\n        \"structure:read\"\n      ],\n      \"monthlyLimit\": \"500\"\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X POST 'http://localhost:3010/auth/api-keys' \\\n  -H \"Authorization: Bearer your-api-key-here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"name\":\"Test Scoped Key\",\"scopes\":[\"entity:read\",\"structure:read\"],\"monthlyLimit\":\"500\"}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/auth/api-keys'\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    headers={\n        'Authorization': 'Bearer your-api-key-here'\n    },\n    json={\n      \"name\": \"Test Scoped Key\",\n      \"scopes\": [\n        \"entity:read\",\n        \"structure:read\"\n      ],\n      \"monthlyLimit\": \"500\"\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/auth/api-keys';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'Authorization': 'Bearer your-api-key-here',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"name\": \"Test Scoped Key\",\n        \"scopes\": [\n          \"entity:read\",\n          \"structure:read\"\n        ],\n        \"monthlyLimit\": \"500\"\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/auth/api-keys🔤 ➡️ path\n\n  💭 Request body\n  🔤{\"name\":\"Test Scoped Key\",\"scopes\":[\"entity:read\",\"structure:read\"],\"monthlyLimit\":\"500\"}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /auth/api-keys HTTP/1.1❌r❌nHost: localhost:3010❌r❌nAuthorization: Bearer your-api-key-here❌r❌nContent-Type: application/json❌r❌nContent-Length: 89❌r❌n❌r❌n{\"name\":\"Test Scoped Key\",\"scopes\":[\"entity:read\",\"structure:read\"],\"monthlyLimit\":\"500\"}🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
@@ -356,10 +417,10 @@
     "method": "GET",
     "description": "/auth/api-keys",
     "request": {
-      "url": "http://localhost:3011/auth/api-keys",
+      "url": "http://localhost:3010/auth/api-keys",
       "method": "GET",
       "headers": {
-        "Authorization": "Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b"
+        "Authorization": "your-api-key-here"
       }
     },
     "response": {
@@ -367,63 +428,16 @@
       "data": {
         "keys": [
           {
-            "createdAt": "2026-07-02T01:48:20Z",
+            "createdAt": "2025-01-01T00:00:43Z",
             "enabled": true,
+            "endpointAllowlist": null,
+            "endpointDenylist": null,
             "expiresAt": null,
-            "id": 1,
+            "id": 1000,
             "isExpired": false,
-            "key": "c2f25bfd...",
+            "key": "your-api-key-here...",
+            "lastUsedAt": null,
             "monthlyLimit": 0,
-            "name": "Test Key (all scopes)",
-            "requestsThisMonth": 371,
-            "scopedClientId": "",
-            "scopedClientIds": null,
-            "scopedUserId": "",
-            "scopedUserIds": null,
-            "scopes": [
-              "entity:read",
-              "entity:write",
-              "roll:read",
-              "roll:execute",
-              "chat:read",
-              "chat:write",
-              "encounter:read",
-              "encounter:manage",
-              "macro:list",
-              "macro:execute",
-              "macro:write",
-              "scene:read",
-              "scene:write",
-              "canvas:read",
-              "canvas:write",
-              "effects:read",
-              "effects:write",
-              "user:read",
-              "user:write",
-              "file:read",
-              "file:write",
-              "playlist:control",
-              "world:info",
-              "clients:read",
-              "sheet:read",
-              "events:subscribe",
-              "session:manage",
-              "execute-js",
-              "search",
-              "structure:read",
-              "structure:write",
-              "dnd5e"
-            ],
-            "updatedAt": "2026-07-02T01:48:51Z"
-          },
-          {
-            "createdAt": "2026-07-02T01:48:51Z",
-            "enabled": true,
-            "expiresAt": null,
-            "id": 2,
-            "isExpired": false,
-            "key": "8f93c4f6...",
-            "monthlyLimit": 500,
             "name": "Test Scoped Key",
             "requestsThisMonth": 0,
             "scopedClientId": "",
@@ -431,31 +445,30 @@
             "scopedUserId": "",
             "scopedUserIds": null,
             "scopes": [
-              "entity:read",
-              "structure:read"
+              "entity:read"
             ],
-            "updatedAt": "2026-07-02T01:48:51Z"
+            "updatedAt": "2025-01-01T00:00:22Z"
           }
         ]
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/auth/api-keys';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'Authorization': 'Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X GET 'http://localhost:3011/auth/api-keys' \\\n  -H \"Authorization: Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b\"",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/auth/api-keys'\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    headers={\n        'Authorization': 'Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b'\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/auth/api-keys';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'Authorization': 'Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/auth/api-keys🔤 ➡️ path\n\n  💭 Build HTTP request\n  🔤GET /auth/api-keys HTTP/1.1❌r❌nHost: localhost:3011❌r❌nAuthorization: Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/auth/api-keys';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'Authorization': 'Bearer your-api-key-here'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X GET 'http://localhost:3010/auth/api-keys' \\\n  -H \"Authorization: Bearer your-api-key-here\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/auth/api-keys'\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    headers={\n        'Authorization': 'Bearer your-api-key-here'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/auth/api-keys';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'Authorization': 'Bearer your-api-key-here'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/auth/api-keys🔤 ➡️ path\n\n  💭 Build HTTP request\n  🔤GET /auth/api-keys HTTP/1.1❌r❌nHost: localhost:3010❌r❌nAuthorization: Bearer your-api-key-here❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
-    "endpoint": "/auth/api-keys/2",
+    "endpoint": "/auth/api-keys/11",
     "method": "PATCH",
     "description": "/auth/api-keys/:id",
     "request": {
-      "url": "http://localhost:3011/auth/api-keys/2",
+      "url": "http://localhost:3010/auth/api-keys/11",
       "method": "PATCH",
       "headers": {
-        "Authorization": "Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b"
+        "Authorization": "your-api-key-here"
       },
       "body": {
         "name": "Updated Scoped Key",
@@ -466,8 +479,10 @@
       "status": 200,
       "data": {
         "enabled": true,
+        "endpointAllowlist": null,
+        "endpointDenylist": null,
         "expiresAt": null,
-        "id": 2,
+        "id": 1000,
         "monthlyLimit": 1000,
         "name": "Updated Scoped Key",
         "scopedClientId": "",
@@ -478,26 +493,26 @@
           "entity:read",
           "structure:read"
         ],
-        "updatedAt": "2026-07-02T01:48:51Z"
+        "updatedAt": "2025-01-01T00:00:22Z"
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/auth/api-keys/2';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'PATCH',\n  headers: {\n    'Authorization': 'Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"name\": \"Updated Scoped Key\",\n      \"monthlyLimit\": 1000\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X PATCH 'http://localhost:3011/auth/api-keys/2' \\\n  -H \"Authorization: Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"name\":\"Updated Scoped Key\",\"monthlyLimit\":1000}'",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/auth/api-keys/2'\nurl = f'{base_url}{path}'\n\nresponse = requests.patch(\n    url,\n    headers={\n        'Authorization': 'Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b'\n    },\n    json={\n      \"name\": \"Updated Scoped Key\",\n      \"monthlyLimit\": 1000\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/auth/api-keys/2';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'patch',\n    headers: {\n      'Authorization': 'Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"name\": \"Updated Scoped Key\",\n        \"monthlyLimit\": 1000\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/auth/api-keys/2🔤 ➡️ path\n\n  💭 Request body\n  🔤{\"name\":\"Updated Scoped Key\",\"monthlyLimit\":1000}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤PATCH /auth/api-keys/2 HTTP/1.1❌r❌nHost: localhost:3011❌r❌nAuthorization: Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b❌r❌nContent-Type: application/json❌r❌nContent-Length: 49❌r❌n❌r❌n{\"name\":\"Updated Scoped Key\",\"monthlyLimit\":1000}🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/auth/api-keys/11';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'PATCH',\n  headers: {\n    'Authorization': 'Bearer your-api-key-here',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"name\": \"Updated Scoped Key\",\n      \"monthlyLimit\": 1000\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X PATCH 'http://localhost:3010/auth/api-keys/11' \\\n  -H \"Authorization: Bearer your-api-key-here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"name\":\"Updated Scoped Key\",\"monthlyLimit\":1000}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/auth/api-keys/11'\nurl = f'{base_url}{path}'\n\nresponse = requests.patch(\n    url,\n    headers={\n        'Authorization': 'Bearer your-api-key-here'\n    },\n    json={\n      \"name\": \"Updated Scoped Key\",\n      \"monthlyLimit\": 1000\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/auth/api-keys/11';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'patch',\n    headers: {\n      'Authorization': 'Bearer your-api-key-here',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"name\": \"Updated Scoped Key\",\n        \"monthlyLimit\": 1000\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/auth/api-keys/11🔤 ➡️ path\n\n  💭 Request body\n  🔤{\"name\":\"Updated Scoped Key\",\"monthlyLimit\":1000}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤PATCH /auth/api-keys/11 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nAuthorization: Bearer your-api-key-here❌r❌nContent-Type: application/json❌r❌nContent-Length: 49❌r❌n❌r❌n{\"name\":\"Updated Scoped Key\",\"monthlyLimit\":1000}🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
-    "endpoint": "/auth/api-keys/2",
+    "endpoint": "/auth/api-keys/11",
     "method": "DELETE",
     "description": "/auth/api-keys/:id",
     "request": {
-      "url": "http://localhost:3011/auth/api-keys/2",
+      "url": "http://localhost:3010/auth/api-keys/11",
       "method": "DELETE",
       "headers": {
-        "Authorization": "Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b"
+        "Authorization": "your-api-key-here"
       }
     },
     "response": {
@@ -508,11 +523,48 @@
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/auth/api-keys/2';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'DELETE',\n  headers: {\n    'Authorization': 'Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X DELETE 'http://localhost:3011/auth/api-keys/2' \\\n  -H \"Authorization: Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b\"",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/auth/api-keys/2'\nurl = f'{base_url}{path}'\n\nresponse = requests.delete(\n    url,\n    headers={\n        'Authorization': 'Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b'\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/auth/api-keys/2';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'delete',\n    headers: {\n      'Authorization': 'Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/auth/api-keys/2🔤 ➡️ path\n\n  💭 Build HTTP request\n  🔤DELETE /auth/api-keys/2 HTTP/1.1❌r❌nHost: localhost:3011❌r❌nAuthorization: Bearer 63adfd8bea624ffab4373f63d5c0fe28e552beaa85e13f11e52d5c6f9e26793b❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/auth/api-keys/11';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'DELETE',\n  headers: {\n    'Authorization': 'Bearer your-api-key-here'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X DELETE 'http://localhost:3010/auth/api-keys/11' \\\n  -H \"Authorization: Bearer your-api-key-here\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/auth/api-keys/11'\nurl = f'{base_url}{path}'\n\nresponse = requests.delete(\n    url,\n    headers={\n        'Authorization': 'Bearer your-api-key-here'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/auth/api-keys/11';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'delete',\n    headers: {\n      'Authorization': 'Bearer your-api-key-here'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/auth/api-keys/11🔤 ➡️ path\n\n  💭 Build HTTP request\n  🔤DELETE /auth/api-keys/11 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nAuthorization: Bearer your-api-key-here❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  },
+  {
+    "endpoint": "/key",
+    "method": "GET",
+    "description": "/key",
+    "request": {
+      "url": "http://localhost:3010/key",
+      "method": "GET",
+      "headers": {
+        "x-api-key": "your-api-key-here"
+      }
+    },
+    "response": {
+      "status": 200,
+      "data": {
+        "kind": "scoped",
+        "keyPrefix": "a1b2c3d4",
+        "scopes": [
+          "entity:read"
+        ],
+        "clientIds": null,
+        "userBinding": null,
+        "monthlyLimit": 500,
+        "requestsThisMonth": 0,
+        "endpointAllowlist": [
+          "/get"
+        ],
+        "endpointDenylist": []
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/key';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'x-api-key': 'your-api-key-here'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X GET 'http://localhost:3010/key' \\\n  -H \"x-api-key: your-api-key-here\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/key'\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    headers={\n        'x-api-key': 'your-api-key-here'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/key';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'x-api-key': 'your-api-key-here'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/key🔤 ➡️ path\n\n  💭 Build HTTP request\n  🔤GET /key HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
@@ -520,28 +572,28 @@
     "method": "GET",
     "description": "/structure (scoped key auto-route)",
     "request": {
-      "url": "http://localhost:3011/structure",
+      "url": "http://localhost:3010/structure",
       "method": "GET",
       "headers": {
-        "x-api-key": "fff3687fe7d9ef6a5b8ea9e6dd1f5a58e4b73c35fb201482f117ca5871a94c9b"
+        "x-api-key": "your-api-key-here"
       }
     },
     "response": {
       "status": 200,
       "data": {
         "type": "structure-result",
-        "requestId": "structure_1782956931975",
+        "requestId": "structure_1735689600000_1-0a1b2c3d",
         "data": {
           "folders": {}
         }
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/structure';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'x-api-key': 'fff3687fe7d9ef6a5b8ea9e6dd1f5a58e4b73c35fb201482f117ca5871a94c9b'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X GET 'http://localhost:3011/structure' \\\n  -H \"x-api-key: fff3687fe7d9ef6a5b8ea9e6dd1f5a58e4b73c35fb201482f117ca5871a94c9b\"",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/structure'\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    headers={\n        'x-api-key': 'fff3687fe7d9ef6a5b8ea9e6dd1f5a58e4b73c35fb201482f117ca5871a94c9b'\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/structure';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'x-api-key': 'fff3687fe7d9ef6a5b8ea9e6dd1f5a58e4b73c35fb201482f117ca5871a94c9b'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/structure🔤 ➡️ path\n\n  💭 Build HTTP request\n  🔤GET /structure HTTP/1.1❌r❌nHost: localhost:3011❌r❌nx-api-key: fff3687fe7d9ef6a5b8ea9e6dd1f5a58e4b73c35fb201482f117ca5871a94c9b❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/structure';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'GET',\n  headers: {\n    'x-api-key': 'your-api-key-here'\n  }\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X GET 'http://localhost:3010/structure' \\\n  -H \"x-api-key: your-api-key-here\"",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/structure'\nurl = f'{base_url}{path}'\n\nresponse = requests.get(\n    url,\n    headers={\n        'x-api-key': 'your-api-key-here'\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/structure';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'get',\n    headers: {\n      'x-api-key': 'your-api-key-here'\n    },\n    url\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/structure🔤 ➡️ path\n\n  💭 Build HTTP request\n  🔤GET /structure HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌n❌r❌n🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   },
   {
@@ -549,14 +601,14 @@
     "method": "DELETE",
     "description": "/auth/account",
     "request": {
-      "url": "http://localhost:3011/auth/account",
+      "url": "http://localhost:3010/auth/account",
       "method": "DELETE",
       "headers": {
-        "Authorization": "Bearer f52f56253c3b303f64d7f13e5385a7469e156bbc772a20d99194afc6e1add4c6"
+        "Authorization": "your-api-key-here"
       },
       "body": {
-        "confirmEmail": "auth-test-1782956908690@example.com",
-        "password": "TestPassword1"
+        "confirmEmail": "user@example.com",
+        "password": "your-password-here"
       }
     },
     "response": {
@@ -567,11 +619,11 @@
       }
     },
     "codeExamples": {
-      "javascript": "const baseUrl = 'http://localhost:3011';\nconst path = '/auth/account';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'DELETE',\n  headers: {\n    'Authorization': 'Bearer f52f56253c3b303f64d7f13e5385a7469e156bbc772a20d99194afc6e1add4c6',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"confirmEmail\": \"auth-test-1782956908690@example.com\",\n      \"password\": \"TestPassword1\"\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
-      "curl": "curl -X DELETE 'http://localhost:3011/auth/account' \\\n  -H \"Authorization: Bearer f52f56253c3b303f64d7f13e5385a7469e156bbc772a20d99194afc6e1add4c6\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"confirmEmail\":\"auth-test-1782956908690@example.com\",\"password\":\"TestPassword1\"}'",
-      "python": "import requests\n\nbase_url = 'http://localhost:3011'\npath = '/auth/account'\nurl = f'{base_url}{path}'\n\nresponse = requests.delete(\n    url,\n    headers={\n        'Authorization': 'Bearer f52f56253c3b303f64d7f13e5385a7469e156bbc772a20d99194afc6e1add4c6'\n    },\n    json={\n      \"confirmEmail\": \"auth-test-1782956908690@example.com\",\n      \"password\": \"TestPassword1\"\n    }\n)\ndata = response.json()\nprint(data)",
-      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3011';\n  const path = '/auth/account';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'delete',\n    headers: {\n      'Authorization': 'Bearer f52f56253c3b303f64d7f13e5385a7469e156bbc772a20d99194afc6e1add4c6',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"confirmEmail\": \"auth-test-1782956908690@example.com\",\n        \"password\": \"TestPassword1\"\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
-      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3011 ➡️ port\n  🔤/auth/account🔤 ➡️ path\n\n  💭 Request body\n  🔤{\"confirmEmail\":\"auth-test-1782956908690@example.com\",\"password\":\"TestPassword1\"}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤DELETE /auth/account HTTP/1.1❌r❌nHost: localhost:3011❌r❌nAuthorization: Bearer f52f56253c3b303f64d7f13e5385a7469e156bbc772a20d99194afc6e1add4c6❌r❌nContent-Type: application/json❌r❌nContent-Length: 81❌r❌n❌r❌n{\"confirmEmail\":\"auth-test-1782956908690@example.com\",\"password\":\"TestPassword1\"}🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/auth/account';\nconst url = `${baseUrl}${path}`;\n\nconst response = await fetch(url, {\n  method: 'DELETE',\n  headers: {\n    'Authorization': 'Bearer your-api-key-here',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"confirmEmail\": \"user@example.com\",\n      \"password\": \"your-password-here\"\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X DELETE 'http://localhost:3010/auth/account' \\\n  -H \"Authorization: Bearer your-api-key-here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"confirmEmail\":\"user@example.com\",\"password\": \"your-password-here\"}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/auth/account'\nurl = f'{base_url}{path}'\n\nresponse = requests.delete(\n    url,\n    headers={\n        'Authorization': 'Bearer your-api-key-here'\n    },\n    json={\n      \"confirmEmail\": \"user@example.com\",\n      \"password\": \"your-password-here\"\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/auth/account';\n  const url = `${baseUrl}${path}`;\n\n  const response = await axios({\n    method: 'delete',\n    headers: {\n      'Authorization': 'Bearer your-api-key-here',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"confirmEmail\": \"user@example.com\",\n        \"password\": \"your-password-here\"\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/auth/account🔤 ➡️ path\n\n  💭 Request body\n  🔤{\"confirmEmail\":\"user@example.com\",\"password\": \"your-password-here\"}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤DELETE /auth/account HTTP/1.1❌r❌nHost: localhost:3010❌r❌nAuthorization: Bearer your-api-key-here❌r❌nContent-Type: application/json❌r❌nContent-Length: 68❌r❌n❌r❌n{\"confirmEmail\":\"user@example.com\",\"password\": \"your-password-here\"}🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
     }
   }
 ]

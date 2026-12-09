@@ -1,0 +1,30 @@
+[
+  {
+    "endpoint": "/rolls/subscribe",
+    "method": "GET",
+    "description": "/rolls/subscribe",
+    "request": {
+      "url": "http://localhost:3010/rolls/subscribe?clientId=your-client-id",
+      "method": "GET",
+      "headers": {
+        "x-api-key": "your-api-key-here"
+      }
+    },
+    "response": {
+      "status": 200,
+      "data": {
+        "event": "connected",
+        "data": {
+          "clientId": "your-client-id"
+        }
+      }
+    },
+    "codeExamples": {
+      "javascript": "const { EventSource } = require('eventsource'); // npm install eventsource\n\nconst baseUrl = 'http://localhost:3010';\nconst apiKey = 'your-api-key-here';\nconst url = `${baseUrl}/rolls/subscribe?clientId=your-client-id`;\n\n// eventsource v4 uses a custom fetch function to inject headers\nconst eventSource = new EventSource(url, {\n  fetch: (input, init) => fetch(input, {\n    ...init,\n    headers: { ...init?.headers, 'x-api-key': apiKey }\n  })\n});\n\neventSource.addEventListener('connected', (event) => {\n  const data = JSON.parse(event.data);\n  console.log('Connected:', data.clientId);\n});\n\neventSource.addEventListener('roll', (event) => {\n  const roll = JSON.parse(event.data);\n  const dice = roll.dice?.map(d =>\n    `${d.results.map(r => `${r.result}${r.active ? '' : '(dropped)'}`).join(', ')} (d${d.faces})`\n  ).join(' + ') || '';\n  console.log(`[${roll.user?.name}] ${roll.formula} = ${roll.rollTotal}${roll.isCritical ? ' CRITICAL!' : ''}${roll.isFumble ? ' FUMBLE!' : ''}`);\n  if (roll.flavor) console.log(`  Flavor: ${roll.flavor}`);\n  if (dice) console.log(`  Dice: ${dice}`);\n});\n\neventSource.onerror = (error) => {\n  console.error('SSE error:', error);\n};\n\n// To disconnect later:\n// eventSource.close();",
+      "curl": "# Connect to the roll SSE stream (streams events until interrupted with Ctrl+C)\ncurl -N 'http://localhost:3010/rolls/subscribe?clientId=your-client-id' \\\n  -H \"x-api-key: your-api-key-here\" \\\n  -H \"Accept: text/event-stream\"\n\n# Example output:\n# event: connected\n# data: {\"clientId\":\"your-client-id\"}\n#\n# event: roll\n# data: {\"id\":\"abc123\",\"user\":{\"id\":\"xyz\",\"name\":\"GM\"},\"formula\":\"1d20+5\",\"rollTotal\":18,\"isCritical\":false,\"isFumble\":false,\"dice\":[{\"faces\":20,\"results\":[{\"result\":13,\"active\":true}]}],\"flavor\":\"Attack Roll\",\"timestamp\":1234567890}",
+      "python": "import sseclient  # pip install sseclient-py\nimport requests\nimport json\n\nbase_url = 'http://localhost:3010'\nurl = f'{base_url}/rolls/subscribe'\nparams = {'clientId': 'your-client-id'}\nheaders = {\n    'x-api-key': 'your-api-key-here',\n    'Accept': 'text/event-stream'\n}\n\n# Connect to the SSE stream\nresponse = requests.get(url, params=params, headers=headers, stream=True)\nclient = sseclient.SSEClient(response)\n\nfor event in client.events():\n    data = json.loads(event.data)\n\n    if event.event == 'connected':\n        print(f'Connected: {data[\"clientId\"]}')\n    elif event.event == 'roll':\n        user = (data.get('user') or {}).get('name', '?')\n        crit = ' CRITICAL!' if data.get('isCritical') else ''\n        fumble = ' FUMBLE!' if data.get('isFumble') else ''\n        print(f'[{user}] {data[\"formula\"]} = {data[\"rollTotal\"]}{crit}{fumble}')\n        if data.get('flavor'):\n            print(f'  Flavor: {data[\"flavor\"]}')\n        for d in data.get('dice', []):\n            results = ', '.join(\n                f'{r[\"result\"]}{\"\" if r.get(\"active\", True) else \"(dropped)\"}'\n                for r in d.get('results', [])\n            )\n            print(f'  Dice: {results} (d{d[\"faces\"]})')",
+      "typescript": "// npm install eventsource\nimport { EventSource } from 'eventsource';\n\nconst baseUrl = 'http://localhost:3010';\nconst apiKey = 'your-api-key-here';\nconst url = `${baseUrl}/rolls/subscribe?clientId=your-client-id`;\n\n// eventsource v4 uses a custom fetch function to inject headers\nconst eventSource = new EventSource(url, {\n  fetch: (input, init) => fetch(input, {\n    ...init,\n    headers: { ...init?.headers, 'x-api-key': apiKey }\n  })\n});\n\ninterface RollEvent {\n  id: string;\n  messageId: string;\n  user: { id: string; name: string };\n  speaker: any;\n  flavor: string;\n  rollTotal: number;\n  formula: string;\n  isCritical: boolean;\n  isFumble: boolean;\n  dice: { faces: number; results: { result: number; active: boolean }[] }[];\n  timestamp: number;\n}\n\neventSource.addEventListener('connected', (event: MessageEvent) => {\n  const data = JSON.parse(event.data);\n  console.log('Connected:', data.clientId);\n});\n\neventSource.addEventListener('roll', (event: MessageEvent) => {\n  const roll: RollEvent = JSON.parse(event.data);\n  const dice = roll.dice?.map(d =>\n    `${d.results.map(r => `${r.result}${r.active ? '' : '(dropped)'}`).join(', ')} (d${d.faces})`\n  ).join(' + ') || '';\n  console.log(`[${roll.user?.name}] ${roll.formula} = ${roll.rollTotal}${roll.isCritical ? ' CRITICAL!' : ''}${roll.isFumble ? ' FUMBLE!' : ''}`);\n  if (roll.flavor) console.log(`  Flavor: ${roll.flavor}`);\n  if (dice) console.log(`  Dice: ${dice}`);\n});\n\neventSource.onerror = (error) => {\n  console.error('SSE error:', error);\n};\n\n// To disconnect: eventSource.close();",
+      "emojicode": "Just don't 😂"
+    }
+  }
+]

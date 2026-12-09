@@ -1,0 +1,241 @@
+[
+  {
+    "endpoint": "/batch",
+    "method": "POST",
+    "description": "/batch - mixed operations",
+    "request": {
+      "url": "http://localhost:3010/batch",
+      "method": "POST",
+      "headers": {
+        "x-api-key": "your-api-key-here",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "operations": [
+          {
+            "type": "world-info"
+          },
+          {
+            "type": "get-table",
+            "params": {
+              "tableId": "batch-test-definitely-missing"
+            }
+          },
+          {
+            "type": "not-a-real-action"
+          },
+          {
+            "type": "rolls",
+            "params": {
+              "limit": 3
+            }
+          }
+        ]
+      }
+    },
+    "response": {
+      "status": 200,
+      "data": {
+        "clientId": "your-client-id",
+        "failed": 2,
+        "results": [
+          {
+            "type": "world-info",
+            "success": true,
+            "data": {
+              "data": {
+                "activeScene": {
+                  "id": "EXAMPLEID0000001",
+                  "name": "test-scene-updated"
+                },
+                "foundryVersion": "14.365",
+                "modules": [
+                  {
+                    "active": true,
+                    "id": "3ds-atlas",
+                    "title": "3DS:ATLAS",
+                    "version": "1.2"
+                  },
+                  {
+                    "active": true,
+                    "id": "calendaria",
+                    "title": "Calendaria",
+                    "version": "1.3.2"
+                  },
+                  {
+                    "active": false,
+                    "id": "dae",
+                    "title": "Dynamic effects using Active Effects (DAE)",
+                    "version": "14.0.13"
+                  },
+                  {
+                    "active": true,
+                    "id": "foundry-rest-api",
+                    "title": "Foundry REST API",
+                    "version": "0.0.0-dev"
+                  },
+                  {
+                    "active": false,
+                    "id": "lib-wrapper",
+                    "title": "libWrapper",
+                    "version": "1.13.5.1"
+                  },
+                  {
+                    "active": false,
+                    "id": "midi-qol",
+                    "title": "Midi QOL",
+                    "version": "14.0.11"
+                  },
+                  {
+                    "active": true,
+                    "id": "socketlib",
+                    "title": "socketlib",
+                    "version": "v1.1.4"
+                  }
+                ],
+                "paused": false,
+                "system": {
+                  "id": "dnd5e",
+                  "title": "Dungeons & Dragons Fifth Edition",
+                  "version": "5.3.3"
+                },
+                "users": [
+                  {
+                    "active": true,
+                    "avatar": "icons/svg/mystery-man.svg",
+                    "color": "#3f51b5",
+                    "id": "EXAMPLEID0000002",
+                    "isGM": true,
+                    "name": "Gamemaster",
+                    "role": 4
+                  }
+                ],
+                "world": {
+                  "id": "test-world",
+                  "title": "Test World"
+                }
+              }
+            }
+          },
+          {
+            "type": "get-table",
+            "success": false,
+            "error": "Table not found: batch-test-definitely-missing"
+          },
+          {
+            "type": "not-a-real-action",
+            "success": false,
+            "error": "unknown action type: not-a-real-action"
+          },
+          {
+            "type": "rolls",
+            "success": true,
+            "data": {
+              "data": [
+                {
+                  "blind": false,
+                  "dice": [
+                    {
+                      "faces": 8,
+                      "results": [
+                        {
+                          "active": true,
+                          "result": 8
+                        }
+                      ]
+                    }
+                  ],
+                  "flavor": "visibility whisper v14",
+                  "formula": "1d8",
+                  "id": "EXAMPLEID0000003",
+                  "isCritical": false,
+                  "isFumble": false,
+                  "messageId": "EXAMPLEID0000003",
+                  "rollMode": "gm",
+                  "rollTotal": 8,
+                  "speaker": {},
+                  "timestamp": 1735689754000,
+                  "user": null,
+                  "whisper": [
+                    "EXAMPLEID0000004"
+                  ]
+                },
+                {
+                  "blind": false,
+                  "dice": [
+                    {
+                      "faces": 6,
+                      "results": [
+                        {
+                          "active": true,
+                          "result": 3
+                        }
+                      ]
+                    }
+                  ],
+                  "flavor": "visibility end v14",
+                  "formula": "1d6",
+                  "id": "EXAMPLEID0000005",
+                  "isCritical": false,
+                  "isFumble": false,
+                  "messageId": "EXAMPLEID0000005",
+                  "rollMode": "public",
+                  "rollTotal": 3,
+                  "speaker": {},
+                  "timestamp": 1735689694000,
+                  "user": null,
+                  "whisper": []
+                },
+                {
+                  "blind": true,
+                  "dice": [
+                    {
+                      "faces": 4,
+                      "results": [
+                        {
+                          "active": true,
+                          "result": 3
+                        }
+                      ]
+                    }
+                  ],
+                  "flavor": "visibility blind v14",
+                  "formula": "1d4",
+                  "id": "EXAMPLEID0000006",
+                  "isCritical": false,
+                  "isFumble": false,
+                  "messageId": "EXAMPLEID0000006",
+                  "rollMode": "blind",
+                  "rollTotal": 3,
+                  "speaker": {
+                    "actor": null,
+                    "scene": null,
+                    "token": null
+                  },
+                  "timestamp": 1735689634000,
+                  "user": {
+                    "id": "EXAMPLEID0000007",
+                    "name": "rest-api-roll-reader"
+                  },
+                  "whisper": [
+                    "EXAMPLEID0000002"
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "skipped": 0,
+        "stopped": false,
+        "succeeded": 2
+      }
+    },
+    "codeExamples": {
+      "javascript": "const baseUrl = 'http://localhost:3010';\nconst path = '/batch';\nconst params = {\n  clientId: 'your-client-id'\n};\nconst queryString = new URLSearchParams(params).toString();\nconst url = `${baseUrl}${path}?${queryString}`;\n\nconst response = await fetch(url, {\n  method: 'POST',\n  headers: {\n    'x-api-key': 'your-api-key-here',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n      \"operations\": [\n        {\n          \"type\": \"world-info\"\n        },\n        {\n          \"type\": \"get-table\",\n          \"params\": {\n            \"tableId\": \"batch-test-definitely-missing\"\n          }\n        },\n        {\n          \"type\": \"not-a-real-action\"\n        },\n        {\n          \"type\": \"rolls\",\n          \"params\": {\n            \"limit\": 3\n          }\n        }\n      ]\n    })\n});\nconst data = await response.json();\nconsole.log(data);",
+      "curl": "curl -X POST 'http://localhost:3010/batch?clientId=your-client-id' \\\n  -H \"x-api-key: your-api-key-here\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"operations\":[{\"type\":\"world-info\"},{\"type\":\"get-table\",\"params\":{\"tableId\":\"batch-test-definitely-missing\"}},{\"type\":\"not-a-real-action\"},{\"type\":\"rolls\",\"params\":{\"limit\":3}}]}'",
+      "python": "import requests\n\nbase_url = 'http://localhost:3010'\npath = '/batch'\nparams = {\n    'clientId': 'your-client-id'\n}\nurl = f'{base_url}{path}'\n\nresponse = requests.post(\n    url,\n    params=params,\n    headers={\n        'x-api-key': 'your-api-key-here',\n        'Content-Type': 'application/json'\n    },\n    json={\n      \"operations\": [\n        {\n          \"type\": \"world-info\"\n        },\n        {\n          \"type\": \"get-table\",\n          \"params\": {\n            \"tableId\": \"batch-test-definitely-missing\"\n          }\n        },\n        {\n          \"type\": \"not-a-real-action\"\n        },\n        {\n          \"type\": \"rolls\",\n          \"params\": {\n            \"limit\": 3\n          }\n        }\n      ]\n    }\n)\ndata = response.json()\nprint(data)",
+      "typescript": "import axios from 'axios';\n\n(async () => {\n  const baseUrl = 'http://localhost:3010';\n  const path = '/batch';\n  const params = {\n    clientId: 'your-client-id'\n  };\n  const queryString = new URLSearchParams(params).toString();\n  const url = `${baseUrl}${path}?${queryString}`;\n\n  const response = await axios({\n    method: 'post',\n    headers: {\n      'x-api-key': 'your-api-key-here',\n      'Content-Type': 'application/json'\n    },\n    url,\n    data: {\n        \"operations\": [\n          {\n            \"type\": \"world-info\"\n          },\n          {\n            \"type\": \"get-table\",\n            \"params\": {\n              \"tableId\": \"batch-test-definitely-missing\"\n            }\n          },\n          {\n            \"type\": \"not-a-real-action\"\n          },\n          {\n            \"type\": \"rolls\",\n            \"params\": {\n              \"limit\": 3\n            }\n          }\n        ]\n      }\n  });\n  const data = response.data;\n  console.log(data);\n})();",
+      "emojicode": "📦 sockets 🏠\n\n💭 Emojicode HTTP Client\n💭 Compile: emojicodec example.🍇 -o example\n💭 Run: ./example\n\n🏁 🍇\n  💭 Connection settings\n  🔤localhost🔤 ➡️ host\n  3010 ➡️ port\n  🔤/batch🔤 ➡️ path\n\n  💭 Query parameters\n  🔤clientId=your-client-id🔤 ➡️ clientId\n  🔤?🧲clientId🧲🔤 ➡️ queryString\n\n  💭 Request body\n  🔤{\"operations\":[{\"type\":\"world-info\"},{\"type\":\"get-table\",\"params\":{\"tableId\":\"batch-test-definitely-missing\"}},{\"type\":\"not-a-real-action\"},{\"type\":\"rolls\",\"params\":{\"limit\":3}}]}🔤 ➡️ body\n\n  💭 Build HTTP request\n  🔤POST /batch🧲queryString🧲 HTTP/1.1❌r❌nHost: localhost:3010❌r❌nx-api-key: your-api-key-here❌r❌nContent-Type: application/json❌r❌nContent-Length: 12❌r❌n❌r❌n🧲body🧲🔤 ➡️ request\n\n  💭 Connect and send\n  🍺 🆕📞 host port❗ ➡️ socket\n  🍺 💬 socket 📇 request❗❗\n  \n  💭 Read and print response\n  🍺 👂 socket 4096❗ ➡️ data\n  😀 🍺 🔡 data❗❗\n  \n  💭 Close socket\n  🚪 socket❗\n🍉"
+    }
+  }
+]

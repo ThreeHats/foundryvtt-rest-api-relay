@@ -1,0 +1,25 @@
+[
+  {
+    "messageType": "remote-request",
+    "description": "Remote action tunnel — refused on the API-key WS surface (unknown message type)",
+    "request": {
+      "targetClientId": "fvtt_target",
+      "action": "entity",
+      "payload": {
+        "entityType": "Actor",
+        "id": "Actor.abc123"
+      },
+      "autoStartIfOffline": false
+    },
+    "response": {
+      "error": "Unknown message type: \"remote-request\"",
+      "requestId": "test-rejection-1",
+      "type": "error"
+    },
+    "codeExamples": {
+      "javascript": "const ws = new WebSocket('ws://localhost:3010/ws/api?clientId=YOUR_CLIENT_ID');\n\nws.onopen = () => {\n  // Send the auth message first: the token must not be in the URL\n  ws.send(JSON.stringify({ type: 'auth', token: 'YOUR_API_KEY' }));\n};\n\nws.onmessage = (event) => {\n  const data = JSON.parse(event.data);\n  if (data.type === 'connected') {\n    // Now send your request\n    ws.send(JSON.stringify({\n      \"targetClientId\": \"fvtt_target\",\n      \"action\": \"entity\",\n      \"payload\": {\n        \"entityType\": \"Actor\",\n        \"id\": \"Actor.abc123\"\n      },\n      \"autoStartIfOffline\": false,\n      \"type\": \"remote-request\",\n      \"requestId\": \"unique-id\"\n    }));\n  }\n  if (data.type === 'remote-request-result') {\n    console.log(data);\n  }\n};",
+      "python": "import asyncio\nimport websockets\nimport json\n\nasync def main():\n    uri = 'ws://localhost:3010/ws/api?clientId=YOUR_CLIENT_ID'\n    async with websockets.connect(uri) as ws:\n        # Send the auth message first: the token must not be in the URL\n        await ws.send(json.dumps({'type': 'auth', 'token': 'YOUR_API_KEY'}))\n        connected = json.loads(await ws.recv())\n        if connected.get('type') != 'connected':\n            raise Exception('Auth failed')\n        await ws.send(json.dumps({\"targetClientId\":\"fvtt_target\",\"action\":\"entity\",\"payload\":{\"entityType\":\"Actor\",\"id\":\"Actor.abc123\"},\"autoStartIfOffline\":False,\"type\":\"remote-request\",\"requestId\":\"unique-id\"}))\n        response = await ws.recv()\n        data = json.loads(response)\n        print(data)\n\nasyncio.run(main())",
+      "typescript": "import WebSocket from 'ws';\n\nconst ws = new WebSocket('ws://localhost:3010/ws/api?clientId=YOUR_CLIENT_ID');\n\nws.on('open', () => {\n  // Send the auth message first: the token must not be in the URL\n  ws.send(JSON.stringify({ type: 'auth', token: 'YOUR_API_KEY' }));\n});\n\nws.on('message', (raw: string) => {\n  const data = JSON.parse(raw);\n  if (data.type === 'connected') {\n    // Now send your request\n    ws.send(JSON.stringify({\n      \"targetClientId\": \"fvtt_target\",\n      \"action\": \"entity\",\n      \"payload\": {\n        \"entityType\": \"Actor\",\n        \"id\": \"Actor.abc123\"\n      },\n      \"autoStartIfOffline\": false,\n      \"type\": \"remote-request\",\n      \"requestId\": \"unique-id\"\n    }));\n  }\n  if (data.type === 'remote-request-result') {\n    console.log(data);\n  }\n});"
+    }
+  }
+]

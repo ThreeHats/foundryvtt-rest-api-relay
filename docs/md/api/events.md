@@ -13,7 +13,7 @@ import SseTester from '@site/src/components/SseTester';
 
 Subscribe to real-time events via Server-Sent Events (SSE)
 
-Opens a persistent SSE connection for the specified event type. Supported event types: hooks (all Foundry hooks), combat, actor, scene.
+Opens a persistent SSE connection for the specified event type. Supported event types: hooks (all Foundry hooks), combat, actor, scene. The hooks, actor and scene streams carry unfiltered document data, thus an API key bound to a Foundry user gets 403 on them. Use an unbound key. The combat stream stays open to a bound key. The relay filters it: a hidden combatant comes through only when the bound user owns it. This is the rule that GET /encounters applies, thus the stream and that route agree. The relay needs the visibility data that the Foundry module sends with each combat event. A module that is too old to send it gets one error event, and no combat events, on a bound key.
 
 **Required scope:** `events:subscribe`
 
@@ -24,7 +24,7 @@ Opens a persistent SSE connection for the specified event type. Supported event 
 | clientId | string |  | query | Client ID for the Foundry world |
 | hooks | string |  | query | Comma-separated hook names to filter (hooks type only) |
 | encounterId | string |  | query | Filter by encounter ID (combat type only) |
-| actorUuid | string |  | query | Actor UUID to subscribe to (actor type only; optional — omit to receive events for all actors on this client) |
+| actorUuid | string |  | query | Actor UUID to subscribe to. It applies to the actor type only, and it is optional. Omit it to receive the events of every actor on this client |
 | sceneId | string |  | query | Scene ID to filter (scene type only) |
 
 ### Returns
@@ -44,7 +44,7 @@ Opens a persistent SSE connection for the specified event type. Supported event 
 
 Subscribe to real-time events via Server-Sent Events (SSE)
 
-Opens a persistent SSE connection for the specified event type. Supported event types: hooks (all Foundry hooks), combat, actor, scene.
+Opens a persistent SSE connection for the specified event type. Supported event types: hooks (all Foundry hooks), combat, actor, scene. The hooks, actor and scene streams carry unfiltered document data, thus an API key bound to a Foundry user gets 403 on them. Use an unbound key. The combat stream stays open to a bound key. The relay filters it: a hidden combatant comes through only when the bound user owns it. This is the rule that GET /encounters applies, thus the stream and that route agree. The relay needs the visibility data that the Foundry module sends with each combat event. A module that is too old to send it gets one error event, and no combat events, on a bound key.
 
 **Required scope:** `events:subscribe`
 
@@ -55,7 +55,7 @@ Opens a persistent SSE connection for the specified event type. Supported event 
 | clientId | string |  | query | Client ID for the Foundry world |
 | hooks | string |  | query | Comma-separated hook names to filter (hooks type only) |
 | encounterId | string |  | query | Filter by encounter ID (combat type only) |
-| actorUuid | string |  | query | Actor UUID to subscribe to (actor type only; optional — omit to receive events for all actors on this client) |
+| actorUuid | string |  | query | Actor UUID to subscribe to. It applies to the actor type only, and it is optional. Omit it to receive the events of every actor on this client |
 | sceneId | string |  | query | Scene ID to filter (scene type only) |
 
 ### Returns
@@ -75,7 +75,7 @@ Opens a persistent SSE connection for the specified event type. Supported event 
 
 Subscribe to real-time events via Server-Sent Events (SSE)
 
-Opens a persistent SSE connection for the specified event type. Supported event types: hooks (all Foundry hooks), combat, actor, scene.
+Opens a persistent SSE connection for the specified event type. Supported event types: hooks (all Foundry hooks), combat, actor, scene. The hooks, actor and scene streams carry unfiltered document data, thus an API key bound to a Foundry user gets 403 on them. Use an unbound key. The combat stream stays open to a bound key. The relay filters it: a hidden combatant comes through only when the bound user owns it. This is the rule that GET /encounters applies, thus the stream and that route agree. The relay needs the visibility data that the Foundry module sends with each combat event. A module that is too old to send it gets one error event, and no combat events, on a bound key.
 
 **Required scope:** `events:subscribe`
 
@@ -86,7 +86,7 @@ Opens a persistent SSE connection for the specified event type. Supported event 
 | clientId | string |  | query | Client ID for the Foundry world |
 | hooks | string |  | query | Comma-separated hook names to filter (hooks type only) |
 | encounterId | string |  | query | Filter by encounter ID (combat type only) |
-| actorUuid | string |  | query | Actor UUID to subscribe to (actor type only; optional — omit to receive events for all actors on this client) |
+| actorUuid | string |  | query | Actor UUID to subscribe to. It applies to the actor type only, and it is optional. Omit it to receive the events of every actor on this client |
 | sceneId | string |  | query | Scene ID to filter (scene type only) |
 
 ### Returns
@@ -106,7 +106,7 @@ Opens a persistent SSE connection for the specified event type. Supported event 
 
 Subscribe to real-time events via Server-Sent Events (SSE)
 
-Opens a persistent SSE connection for the specified event type. Supported event types: hooks (all Foundry hooks), combat, actor, scene.
+Opens a persistent SSE connection for the specified event type. Supported event types: hooks (all Foundry hooks), combat, actor, scene. The hooks, actor and scene streams carry unfiltered document data, thus an API key bound to a Foundry user gets 403 on them. Use an unbound key. The combat stream stays open to a bound key. The relay filters it: a hidden combatant comes through only when the bound user owns it. This is the rule that GET /encounters applies, thus the stream and that route agree. The relay needs the visibility data that the Foundry module sends with each combat event. A module that is too old to send it gets one error event, and no combat events, on a bound key.
 
 **Required scope:** `events:subscribe`
 
@@ -117,7 +117,7 @@ Opens a persistent SSE connection for the specified event type. Supported event 
 | clientId | string |  | query | Client ID for the Foundry world |
 | hooks | string |  | query | Comma-separated hook names to filter (hooks type only) |
 | encounterId | string |  | query | Filter by encounter ID (combat type only) |
-| actorUuid | string |  | query | Actor UUID to subscribe to (actor type only; optional — omit to receive events for all actors on this client) |
+| actorUuid | string |  | query | Actor UUID to subscribe to. It applies to the actor type only, and it is optional. Omit it to receive the events of every actor on this client |
 | sceneId | string |  | query | Scene ID to filter (scene type only) |
 
 ### Returns
