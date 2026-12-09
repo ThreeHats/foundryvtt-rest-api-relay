@@ -205,9 +205,9 @@ const testEncryptionKey = "000102030405060708090a0b0c0d0e0f101112131415161718191
 // fastBackoff shrinks the retry ladder for the duration of one test.
 func fastBackoff(t *testing.T) {
 	t.Helper()
-	orig := webhookBackoff
-	webhookBackoff = func(int) time.Duration { return time.Millisecond }
-	t.Cleanup(func() { webhookBackoff = orig })
+	fast := func(int) time.Duration { return time.Millisecond }
+	webhookBackoffOverride.Store(&fast)
+	t.Cleanup(func() { webhookBackoffOverride.Store(nil) })
 }
 
 // TestDispatcherDeliversSignedEvent runs a full async delivery: publish →

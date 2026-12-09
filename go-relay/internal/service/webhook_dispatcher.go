@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/model"
@@ -550,8 +551,17 @@ func WebhookRetryBackoff(retry int) time.Duration {
 	return d
 }
 
-// Tests replace this to run fast.
-var webhookBackoff = WebhookRetryBackoff
+// webhookBackoffOverride replaces the retry delays in a test. A delivery of
+// an earlier test can read it while the next test writes it, thus it is
+// atomic.
+var webhookBackoffOverride atomic.Pointer[func(int) time.Duration]
+
+func webhookBackoff(attempt int) time.Duration {
+	if override := webhookBackoffOverride.Load(); override != nil {
+		return (*override)(attempt)
+	}
+	return WebhookRetryBackoff(attempt)
+}
 
 // retryableStatus: 0 (never completed) and 5xx retry. A 4xx means the endpoint
 // refused the payload itself, so a retry cannot help (except 408 and 429). A
