@@ -1,11 +1,10 @@
 /**
- * @file end-sessions.test.ts
- * @generated false
- * @description Session Termination Tests
+ * @description Ends the headless sessions that session-endpoints.test.ts started.
  * @endpoints DELETE /end-session
  */
 
 import { describe, test, expect, afterAll } from '@jest/globals';
+import { recordSkip, describeWhen } from '../../helpers/skips';
 import { ApiRequestConfig } from '../../helpers/apiRequest';
 import { testVariables } from '../../helpers/testVariables';
 import { captureExample, appendExamples } from '../../helpers/captureExample';
@@ -13,17 +12,17 @@ import { forEachVersion } from '../../helpers/multiVersion';
 import { getGlobalVariable } from '../../helpers/globalVariables';
 import * as path from 'path';
 
-// Skip end-session tests when using existing sessions (don't kill user's session!)
+// With an existing session, skip these tests: the session belongs to the user.
 const useExistingSession = process.env.USE_EXISTING_SESSION === 'true';
 
-// Store captured examples for documentation
 const capturedExamples: any[] = [];
 
-const describeOrSkip = useExistingSession ? describe.skip : describe;
+const describeOrSkip = describeWhen(!useExistingSession, 'End Session',
+  'USE_EXISTING_SESSION=true — the session outlives the suite');
 
 describeOrSkip('End Session', () => {
     afterAll(() => {
-        // Append to session-examples.json (same file as session-endpoints.test.ts)
+        // Same output file as session-endpoints.test.ts.
         const outputPath = path.join(__dirname, '../../../docs/examples/session-examples.json');
         appendExamples(capturedExamples, outputPath);
         console.log(`\nAppended ${capturedExamples.length} examples to ${outputPath}`);
@@ -31,17 +30,14 @@ describeOrSkip('End Session', () => {
 
     forEachVersion((version, getClientId) => {
         describe(`/end-session (v${version})`, () => {
-            test('DELETE /end-session', async () => {
-                // Get sessionId from global variables (set by session-endpoints.test.ts)
+            test('ends the session; 404 when it is already gone', async () => {
+                // session-endpoints.test.ts sets this sessionId.
                 const sessionId = getGlobalVariable(version, 'sessionId');
                 
                 if (!sessionId) {
-                    console.log(` No sessionId found for v${version} - skipping end-session`);
-                    console.log(`   (session-endpoints.test.ts should have set this via setGlobalVariable)`);
+                    recordSkip('lifecycle', `end-session v${version}`, 'no session was started for this version');
                     return;
                 }
-                
-                console.log(`🔚 Ending session for v${version}: ${sessionId}`);
                 
                 const requestConfig: ApiRequestConfig = {
                     url: {
@@ -66,7 +62,6 @@ describeOrSkip('End Session', () => {
                     ]
                 };
 
-                // Capture this example for documentation (also makes the request)
                 const captured = await captureExample(
                     requestConfig,
                     testVariables,
@@ -74,14 +69,8 @@ describeOrSkip('End Session', () => {
                 );
                 capturedExamples.push(captured);
 
-                // Session should be ended successfully or already gone
+                // A timeout or an earlier run can already have ended it, thus 404 is valid.
                 expect([200, 404]).toContain(captured.response.status);
-                
-                if (captured.response.status === 200) {
-                    console.log(`✓ Ended headless session for v${version}: ${sessionId}`);
-                } else {
-                    console.log(`ℹ️  Session for v${version} already ended or not found`);
-                }
             });
         });
     });

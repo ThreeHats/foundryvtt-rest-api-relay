@@ -1,8 +1,10 @@
 /**
- * Test Entity Helper
- * 
- * Provides utilities for creating, tracking, and cleaning up test entities.
- * Entities created through this helper are automatically registered for cleanup.
+ * Creates the world fixtures the suites share, under keys like
+ * `Actor:primary`, and registers each one for the cleanup phase.
+ *
+ * The data comes from the world's own compendium where it can, so an actor
+ * carries real system data and the system suites have something to exercise.
+ * Where no compendium serves, a minimal document stands in.
  */
 
 import { ApiRequestConfig, makeRequest, replaceVariables } from './apiRequest';
@@ -10,13 +12,11 @@ import { testVariables, setVariable } from './testVariables';
 import { setGlobalVariable, getGlobalVariable } from './globalVariables';
 import { captureExample } from './captureExample';
 import { getClientId } from './multiVersion';
-import { fetchCompendiumEntityData } from './compendiumData';
+import { Capability, fetchCompendiumEntityData } from './compendiumData';
 
-// Key used to store the cleanup list in global variables
 const CLEANUP_KEY = '_createdEntities';
 
-// Good example macro
-const GOOD_EXAMPLE_MACRO = `// Example macro that uses parameters
+const EXAMPLE_MACRO_COMMAND = `// Example macro that uses parameters
 function myMacro(args) {
   const targetName = args.targetName || "Target";
   const damage = args.damage || 0;
@@ -36,31 +36,27 @@ function myMacro(args) {
 // Don't forget to return the result of your function
 return myMacro(args);`;
 
-/**
- * Specification for creating a test entity
- */
 export interface EntitySpec {
-  /** Semantic key for this entity (e.g., 'primary', 'expendable') */
+  /** Names the fixture for getEntityUuid: 'primary', 'expendable'. */
   key: string;
-  /** Entity type (e.g., 'Actor', 'Item', 'JournalEntry') */
+  /** 'Actor', 'Item', 'JournalEntry'. */
   entityType: string;
-  /** Optional data override for the entity */
   data?: Record<string, any>;
-  /** Whether to capture this entity creation for documentation (default: false) */
+  /** Capture the POST /create call as a docs example. */
   captureForDocs?: boolean;
+  /**
+   * Capabilities the seeded entity must actually have (e.g. spells, features).
+   * Passed to the compendium lookup, which scores candidates rather than
+   * taking the first match.
+   */
+  requires?: Capability[];
 }
 
-/**
- * Options for createTestEntities
- */
 export interface CreateEntitiesOptions {
-  /** Array to push captured examples to (for documentation) */
   capturedExamples?: any[];
 }
 
-/**
- * Minimal fallback data for entity types (no system data)
- */
+/** Stand-in for a type the compendium cannot serve. Carries no system data. */
 function getMinimalEntityData(entityType: string): Record<string, any> {
   switch (entityType) {
     case 'Actor':
@@ -68,22 +64,18 @@ function getMinimalEntityData(entityType: string): Record<string, any> {
     case 'Item':
       return { name: `test-${entityType.toLowerCase()}`, type: 'base' };
     case 'Macro':
-      return { name: `test-${entityType.toLowerCase()}`, type: 'script', command: GOOD_EXAMPLE_MACRO };
+      return { name: `test-${entityType.toLowerCase()}`, type: 'script', command: EXAMPLE_MACRO_COMMAND };
     default:
       return { name: `test-${entityType.toLowerCase()}` };
   }
 }
 
-/**
- * Get entity data, trying compendium first then falling back to minimal defaults.
- * Stores the resolved entity type as a global variable for downstream assertions.
- */
-async function getEntityData(version: string, entityType: string): Promise<Record<string, any>> {
-  // Only try compendium for Actor and Item (types that have system-specific data)
+async function getEntityData(version: string, entityType: string, requires?: Capability[]): Promise<Record<string, any>> {
+  // Only actors and items carry system data worth taking from a compendium.
   if (entityType === 'Actor' || entityType === 'Item') {
-    const compendiumData = await fetchCompendiumEntityData(version, entityType);
+    const compendiumData = await fetchCompendiumEntityData(version, entityType, { requires });
     if (compendiumData) {
-      // Store the type so tests can assert dynamically
+      // The type varies by system, so later assertions read it back.
       setGlobalVariable(version, `${entityType.toLowerCase()}_compendium_type`, compendiumData.type);
       return compendiumData;
     }
@@ -91,16 +83,10 @@ async function getEntityData(version: string, entityType: string): Promise<Recor
   return getMinimalEntityData(entityType);
 }
 
-/**
- * Build the global variable key for an entity
- */
 function buildEntityKey(entityType: string, key: string): string {
   return `${entityType.toLowerCase()}_${key}_uuid`;
 }
 
-/**
- * Register an entity UUID for cleanup
- */
 export function registerForCleanup(version: string, uuid: string): void {
   const existing = getGlobalVariable(version, CLEANUP_KEY, []) as string[];
   if (!existing.includes(uuid)) {
@@ -109,34 +95,20 @@ export function registerForCleanup(version: string, uuid: string): void {
   }
 }
 
-/**
- * Get all registered entity UUIDs for cleanup
- */
 export function getCleanupList(version: string): string[] {
   return getGlobalVariable(version, CLEANUP_KEY, []) as string[];
 }
 
-/**
- * Clear the cleanup list (after cleanup is done)
- */
 export function clearCleanupList(version: string): void {
   setGlobalVariable(version, CLEANUP_KEY, []);
 }
 
-/**
- * Get a named entity UUID
- * @param version - Foundry version
- * @param entityType - Entity type (e.g., 'Actor', 'Item')
- * @param key - Semantic key (e.g., 'primary', 'expendable')
- */
 export function getEntityUuid(version: string, entityType: string, key: string): string | undefined {
   const varKey = buildEntityKey(entityType, key);
   return getGlobalVariable(version, varKey);
 }
 
 /**
- * Create multiple test entities and register them for cleanup
- * 
  * @example
  * await createTestEntities('13', [
  *   { key: 'primary', entityType: 'Actor', captureForDocs: true },
@@ -159,17 +131,15 @@ export async function createTestEntities(
     throw new Error(`No clientId found for version ${version}. Make sure session tests have run.`);
   }
   
-  // Set clientId in testVariables for request replacement
   setVariable('clientId', clientId);
   
   for (const spec of specs) {
-    const defaultData = await getEntityData(version, spec.entityType);
+    const defaultData = await getEntityData(version, spec.entityType, spec.requires);
     const entityData = {
       ...defaultData,
       ...spec.data
     };
     
-    // Build request config
     const requestConfig: ApiRequestConfig = {
       url: {
         raw: '{{baseUrl}}/create',
@@ -196,7 +166,6 @@ export async function createTestEntities(
     let response;
     
     if (spec.captureForDocs && options?.capturedExamples) {
-      // Use captureExample to get documentation
       const captured = await captureExample(
         requestConfig,
         testVariables,
@@ -205,7 +174,6 @@ export async function createTestEntities(
       options.capturedExamples.push(captured);
       response = captured.response;
     } else {
-      // Just make the request without capturing
       const resolvedConfig = replaceVariables(requestConfig, testVariables);
       const apiResponse = await makeRequest(resolvedConfig);
       response = {
@@ -218,13 +186,10 @@ export async function createTestEntities(
       const uuid = response.data.uuid;
       const varKey = buildEntityKey(spec.entityType, spec.key);
 
-      // Store as named global variable
       setGlobalVariable(version, varKey, uuid);
 
-      // Register for cleanup
       registerForCleanup(version, uuid);
 
-      // Add to results map
       results.set(`${spec.entityType}:${spec.key}`, uuid);
 
       console.log(`  ✓ Created ${spec.entityType} '${spec.key}': ${uuid}`);
@@ -239,9 +204,6 @@ export async function createTestEntities(
   return results;
 }
 
-/**
- * Create a single test entity (convenience wrapper)
- */
 export async function createTestEntity(
   version: string,
   entityType: string,

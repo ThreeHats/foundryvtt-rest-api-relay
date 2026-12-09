@@ -59,3 +59,41 @@ export async function ensureSessionToken(): Promise<string> {
   setGlobalVariable('account', 'sessionToken', token);
   return token;
 }
+
+export interface RegisterResult {
+  status: number;
+  data: any;
+  /** True only for the relay's explicit "registration is disabled" refusal. */
+  disabled: boolean;
+  sessionToken: string;
+}
+
+/**
+ * POST /auth/register. Only the 403 "Registration is disabled" answer sets
+ * `disabled`: a 500 or a 400 is a failure, not a relay configuration.
+ */
+export async function registerAccount(email: string, password: string): Promise<RegisterResult> {
+  const response = await makeRequest({
+    url: { raw: `${testVariables.baseUrl}/auth/register`, host: [testVariables.baseUrl], path: ['auth', 'register'] },
+    method: 'POST',
+    header: [{ key: 'Content-Type', value: 'application/json', type: 'text' }],
+    body: { mode: 'raw', raw: JSON.stringify({ email, password }) },
+  });
+  return {
+    status: response.status,
+    data: response.data,
+    disabled: response.status === 403 && /registration is disabled/i.test(String(response.data?.error ?? '')),
+    sessionToken: response.data?.sessionToken ?? '',
+  };
+}
+
+/** DELETE /auth/account for an account that a suite registered. Returns the status. */
+export async function deleteAccount(sessionToken: string, email: string, password: string): Promise<number> {
+  const response = await makeRequest({
+    url: { raw: `${testVariables.baseUrl}/auth/account`, host: [testVariables.baseUrl], path: ['auth', 'account'] },
+    method: 'DELETE',
+    header: [{ key: 'Authorization', value: `Bearer ${sessionToken}` }],
+    body: { mode: 'raw', raw: JSON.stringify({ confirmEmail: email, password }) },
+  }).catch(() => null);
+  return response?.status ?? 0;
+}

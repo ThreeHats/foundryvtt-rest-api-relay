@@ -1,16 +1,12 @@
 /**
- * @file admin-sessions.test.ts
  * @description Admin headless ChromeDP session management.
  * @endpoints GET /admin/api/headless-sessions, DELETE /admin/api/headless-sessions/{id}
  */
 
-import { describe, test, expect, beforeAll } from '@jest/globals';
+import { test, expect, beforeAll } from '@jest/globals';
 import axios from 'axios';
 import { testVariables } from '../../helpers/testVariables';
-import { adminLogin, makeAdminRequest, AdminSession } from '../../helpers/adminAuth';
-
-const hasAdminCredentials = testVariables.adminEmail !== '' && testVariables.adminPassword !== '';
-const describeAdmin = hasAdminCredentials && process.env.TEST_SKIP_ADMIN !== 'true' ? describe : describe.skip;
+import { adminLogin, makeAdminRequest, AdminSession, describeAdmin } from '../../helpers/adminAuth';
 
 describeAdmin('Admin Headless Sessions', () => {
   let session: AdminSession;

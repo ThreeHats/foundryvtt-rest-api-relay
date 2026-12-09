@@ -1,16 +1,13 @@
-/**
- * Test environment variables
- * Centralized place for all test configuration
- */
+/** Every value the suites read from the environment or the account store. */
 
 import * as fs from 'fs';
 import * as path from 'path';
 
-// Read credentials written by register-account.test.ts (ephemeral account mode).
-// Returns empty strings if the file doesn't exist yet (first test file to load this module).
+// Written by register-account.test.ts in ephemeral mode. Empty until it runs.
 function readRegisteredAccount(): { apiKey: string; sessionToken: string; email: string; password: string } {
   try {
-    const file = path.join(__dirname, '../.global-vars.json');
+    const file = process.env.TEST_GLOBAL_VARS_FILE
+      || path.join(__dirname, '../.global-vars.json');
     if (fs.existsSync(file)) {
       const store = JSON.parse(fs.readFileSync(file, 'utf8'));
       return {
@@ -21,15 +18,15 @@ function readRegisteredAccount(): { apiKey: string; sessionToken: string; email:
       };
     }
   } catch {
-    // File doesn't exist or is unreadable — fall through to env vars / defaults
+    // Absent or unreadable: fall through to the environment and the defaults.
   }
   return { apiKey: '', sessionToken: '', email: '', password: '' };
 }
 
 const registeredAccount = readRegisteredAccount();
 
-// TEST_API_KEY, TEST_USER_EMAIL, and TEST_USER_PASSWORD are one semantic unit —
-// they're all credentials for the same pre-provisioned account. If TEST_API_KEY
+// TEST_API_KEY, TEST_USER_EMAIL, and TEST_USER_PASSWORD are one semantic unit:
+// all three are credentials for the same pre-provisioned account. If TEST_API_KEY
 // is not set (ephemeral mode), ignore the email/password env vars too and use
 // the registered account's credentials instead. Mixing them would point the
 // change-password and login tests at a different account than the API key.
@@ -40,10 +37,7 @@ export const testVariables = {
   apiKey: process.env.TEST_API_KEY || registeredAccount.apiKey || 'test-api-key',
   sessionToken: registeredAccount.sessionToken || '',
 
-  // These will be set during test execution
-  clientId: '', // Set from global session
-  foundryUrl: 'http://localhost:30013',
-  worldName: 'testing',
+  clientId: '', // Set per version from the global store
   username: 'Gamemaster',
 
   // Test user credentials (for login, change-password, and account-deletion tests).
@@ -57,23 +51,13 @@ export const testVariables = {
   adminEmail: process.env.TEST_ADMIN_EMAIL || process.env.TEST_USER_EMAIL || '',
   adminPassword: process.env.TEST_ADMIN_PASSWORD || process.env.TEST_USER_PASSWORD || '',
 
-  // Test data UUIDs (will be populated as entities are created)
+  // Filled in as entity-endpoints creates them.
   testActorUuid: '',
   testItemUuid: '',
   testSceneUuid: '',
   testMacroUuid: ''
 };
 
-/**
- * Update a variable value
- */
 export function setVariable(key: keyof typeof testVariables, value: string): void {
   testVariables[key] = value;
-}
-
-/**
- * Get all variables as a record
- */
-export function getVariables(): Record<string, string> {
-  return { ...testVariables };
 }

@@ -1,8 +1,7 @@
 /**
- * @file scopes.test.ts
- * @description Tests for API key action scopes and multi-client scoping
+ * @description API key action scopes and multi-client scoping
  * @endpoints POST /auth/api-keys, GET /auth/api-keys, PATCH /auth/api-keys/:id,
- *   GET /api/get, POST /api/create, POST /api/execute-js
+ *   GET /world-info, POST /create, POST /execute-js
  */
 
 import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
@@ -11,13 +10,10 @@ import { testVariables } from '../../helpers/testVariables';
 import { ensureSessionToken } from '../../helpers/sessionAuth';
 import { forEachVersion } from '../../helpers/multiVersion';
 
-// Track keys created for cleanup
 const keysToCleanup: string[] = [];
 
-// Session token for key management (populated in beforeAll)
 let sessionToken = '';
 
-/** Helper to create a scoped key with specific scopes */
 async function createScopedKey(name: string, scopes?: string[], scopedClientIds?: string[]): Promise<{ id: string; key: string; scopes: string[] }> {
   const body: any = { name };
   if (scopes !== undefined) {
@@ -48,7 +44,6 @@ async function createScopedKey(name: string, scopes?: string[], scopedClientIds?
   };
 }
 
-/** Helper to delete a scoped key */
 async function deleteScopedKey(id: string) {
   const config: ApiRequestConfig = {
     url: {
@@ -62,7 +57,6 @@ async function deleteScopedKey(id: string) {
   await makeRequest(config);
 }
 
-/** Helper to make an API request with a given key */
 async function apiRequest(method: string, endpoint: string, apiKey: string, query?: Record<string, string>, body?: any) {
   const queryParams = query
     ? Object.entries(query).map(([key, value]) => ({ key, value }))
@@ -91,7 +85,7 @@ describe('Action Scopes', () => {
 
   forEachVersion((version, getClientId) => {
     describe(`[v${version}] Scope Enforcement`, () => {
-      test('scoped key with entity:read can GET /get', async () => {
+      test('a key with entity:read and world:info can GET /world-info', async () => {
         const key = await createScopedKey('entity-read-test', ['entity:read', 'world:info']);
         const response = await apiRequest('GET', '/world-info', key.key, { clientId: getClientId() });
         expect(response.status).toBe(200);
@@ -108,33 +102,40 @@ describe('Action Scopes', () => {
         expect(response.data.error).toContain('scope');
       });
 
-      test('scoped key with entity:write can POST /create', async () => {
+      test('a key with entity:write can POST /create', async () => {
         const key = await createScopedKey('entity-write-test', ['entity:read', 'entity:write']);
-        const response = await apiRequest('POST', '/create', key.key, undefined, {
-          entityType: 'Actor',
-          name: `scope-test-${Date.now()}`,
-          type: 'character',
+        const clientId = getClientId();
+        // A journal entry has the same shape in each game system. The 200 and
+        // the uuid prove that the key passed the auth, the scope check and the
+        // handler: "not 403" would also accept a 401 for each new key.
+        const response = await apiRequest('POST', '/create', key.key, { clientId }, {
+          entityType: 'JournalEntry',
+          data: { name: `scope-test-${Date.now()}` },
         });
-        // Should succeed (200) or at least not be 403
-        expect(response.status).not.toBe(403);
+        expect(response.status).toBe(200);
+        expect(response.data.uuid).toMatch(/^JournalEntry\./);
+
+        const removed = await apiRequest('DELETE', '/delete', key.key, { clientId, uuid: response.data.uuid });
+        expect(removed.status).toBe(200);
       });
 
       test('scoped key without execute-js gets 403 on POST /execute-js', async () => {
         const key = await createScopedKey('no-exec-js', ['entity:read']);
         const response = await apiRequest('POST', '/execute-js', key.key, undefined, {
-          code: 'return 1+1',
+          script: 'return 1+1',
         });
         expect(response.status).toBe(403);
         expect(response.data.error).toContain('execute-js');
       });
 
-      test('scoped key with execute-js scope can POST /execute-js', async () => {
+      test('a key with execute-js can POST /execute-js', async () => {
         const key = await createScopedKey('has-exec-js', ['execute-js']);
-        const response = await apiRequest('POST', '/execute-js', key.key, undefined, {
-          code: 'return 1+1',
+        const response = await apiRequest('POST', '/execute-js', key.key, { clientId: getClientId() }, {
+          script: 'return 1+1',
         });
-        // Should succeed or at least not be 403
-        expect(response.status).not.toBe(403);
+        expect(response.status).toBe(200);
+        expect(response.data.success).toBe(true);
+        expect(response.data.result).toBe(2);
       });
 
     });
@@ -156,7 +157,7 @@ describe('Action Scopes', () => {
         expect(response.data).toHaveProperty('error');
       });
 
-      test('creating scoped key with explicit scopes stores them correctly', async () => {
+      test('explicit scopes are stored exactly as requested', async () => {
         const requestedScopes = ['entity:read', 'roll:read', 'chat:read'];
         const key = await createScopedKey('explicit-scopes-test', requestedScopes);
         expect(key.scopes).toEqual(expect.arrayContaining(requestedScopes));
@@ -180,7 +181,7 @@ describe('Action Scopes', () => {
         expect(response.data.error).toContain('not-a-real-scope');
       });
 
-      test('updating scoped key scopes via PATCH works', async () => {
+      test('PATCH replaces the scopes of a key', async () => {
         const key = await createScopedKey('update-scopes-test', ['entity:read']);
         const newScopes = ['entity:read', 'entity:write', 'roll:read'];
 
@@ -214,7 +215,6 @@ describe('Action Scopes', () => {
         const response = await makeRequest(config);
         expect(response.status).toBe(200);
         expect(response.data.keys).toBeDefined();
-        // At least one key should have scopes
         const keyWithScopes = response.data.keys.find((k: any) =>
           Array.isArray(k.scopes) && k.scopes.length > 0
         );
@@ -235,7 +235,6 @@ describe('Multi-Client Scoping', () => {
     describe(`[v${version}] Client Restriction`, () => {
       test('scoped key with specific clientId can access that client', async () => {
         const clientId = getClientId();
-        if (!clientId) return;
 
         const key = await createScopedKey('client-scoped', ['entity:read', 'world:info'], [clientId]);
         const response = await apiRequest('GET', '/world-info', key.key, { clientId });
@@ -245,7 +244,6 @@ describe('Multi-Client Scoping', () => {
       test('scoped key with wrong clientId gets 403', async () => {
         const key = await createScopedKey('wrong-client', ['entity:read', 'world:info'], ['fake-client-id-xyz']);
         const clientId = getClientId();
-        if (!clientId) return;
 
         const response = await apiRequest('GET', '/world-info', key.key, { clientId });
         expect(response.status).toBe(403);
@@ -259,17 +257,15 @@ describe('Multi-Client Scoping', () => {
 
       test('scoped key with one allowed client auto-resolves', async () => {
         const clientId = getClientId();
-        if (!clientId) return;
 
         const key = await createScopedKey('single-client-auto', ['world:info'], [clientId]);
-        // Don't pass clientId — should auto-resolve to the single allowed client
+        // No clientId: the single allowed client must resolve it.
         const response = await apiRequest('GET', '/world-info', key.key);
         expect(response.status).toBe(200);
       });
 
       test('creating key with scopedClientIds returns them in response', async () => {
         const clientId = getClientId();
-        if (!clientId) return;
 
         const body = {
           name: 'multi-client-test',

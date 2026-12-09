@@ -1,13 +1,9 @@
 /**
- * System-Specific Test Setup
+ * Arms the test actor for the system suites.
  *
- * Provides per-system configuration for test entities. Each system module
- * defines how to set up actors with proper items, spells, features, etc.
- * for system-specific endpoint testing.
- *
- * To add support for a new system:
- * 1. Add a new SystemTestConfig entry to SYSTEM_CONFIGS
- * 2. Implement the setup functions for that system's needs
+ * A dnd5e use-spell test needs an actor that holds a spell, and a charges test
+ * needs one that holds something with charges. Each system says here where to
+ * find them; a system with no entry runs no system suites.
  */
 
 import { ApiRequestConfig, makeRequest, replaceVariables } from './apiRequest';
@@ -18,39 +14,27 @@ import { fetchCompendiumEntityData } from './compendiumData';
 import { registerForCleanup } from './testEntities';
 
 export interface SystemTestConfig {
-  /** System ID (e.g., 'dnd5e', 'pf2e') */
+  /** 'dnd5e', 'pf2e'. */
   id: string;
 
-  /** Compendium pack filters for fetching specific entity types */
   compendiumPacks: {
-    /** Pack filter for heroes/characters (for Actor creation) */
     actors?: string;
-    /** Pack filter for spells */
     spells?: string;
-    /** Pack filter for items with charges/uses */
     consumables?: string;
   };
 
-  /**
-   * Give the test actor a spell from the system's compendium.
-   * Returns the spell name if successful, null otherwise.
-   */
+  /** The spell name given to the actor, or null when none could be. */
   giveSpell: (version: string, actorUuid: string) => Promise<string | null>;
 
-  /**
-   * Give the test actor a consumable item with charges.
-   * Returns { name, maxCharges } if successful, null otherwise.
-   */
+  /** The consumable given to the actor, or null when none could be. */
   giveConsumable: (version: string, actorUuid: string) => Promise<{ name: string; maxCharges: number } | null>;
 }
 
-// ──────────────────────────────────────────────
-// Helpers
-// ──────────────────────────────────────────────
-
 /**
- * Give a compendium item to an actor by fetching it from the compendium,
- * creating it as a world item, then using /give to add it to the actor.
+ * Move a compendium item onto an actor.
+ *
+ * /give works between world documents, so the compendium entry becomes a world
+ * item first. The world item stays behind for the sweep to remove.
  */
 async function giveCompendiumItemToActor(
   version: string,
@@ -63,11 +47,9 @@ async function giveCompendiumItemToActor(
 
   setVariable('clientId', clientId);
 
-  // Fetch the item data from compendium
   const itemData = await fetchCompendiumEntityData(version, entityType, options);
   if (!itemData) return null;
 
-  // Create the item as a world Item
   const createConfig: ApiRequestConfig = {
     url: {
       raw: '{{baseUrl}}/create',
@@ -97,7 +79,6 @@ async function giveCompendiumItemToActor(
   const itemUuid = createResponse.data.uuid;
   registerForCleanup(version, itemUuid);
 
-  // Give the item to the actor
   const giveConfig: ApiRequestConfig = {
     url: {
       raw: '{{baseUrl}}/give',
@@ -132,10 +113,6 @@ async function giveCompendiumItemToActor(
   return { uuid: itemUuid, name: itemData.name, data: itemData };
 }
 
-// ──────────────────────────────────────────────
-// System configurations
-// ──────────────────────────────────────────────
-
 const dnd5eConfig: SystemTestConfig = {
   id: 'dnd5e',
   compendiumPacks: {
@@ -150,13 +127,11 @@ const dnd5eConfig: SystemTestConfig = {
     });
     if (!result) return null;
 
-    // Store spell name for test assertions
     setGlobalVariable(version, 'dnd5e_test_spell_name', result.name);
     return result.name;
   },
 
   giveConsumable: async (version, actorUuid) => {
-    // Try to find a consumable with uses/charges in the items compendium
     const result = await giveCompendiumItemToActor(version, actorUuid, 'Item', {
       packFilter: 'items',
       entryFilter: 'potion',
@@ -169,26 +144,15 @@ const dnd5eConfig: SystemTestConfig = {
   },
 };
 
-// ──────────────────────────────────────────────
-// Registry
-// ──────────────────────────────────────────────
-
 const SYSTEM_CONFIGS: Record<string, SystemTestConfig> = {
   dnd5e: dnd5eConfig,
 };
 
-/**
- * Get the test setup config for a system, or null if not supported.
- */
 export function getSystemConfig(systemId: string): SystemTestConfig | null {
   return SYSTEM_CONFIGS[systemId] || null;
 }
 
-/**
- * Run system-specific setup for a version's actor.
- * Gives the actor spells, consumables, etc. based on the system config.
- * Returns a summary of what was set up.
- */
+/** Arm the version's actor, and report what it received. */
 export async function setupSystemTestData(
   version: string,
   actorUuid: string

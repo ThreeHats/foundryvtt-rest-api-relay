@@ -1,6 +1,5 @@
 /**
- * @file user-endpoints.test.ts
- * @description User Management Endpoint Tests
+ * @description Foundry user create, read, update and delete
  * @endpoints GET /users, GET /user, POST /user, PUT /user, DELETE /user
  */
 
@@ -13,7 +12,6 @@ import { setGlobalVariable, getGlobalVariable } from '../../helpers/globalVariab
 
 import * as path from 'path';
 
-// Store captured examples for documentation
 const capturedExamples: any[] = [];
 
 describe('User', () => {
@@ -25,7 +23,7 @@ describe('User', () => {
 
   forEachVersion((version, getClientId) => {
     describe(`/user (v${version})`, () => {
-      test('GET /users - List all users', async () => {
+      test('GET /users lists the users with id, name, role and isGM', async () => {
         setVariable('clientId', getClientId());
 
         const requestConfig: ApiRequestConfig = {
@@ -62,7 +60,6 @@ describe('User', () => {
         expect(captured.response.data.data).toBeInstanceOf(Array);
         expect(captured.response.data.data.length).toBeGreaterThan(0);
 
-        // Verify user objects have expected fields
         const firstUser = captured.response.data.data[0];
         expect(firstUser).toHaveProperty('id');
         expect(firstUser).toHaveProperty('name');
@@ -71,7 +68,7 @@ describe('User', () => {
         expect(firstUser).toHaveProperty('active');
       });
 
-      test('POST /user - Create a test user', async () => {
+      test('creates a user with the given name and role', async () => {
         setVariable('clientId', getClientId());
 
         const requestConfig: ApiRequestConfig = {
@@ -118,13 +115,11 @@ describe('User', () => {
         expect(captured.response.data.data.role).toBe(1);
         expect(captured.response.data.data.id).toBeTruthy();
 
-        // Store the created user ID for subsequent tests
         const userId = captured.response.data.data.id;
         setGlobalVariable(version, 'testUserId', userId);
-        console.log(`  ✓ Created test user: ${userId} (test-api-user)`);
       }, 30000);
 
-      test('GET /user - Get user by ID', async () => {
+      test('finds a user by id', async () => {
         setVariable('clientId', getClientId());
         const userId = getGlobalVariable(version, 'testUserId');
         expect(userId).toBeTruthy();
@@ -169,7 +164,7 @@ describe('User', () => {
         expect(captured.response.data.data.role).toBe(1);
       });
 
-      test('GET /user - Get user by name', async () => {
+      test('finds a user by name', async () => {
         setVariable('clientId', getClientId());
 
         const requestConfig: ApiRequestConfig = {
@@ -206,7 +201,7 @@ describe('User', () => {
         expect(response.data.data.name).toBe('test-api-user');
       });
 
-      test('PUT /user - Update user role', async () => {
+      test('changes the role of a user', async () => {
         setVariable('clientId', getClientId());
         const userId = getGlobalVariable(version, 'testUserId');
         expect(userId).toBeTruthy();
@@ -254,7 +249,7 @@ describe('User', () => {
         expect(captured.response.data.data.role).toBe(2);
       }, 30000);
 
-      test('DELETE /user - Delete test user', async () => {
+      test('deletes a user', async () => {
         setVariable('clientId', getClientId());
         const userId = getGlobalVariable(version, 'testUserId');
         expect(userId).toBeTruthy();
@@ -294,10 +289,9 @@ describe('User', () => {
 
         expect(captured.response.status).toBe(200);
         expect(captured.response.data.success).toBe(true);
-        console.log(`  ✓ Deleted test user: ${userId}`);
       }, 30000);
 
-      test('GET /users - Verify user was deleted', async () => {
+      test('GET /users omits the deleted user', async () => {
         setVariable('clientId', getClientId());
         const userId = getGlobalVariable(version, 'testUserId');
 
@@ -329,10 +323,8 @@ describe('User', () => {
         expect(response.status).toBe(200);
         expect(response.data.data).toBeInstanceOf(Array);
 
-        // Verify the test user is no longer in the list
         const testUser = response.data.data.find((u: any) => u.id === userId);
         expect(testUser).toBeUndefined();
-        console.log(`  ✓ Verified test user ${userId} no longer exists`);
       });
     });
   });

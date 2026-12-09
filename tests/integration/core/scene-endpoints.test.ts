@@ -1,7 +1,5 @@
 /**
- * @file scene-endpoints.test.ts
- * @generated Partially auto-generated from route docstrings (incomplete)
- * @description Scene Endpoint Tests
+ * @description Scene create, read, update, delete and activation
  * @endpoints GET /scene, POST /scene, PUT /scene, DELETE /scene, POST /switch-scene
  */
 
@@ -11,15 +9,14 @@ import { testVariables, setVariable } from '../../helpers/testVariables';
 import { captureExample, saveExamples } from '../../helpers/captureExample';
 import { forEachVersion } from '../../helpers/multiVersion';
 import { setGlobalVariable, getGlobalVariable } from '../../helpers/globalVariables';
+import { requirePrecondition } from '../../helpers/skips';
 
 import * as path from 'path';
 
-// Store captured examples for documentation
 const capturedExamples: any[] = [];
 
 describe('Scene', () => {
   afterAll(() => {
-    // Save captured examples for documentation
     const outputPath = path.join(__dirname, '../../../docs/examples/scene-examples.json');
     saveExamples(capturedExamples, outputPath);
     console.log(`\nSaved ${capturedExamples.length} examples to ${outputPath}`);
@@ -27,7 +24,7 @@ describe('Scene', () => {
 
   forEachVersion((version, getClientId) => {
     describe(`/scene (v${version})`, () => {
-      test('GET /scene - Record original active scene', async () => {
+      test('setup - record the active scene id for the later restore', async () => {
         setVariable('clientId', getClientId());
 
         const requestConfig: ApiRequestConfig = {
@@ -59,16 +56,16 @@ describe('Scene', () => {
         const resolvedConfig = replaceVariables(requestConfig, testVariables);
         const response = await makeRequest(resolvedConfig);
 
-        // Store the original active scene ID so we can restore it later
-        if (response.status === 200 && response.data?.data?._id) {
-          setGlobalVariable(version, 'originalActiveSceneId', response.data.data._id);
-          console.log(`  ✓ Recorded original active scene: ${response.data.data._id} (${response.data.data.name})`);
-        } else {
-          console.log(`  ⚠ No active scene found, will skip restore`);
-        }
+        // scene-cleanup.test.ts reads this id to put the scene back at the
+        // end of the run. A failure here would disarm that restore, so it fails
+        // loudly instead of passing.
+        expect(response.status).toBe(200);
+        requirePrecondition(response.data?.data?._id,
+          'an active scene in the test world (its id arms the restore in scene-cleanup)');
+        setGlobalVariable(version, 'originalActiveSceneId', response.data.data._id);
       });
 
-      test('POST /scene - Create a scene', async () => {
+      test('creates a scene and returns its id and name', async () => {
         setVariable('clientId', getClientId());
 
         const requestConfig: ApiRequestConfig = {
@@ -117,16 +114,15 @@ describe('Scene', () => {
         expect(captured.response.data.data.name).toBe('test-scene');
         expect(captured.response.data.data._id).toBeTruthy();
 
-        // Store the scene ID for subsequent tests
         const sceneId = captured.response.data.data._id;
         setGlobalVariable(version, 'testSceneId', sceneId);
 
-        // Note: NOT registered for entity cleanup — scene-cleanup.test.ts handles
-        // restoring the original scene and deleting this one (must restore first
-        // since you can't delete the active scene).
+        // Not registered for entity cleanup. scene-cleanup.test.ts puts the
+        // original scene back first, then deletes this one. Foundry cannot
+        // delete the active scene.
       }, 30000);
 
-      test('POST /scene - Create expendable scene', async () => {
+      test('creates an expendable scene for the delete test', async () => {
         setVariable('clientId', getClientId());
 
         const requestConfig: ApiRequestConfig = {
@@ -175,7 +171,7 @@ describe('Scene', () => {
         setGlobalVariable(version, 'expendableSceneId', sceneId);
       }, 30000);
 
-      test('GET /scene - Get all scenes', async () => {
+      test('lists all scenes, including the new test scene', async () => {
         setVariable('clientId', getClientId());
 
         const requestConfig: ApiRequestConfig = {
@@ -216,12 +212,11 @@ describe('Scene', () => {
         expect(captured.response.data.data).toBeInstanceOf(Array);
         expect(captured.response.data.data.length).toBeGreaterThan(0);
 
-        // Verify our test scene is in the list
         const testScene = captured.response.data.data.find((s: any) => s.name === 'test-scene');
         expect(testScene).toBeTruthy();
       });
 
-      test('GET /scene - Get scene by name', async () => {
+      test('finds a scene by name', async () => {
         setVariable('clientId', getClientId());
 
         const requestConfig: ApiRequestConfig = {
@@ -263,7 +258,7 @@ describe('Scene', () => {
         expect(captured.response.data.data.name).toBe('test-scene');
       });
 
-      test('GET /scene - Get scene by ID', async () => {
+      test('finds a scene by id', async () => {
         setVariable('clientId', getClientId());
 
         const sceneId = getGlobalVariable(version, 'testSceneId');
@@ -309,7 +304,7 @@ describe('Scene', () => {
         expect(captured.response.data.data.name).toBe('test-scene');
       });
 
-      test('PUT /scene - Update a scene', async () => {
+      test('renames a scene', async () => {
         setVariable('clientId', getClientId());
 
         const sceneId = getGlobalVariable(version, 'testSceneId');
@@ -361,7 +356,7 @@ describe('Scene', () => {
     });
 
     describe(`/switch-scene (v${version})`, () => {
-      test('POST /switch-scene - Activate test scene', async () => {
+      test('activates the test scene', async () => {
         setVariable('clientId', getClientId());
 
         const sceneId = getGlobalVariable(version, 'testSceneId');
@@ -407,11 +402,11 @@ describe('Scene', () => {
         expect(captured.response.data.success).toBe(true);
         expect(captured.response.data.data).toBeTruthy();
 
-        // Wait for the scene to fully load before proceeding
+        // Foundry loads the new scene asynchronously. Wait before the next request.
         await new Promise(resolve => setTimeout(resolve, 5000));
       }, 30000);
 
-      test('GET /scene - Verify active scene', async () => {
+      test('GET /scene reports the switched scene as active', async () => {
         setVariable('clientId', getClientId());
 
         const requestConfig: ApiRequestConfig = {
@@ -457,7 +452,7 @@ describe('Scene', () => {
     });
 
     describe(`/scene DELETE (v${version})`, () => {
-      test('DELETE /scene - Delete expendable scene by ID', async () => {
+      test('deletes the expendable scene by id', async () => {
         setVariable('clientId', getClientId());
 
         const sceneId = getGlobalVariable(version, 'expendableSceneId');

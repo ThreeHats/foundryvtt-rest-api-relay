@@ -1,17 +1,14 @@
 /**
- * @file admin-metrics.test.ts
- * @description Admin metrics — both in-app rolling counters and Prometheus /metrics.
+ * @description Admin metrics: both in-app rolling counters and Prometheus /metrics.
  * @endpoints GET /admin/api/metrics/overview, GET /admin/api/metrics/by-endpoint,
- *   GET /admin/api/metrics/top-consumers, GET /metrics
+ *   GET /admin/api/metrics/top-consumers, GET /metrics (internal listener)
  */
 
 import { describe, test, expect, beforeAll } from '@jest/globals';
+import { recordSkip } from '../../helpers/skips';
 import axios from 'axios';
 import { testVariables } from '../../helpers/testVariables';
-import { adminLogin, makeAdminRequest, AdminSession } from '../../helpers/adminAuth';
-
-const hasAdminCredentials = testVariables.adminEmail !== '' && testVariables.adminPassword !== '';
-const describeAdmin = hasAdminCredentials && process.env.TEST_SKIP_ADMIN !== 'true' ? describe : describe.skip;
+import { adminLogin, makeAdminRequest, AdminSession, describeAdmin } from '../../helpers/adminAuth';
 
 describeAdmin('Admin In-App Metrics', () => {
   let session: AdminSession;
@@ -30,7 +27,6 @@ describeAdmin('Admin In-App Metrics', () => {
     expect(response.data).toHaveProperty('requestsPerHour');
     expect(response.data).toHaveProperty('requestsPerDay');
     expect(response.data).toHaveProperty('errorsTotal');
-    // All should be numbers
     expect(typeof response.data.requestsPerMinute).toBe('number');
     expect(typeof response.data.requestsPerDay).toBe('number');
   });
@@ -76,36 +72,63 @@ describeAdmin('Admin In-App Metrics', () => {
   });
 });
 
+/**
+ * The Prometheus endpoint is on the internal admin listener only
+ * (ADMIN_INTERNAL_PORT), thus the public port must not serve it. Set
+ * TEST_ADMIN_INTERNAL_PORT, or TEST_METRICS_URL, to exercise the endpoint
+ * itself.
+ */
+const internalPort = process.env.TEST_ADMIN_INTERNAL_PORT || '';
+const metricsUrl = process.env.TEST_METRICS_URL
+  || (internalPort
+    ? `${new URL(testVariables.baseUrl).protocol}//${new URL(testVariables.baseUrl).hostname}:${internalPort}/metrics`
+    : '');
+
 describe('Prometheus /metrics endpoint', () => {
-  test('GET /metrics returns text/plain Prometheus format', async () => {
-    const response = await axios.get(`${testVariables.baseUrl}/metrics`, {
-      validateStatus: () => true,
-    });
-    // May return 403 if IP allowlist blocks us — that's fine in some envs
-    if (response.status === 403) {
-      console.log('Skipping /metrics test: blocked by IP allowlist (expected in some envs)');
-      return;
+  let body: string | null = null;
+
+  beforeAll(async () => {
+    if (!metricsUrl) return;
+    try {
+      const response = await axios.get(metricsUrl, { validateStatus: () => true });
+      if (response.status === 200) {
+        body = String(response.data);
+      }
+    } catch {
+      // Left null: the internal listener is unreachable from the test host.
     }
-    expect(response.status).toBe(200);
-    expect(typeof response.data).toBe('string');
-    expect(response.data).toContain('http_requests_total');
-    expect(response.data).toContain('ws_connections_active');
   });
 
-  test('GET /metrics does not expose PII in labels', async () => {
+  test('the public port does not serve /metrics', async () => {
     const response = await axios.get(`${testVariables.baseUrl}/metrics`, {
       validateStatus: () => true,
     });
-    if (response.status === 403) return;
+    expect(response.status).toBe(404);
+  });
 
-    expect(response.status).toBe(200);
+  test('GET /metrics exposes the Prometheus counters', () => {
+    if (body === null) {
+      recordSkip('admin metrics', 'GET /metrics',
+        'the internal listener is not reachable (set TEST_ADMIN_INTERNAL_PORT or TEST_METRICS_URL)');
+      return;
+    }
+    expect(body).toContain('http_requests_total');
+    expect(body).toContain('ws_connections_active');
+  });
+
+  test('GET /metrics does not expose PII in labels', () => {
+    if (body === null) {
+      recordSkip('admin metrics', 'GET /metrics PII',
+        'the internal listener is not reachable (set TEST_ADMIN_INTERNAL_PORT or TEST_METRICS_URL)');
+      return;
+    }
     // PII safety: never expose emails or API keys in metric labels
-    expect(response.data).not.toContain('@');
+    expect(body).not.toContain('@');
     if (testVariables.adminEmail) {
-      expect(response.data).not.toContain(testVariables.adminEmail);
+      expect(body).not.toContain(testVariables.adminEmail);
     }
     if (testVariables.apiKey.length >= 16) {
-      expect(response.data).not.toContain(testVariables.apiKey);
+      expect(body).not.toContain(testVariables.apiKey);
     }
   });
 });

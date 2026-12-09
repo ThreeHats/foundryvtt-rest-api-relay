@@ -1,16 +1,12 @@
 /**
- * @file admin-subscriptions.test.ts
  * @description Admin Stripe subscription overview.
  * @endpoints GET /admin/api/subscriptions
  */
 
-import { describe, test, expect, beforeAll } from '@jest/globals';
+import { test, expect, beforeAll } from '@jest/globals';
 import axios from 'axios';
 import { testVariables } from '../../helpers/testVariables';
-import { adminLogin, makeAdminRequest, AdminSession } from '../../helpers/adminAuth';
-
-const hasAdminCredentials = testVariables.adminEmail !== '' && testVariables.adminPassword !== '';
-const describeAdmin = hasAdminCredentials && process.env.TEST_SKIP_ADMIN !== 'true' ? describe : describe.skip;
+import { adminLogin, makeAdminRequest, AdminSession, describeAdmin } from '../../helpers/adminAuth';
 
 describeAdmin('Admin Subscriptions', () => {
   let session: AdminSession;
@@ -54,7 +50,7 @@ describeAdmin('Admin Subscriptions', () => {
     const bodyStr = JSON.stringify(response.data);
     expect(bodyStr).not.toMatch(/cus_[A-Za-z0-9]+/);
 
-    // Subscribers should not contain passwords or full API keys
+    // A subscriber row carries no password and no key.
     for (const sub of response.data.subscribers) {
       expect(sub).not.toHaveProperty('password');
       expect(sub).not.toHaveProperty('apiKey');

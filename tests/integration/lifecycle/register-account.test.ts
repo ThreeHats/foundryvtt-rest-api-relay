@@ -1,36 +1,27 @@
 /**
- * @file register-account.test.ts
- * @description Phase 0: Register a fresh test account for this test run.
+ * @description Register the test account for this run.
  *
- * If TEST_API_KEY is set in the environment, the pre-provisioned account is used
- * and no registration occurs. Otherwise, a fresh account is registered, a
- * fully-scoped API key is created via the session, and credentials are written
- * to .global-vars.json so subsequent test files pick them up via testVariables.
- * auth-cleanup.test.ts deletes the account at the end.
+ * With TEST_API_KEY set, this file uses that pre-provisioned account and
+ * registers nothing. Without it, this file registers a new account, creates a
+ * fully-scoped API key, and writes the credentials to .global-vars.json. Later
+ * test files read them through testVariables. auth-cleanup.test.ts deletes the
+ * account at the end of the run.
  */
 
 import { describe, test, expect } from '@jest/globals';
+import { recordSkip } from '../../helpers/skips';
 import { makeRequest } from '../../helpers/apiRequest';
 import { testVariables } from '../../helpers/testVariables';
 import { setGlobalVariable } from '../../helpers/globalVariables';
+import { ALL_SCOPES } from '../../helpers/scopes';
 
-const ALL_SCOPES = [
-  'entity:read', 'entity:write', 'roll:read', 'roll:execute',
-  'chat:read', 'chat:write', 'encounter:read', 'encounter:manage',
-  'macro:list', 'macro:execute', 'macro:write', 'scene:read', 'scene:write',
-  'canvas:read', 'canvas:write', 'effects:read', 'effects:write',
-  'user:read', 'user:write', 'file:read', 'file:write',
-  'playlist:control', 'world:info', 'clients:read', 'sheet:read',
-  'events:subscribe', 'session:manage', 'execute-js',
-  'search', 'structure:read', 'structure:write', 'dnd5e',
-];
 
 describe('Account Setup', () => {
-  test('Register test account (or use pre-provisioned)', async () => {
+  test('setup - register the account and a fully-scoped API key', async () => {
     if (process.env.TEST_API_KEY) {
-      // Pre-provisioned mode — nothing to register or clean up.
+      // Pre-provisioned mode: nothing to register, nothing to clean up.
       setGlobalVariable('account', 'registered', false);
-      console.log('  Using pre-provisioned TEST_API_KEY — skipping registration');
+      recordSkip('lifecycle', 'register account', 'using a pre-provisioned TEST_API_KEY');
       return;
     }
 
@@ -60,7 +51,6 @@ describe('Account Setup', () => {
 
     const sessionToken = response.data.sessionToken as string;
 
-    // Create a fully-scoped API key using the session token for all subsequent tests
     const keyResponse = await makeRequest({
       url: {
         raw: `${testVariables.baseUrl}/auth/api-keys`,
@@ -78,14 +68,12 @@ describe('Account Setup', () => {
     expect(keyResponse.status).toBe(201);
     const apiKey = keyResponse.data.key as string;
 
-    // Write credentials to global vars — testVariables.ts reads these as fallback
-    // so every subsequent test file automatically uses this account.
+    // testVariables.ts reads these as a fallback, thus every later test file
+    // uses this account.
     setGlobalVariable('account', 'apiKey', apiKey);
     setGlobalVariable('account', 'sessionToken', sessionToken);
     setGlobalVariable('account', 'email', email);
     setGlobalVariable('account', 'password', password);
     setGlobalVariable('account', 'registered', true);
-
-    console.log(`  ✓ Registered test account: ${email}`);
   });
 });

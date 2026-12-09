@@ -1,0 +1,235 @@
+# Reverse proxy test environment: two relays behind Caddy, behind nginx and
+# behind SWAG, with no Foundry. Used by scripts/test-proxy.sh. Do not start it manually.
+#
+# The proxy tests (tests/proxy) check what docs/md/installation.md tells about
+# a reverse proxy: HTTPS, the client address, WebSocket, event streams, the
+# body limit and the links.
+#
+#   relay        TRUST_PROXY=true and FRONTEND_URL, as the docs tell
+#   relay-plain  neither of the two, to show what they change
+#   caddy        test/proxy/Caddyfile, the Caddyfile of the docs with "tls internal"
+#   nginx        test/proxy/nginx.conf, the nginx lines of the docs in a full config
+#   swag         linuxserver/swag with the nginx site files of the contributor
+#                guide (docs/md/relay-app-duckdns-example.md). It gets its
+#                certificate with certbot, as the guide tells
+#   pebble       the ACME test server of Let's Encrypt. Caddy and SWAG get
+#                certificates from it
+#   acme-shim    test/proxy/acme-shim.conf: the stand-in for the Let's Encrypt
+#                staging name, which sends the requests of SWAG to Pebble
+#   client-a..f  containers with fixed addresses. A test sends a request from
+#                one of them, thus the proxy sees a known client address
+#
+# No relay port is open on the host. Only the proxies are, on 127.0.0.1.
+#
+# Environment variables (scripts/test-proxy.sh sets them):
+#   PROXY_CADDY_PORT   - host port of Caddy, HTTPS (default 8441)
+#   PROXY_NGINX_PORT   - host port of nginx, HTTPS (default 8442)
+#   PROXY_SWAG_PORT    - host port of SWAG, HTTPS (default 8443)
+#   PROXY_TEST_SUBNET  - first three numbers of the /24 network (default 10.213.77)
+#   PROXY_CERT_DIR     - folder with nginx.crt, nginx.key, acme-shim.crt,
+#                        acme-shim.key and pebble.minica.pem
+#   PROXY_SWAG_CONF_DIR - folder with the site files of SWAG
+#   CREDENTIALS_ENCRYPTION_KEY, ADMIN_JWT_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD
+
+name: fvtt-relay-proxytest
+
+x-relay: &relay
+  build:
+    context: .
+    dockerfile: go-relay/Dockerfile
+  volumes:
+    - /app/data
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "http://localhost:3010/api/health"]
+    interval: 3s
+    timeout: 3s
+    retries: 20
+    start_period: 20s
+
+x-relay-env: &relay-env
+  DB_TYPE: sqlite
+  APP_ENV: production
+  CREDENTIALS_ENCRYPTION_KEY: ${CREDENTIALS_ENCRYPTION_KEY:-}
+  ADMIN_JWT_SECRET: ${ADMIN_JWT_SECRET:-}
+  # The tests start no headless session.
+  ALLOW_HEADLESS: "false"
+  # The per-IP limits keep their defaults: the tests count on 5 logins in
+  # 15 minutes (AUTH_RATE_LIMIT).
+
+x-client: &client
+  image: nginx:alpine
+  entrypoint: ["sleep", "infinity"]
+  stop_grace_period: 1s
+
+services:
+  relay:
+    <<: *relay
+    environment:
+      <<: *relay-env
+      TRUST_PROXY: "true"
+      # A name that no test connects to: a link with this name can come only
+      # from FRONTEND_URL.
+      FRONTEND_URL: https://public.proxytest.test
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_SECURE_COOKIES: "true"
+    networks:
+      default:
+        aliases:
+          # The upstream name in the site file of the contributor guide.
+          - foundryrelay
+
+  relay-plain:
+    <<: *relay
+    environment:
+      <<: *relay-env
+
+  caddy:
+    image: caddy:2
+    depends_on:
+      relay:
+        condition: service_healthy
+      relay-plain:
+        condition: service_healthy
+      pebble:
+        condition: service_started
+    volumes:
+      - ./test/proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${PROXY_CERT_DIR:-./test-results/proxy/certs}/pebble.minica.pem:/etc/caddy/pebble.minica.pem:ro
+    ports:
+      - "127.0.0.1:${PROXY_CADDY_PORT:-8441}:443"
+    networks:
+      default:
+        ipv4_address: ${PROXY_TEST_SUBNET:-10.213.77}.10
+        aliases:
+          - caddy.proxytest.test
+          - caddy-plain.proxytest.test
+          - caddy-acme.proxytest.test
+
+  nginx:
+    image: nginx:alpine
+    depends_on:
+      relay:
+        condition: service_healthy
+      relay-plain:
+        condition: service_healthy
+    volumes:
+      - ./test/proxy/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ${PROXY_CERT_DIR:-./test-results/proxy/certs}:/etc/nginx/certs:ro
+    ports:
+      - "127.0.0.1:${PROXY_NGINX_PORT:-8442}:443"
+    networks:
+      default:
+        ipv4_address: ${PROXY_TEST_SUBNET:-10.213.77}.11
+        aliases:
+          - nginx.proxytest.test
+          - nginx-plain.proxytest.test
+
+  # The ACME test server. It checks a challenge on port 80 (HTTP-01) or on
+  # port 443 (TLS-ALPN-01) of the name in the certificate request.
+  pebble:
+    image: ghcr.io/letsencrypt/pebble:latest
+    command: ["-config", "/test/config/proxytest.json"]
+    environment:
+      # No random "bad nonce" answers and no wait before a challenge check.
+      PEBBLE_WFE_NONCEREJECT: "0"
+      PEBBLE_VA_NOSLEEP: "1"
+    volumes:
+      - ./test/proxy/pebble-config.json:/test/config/proxytest.json:ro
+    stop_grace_period: 1s
+    networks:
+      default:
+        ipv4_address: ${PROXY_TEST_SUBNET:-10.213.77}.20
+
+  acme-shim:
+    image: nginx:alpine
+    depends_on:
+      - pebble
+    volumes:
+      - ./test/proxy/acme-shim.conf:/etc/nginx/nginx.conf:ro
+      - ${PROXY_CERT_DIR:-./test-results/proxy/certs}:/etc/nginx/certs:ro
+    stop_grace_period: 1s
+    networks:
+      default:
+        ipv4_address: ${PROXY_TEST_SUBNET:-10.213.77}.21
+        aliases:
+          - acme-staging-v02.api.letsencrypt.org
+
+  # The "swag" service of the contributor guide. The changes: a local name, a
+  # second name for the relay with no TRUST_PROXY, STAGING=true, and the CA of
+  # the stand-in for the staging server. The site files are the files of the
+  # guide with the local name (scripts/test-proxy.sh makes them).
+  swag:
+    image: ghcr.io/linuxserver/swag
+    depends_on:
+      relay:
+        condition: service_healthy
+      relay-plain:
+        condition: service_healthy
+      acme-shim:
+        condition: service_started
+    cap_add:
+      - NET_ADMIN
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: Europe/Rome
+      URL: swag.proxytest.test
+      EXTRA_DOMAINS: swag-plain.proxytest.test
+      VALIDATION: http
+      STAGING: "true"
+      EMAIL: proxy-admin@example.com
+      # certbot must trust the certificate of acme-shim.
+      REQUESTS_CA_BUNDLE: /acme-shim.crt
+    volumes:
+      - /config
+      - ${PROXY_CERT_DIR:-./test-results/proxy/certs}/acme-shim.crt:/acme-shim.crt:ro
+      - ${PROXY_SWAG_CONF_DIR:-./test-results/proxy/swag-site-confs}/foundryapp.conf:/config/nginx/site-confs/foundryapp.conf:ro
+      - ${PROXY_SWAG_CONF_DIR:-./test-results/proxy/swag-site-confs}/foundryrelay.conf:/config/nginx/site-confs/foundryrelay.conf:ro
+      - ${PROXY_SWAG_CONF_DIR:-./test-results/proxy/swag-site-confs}/foundryrelay-plain.conf:/config/nginx/site-confs/foundryrelay-plain.conf:ro
+    ports:
+      # The site file of the guide listens on port 3010.
+      - "127.0.0.1:${PROXY_SWAG_PORT:-8443}:3010"
+    networks:
+      default:
+        ipv4_address: ${PROXY_TEST_SUBNET:-10.213.77}.12
+        aliases:
+          - swag.proxytest.test
+          - swag-plain.proxytest.test
+
+  client-a:
+    <<: *client
+    networks:
+      default:
+        ipv4_address: ${PROXY_TEST_SUBNET:-10.213.77}.101
+  client-b:
+    <<: *client
+    networks:
+      default:
+        ipv4_address: ${PROXY_TEST_SUBNET:-10.213.77}.102
+  client-c:
+    <<: *client
+    networks:
+      default:
+        ipv4_address: ${PROXY_TEST_SUBNET:-10.213.77}.103
+  client-d:
+    <<: *client
+    networks:
+      default:
+        ipv4_address: ${PROXY_TEST_SUBNET:-10.213.77}.104
+  client-e:
+    <<: *client
+    networks:
+      default:
+        ipv4_address: ${PROXY_TEST_SUBNET:-10.213.77}.105
+  client-f:
+    <<: *client
+    networks:
+      default:
+        ipv4_address: ${PROXY_TEST_SUBNET:-10.213.77}.106
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${PROXY_TEST_SUBNET:-10.213.77}.0/24

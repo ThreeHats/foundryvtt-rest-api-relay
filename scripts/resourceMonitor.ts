@@ -4,8 +4,6 @@ import { execSync } from 'child_process';
 const BAR_WIDTH = 24;
 const DIVIDER = '═'.repeat(64);
 
-// ─── Types ─────────────────────────────────────────────────────────────────
-
 interface CpuTick {
   idle: number;
   total: number;
@@ -41,9 +39,8 @@ export interface TestStats {
   suitesFail: number;
   testsTotal: number;
   testsFail: number;
+  testsSkipped: number;
 }
-
-// ─── System readers ────────────────────────────────────────────────────────
 
 function readCpuTick(): CpuTick {
   const stat = fs.readFileSync('/proc/stat', 'utf8');
@@ -84,8 +81,6 @@ function readGpu(): GpuSample[] {
   }
 }
 
-// ─── Monitor ───────────────────────────────────────────────────────────────
-
 export function startResourceMonitor(intervalMs = 3000): ResourceMonitor {
   const startTime = Date.now();
   const samples: Sample[] = [];
@@ -116,7 +111,7 @@ export function startResourceMonitor(intervalMs = 3000): ResourceMonitor {
         gpus: readGpu(),
       });
     } catch {
-      // Ignore sampling errors
+      // A sample that fails is dropped; the next one carries the reading.
     }
   }, intervalMs);
 
@@ -127,8 +122,6 @@ export function startResourceMonitor(intervalMs = 3000): ResourceMonitor {
     },
   };
 }
-
-// ─── Test stats from junit.xml ─────────────────────────────────────────────
 
 export function readTestStats(junitPath = './test-results/junit.xml'): TestStats | null {
   try {
@@ -150,13 +143,14 @@ export function readTestStats(junitPath = './test-results/junit.xml'): TestStats
     const failures = parseInt(root.match(/failures="(\d+)"/)?.[1] ?? '0');
     const errors = parseInt(root.match(/errors="(\d+)"/)?.[1] ?? '0');
 
-    return { suitesTotal, suitesFail, testsTotal, testsFail: failures + errors };
+    // Counted per case: jest-junit puts no skipped total on <testsuites>.
+    const testsSkipped = (xml.match(/<skipped\b/g) ?? []).length;
+
+    return { suitesTotal, suitesFail, testsTotal, testsFail: failures + errors, testsSkipped };
   } catch {
     return null;
   }
 }
-
-// ─── Formatting ────────────────────────────────────────────────────────────
 
 function bar(pct: number): string {
   const filled = Math.round((Math.min(100, Math.max(0, pct)) / 100) * BAR_WIDTH);
@@ -207,8 +201,6 @@ function vramRow(label: string, usedMb: number, totalMb: number, last: boolean):
   return `  ${prefix} ${label.padEnd(8)} ${fmtMbAsGb(usedMb).padStart(9)}  ${fmtPct(pct).padStart(6)}  ${bar(pct)}`;
 }
 
-// ─── Report printer ────────────────────────────────────────────────────────
-
 export function printResourceReport(
   report: ResourceReport,
   testStats?: TestStats | null
@@ -225,13 +217,18 @@ export function printResourceReport(
 
   if (testStats) {
     const suitesPass = testStats.suitesTotal - testStats.suitesFail;
-    const testsPass = testStats.testsTotal - testStats.testsFail;
+    // Skipped tests are neither passed nor failed; folding them into passed is
+    // how a skipped suite reads as green.
+    const testsPass = testStats.testsTotal - testStats.testsFail - testStats.testsSkipped;
     const suiteStr = testStats.suitesFail === 0
       ? `${suitesPass} passed, ${testStats.suitesTotal} total`
       : `${suitesPass} passed, ${testStats.suitesFail} failed, ${testStats.suitesTotal} total`;
-    const testStr = testStats.testsFail === 0
-      ? `${testsPass} passed, ${testStats.testsTotal} total`
-      : `${testsPass} passed, ${testStats.testsFail} failed, ${testStats.testsTotal} total`;
+    const testStr = [
+      testStats.testsFail > 0 ? `${testStats.testsFail} failed` : '',
+      testStats.testsSkipped > 0 ? `${testStats.testsSkipped} skipped` : '',
+      `${testsPass} passed`,
+      `${testStats.testsTotal} total`,
+    ].filter(Boolean).join(', ');
     console.log(`  Test Suites: ${suiteStr}`);
     console.log(`  Tests:       ${testStr}`);
   }
@@ -244,7 +241,6 @@ export function printResourceReport(
     return;
   }
 
-  // CPU
   const cpuVals = samples.map(s => s.cpuPercent).filter((v): v is number => v !== null);
   if (cpuVals.length > 0) {
     const { peak, avg, min } = calcStats(cpuVals);
@@ -254,7 +250,6 @@ export function printResourceReport(
     console.log(cpuRow('Min:', min, true));
   }
 
-  // RAM
   const ramTotal = samples[0]?.ramTotalBytes ?? 0;
   const ramVals = samples.map(s => s.ramUsedBytes);
   if (ramVals.length > 0 && ramTotal > 0) {
@@ -265,7 +260,7 @@ export function printResourceReport(
     console.log(ramRow('Min:', min, ramTotal, true));
   }
 
-  // GPU / VRAM (one section per device)
+  // One section per GPU.
   const gpuCount = (samples.find(s => s.gpus.length > 0)?.gpus ?? []).length;
   for (let i = 0; i < gpuCount; i++) {
     const gpuSamples = samples.filter(s => s.gpus[i] !== undefined);

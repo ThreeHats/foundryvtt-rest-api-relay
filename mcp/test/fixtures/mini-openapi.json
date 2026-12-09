@@ -1,0 +1,212 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Mini Fixture", "version": "9.9.9" },
+  "tags": [
+    { "name": "Entity" },
+    { "name": "Chat" },
+    { "name": "Session" },
+    { "name": "Utility" }
+  ],
+  "paths": {
+    "/get": {
+      "get": {
+        "operationId": "get_entity",
+        "summary": "Get an entity by UUID",
+        "tags": ["Entity"],
+        "parameters": [
+          { "name": "uuid", "in": "query", "required": true, "description": "Entity UUID", "schema": { "type": "string" } },
+          { "name": "clientId", "in": "query", "required": false, "schema": { "type": "string" } }
+        ]
+      }
+    },
+    "/actors/{actorId}/hp": {
+      "post": {
+        "operationId": "post_actors_actorId_hp",
+        "summary": "Apply an hp delta",
+        "tags": ["Entity"],
+        "parameters": [
+          { "name": "actorId", "in": "path", "required": true, "description": "Actor UUID", "schema": { "type": "string" } },
+          { "name": "clientId", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["delta"],
+                "properties": {
+                  "delta": { "type": "number", "description": "Signed hp change" },
+                  "temp": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/delete": {
+      "delete": {
+        "operationId": "delete_delete",
+        "summary": "Delete an entity",
+        "tags": ["Entity"],
+        "parameters": [
+          { "name": "uuid", "in": "query", "required": true, "schema": { "type": "string" } }
+        ]
+      }
+    },
+    "/chat": {
+      "post": {
+        "operationId": "post_chat",
+        "summary": "Send a chat message",
+        "tags": ["Chat"],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["message"],
+                "properties": {
+                  "message": { "type": "string" },
+                  "speaker": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/chat/subscribe": {
+      "get": {
+        "operationId": "get_chat_subscribe",
+        "summary": "Subscribe to chat events",
+        "tags": ["Chat"],
+        "parameters": [
+          { "name": "clientId", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Event stream", "content": { "text/event-stream": { "schema": { "type": "string" } } } }
+        }
+      }
+    },
+    "/audit-log": {
+      "get": {
+        "operationId": "get_audit_log",
+        "summary": "List the audit log of the account",
+        "tags": ["Session"],
+        "parameters": [
+          { "name": "Authorization", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": { "type": "object" } } } }
+        }
+      }
+    },
+    "/session": {
+      "get": {
+        "operationId": "get_session",
+        "summary": "Get session info",
+        "tags": ["Session"],
+        "parameters": [
+          { "name": "x-api-key", "in": "header", "required": true, "schema": { "type": "string" } }
+        ]
+      }
+    },
+    "/session-handshake": {
+      "post": {
+        "operationId": "post_session_handshake",
+        "summary": "Perform a session handshake",
+        "tags": ["Session"],
+        "parameters": [
+          { "name": "x-foundry-url", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "x-username", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": { "worldName": { "type": "string" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/execute-js": {
+      "post": {
+        "operationId": "post_execute_js",
+        "summary": "Execute JavaScript",
+        "tags": ["Utility"],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["script"],
+                "properties": { "script": { "type": "string" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/batch": {
+      "post": {
+        "operationId": "post_batch",
+        "summary": "Execute a batch of operations",
+        "tags": ["Utility"],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": { "operations": { "type": "array", "items": { "type": "object" } } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/filter": {
+      "post": {
+        "operationId": "post_filter",
+        "summary": "Filter documents",
+        "tags": ["Entity"],
+        "parameters": [
+          { "name": "clientId", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["documentType"],
+                "properties": { "documentType": { "type": "string" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/key-request/{code}/status": {
+      "get": {
+        "operationId": "get_auth_key_request_code_status",
+        "summary": "Poll key request status",
+        "tags": ["Session"],
+        "parameters": [
+          { "name": "code", "in": "path", "required": true, "schema": { "type": "string" } }
+        ]
+      }
+    },
+    "/play-sound": {
+      "post": {
+        "operationId": "post_play_sound",
+        "summary": "Play a sound",
+        "parameters": [
+          { "name": "src", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "clientId", "in": "query", "required": false, "schema": { "type": "string" } }
+        ]
+      }
+    }
+  }
+}

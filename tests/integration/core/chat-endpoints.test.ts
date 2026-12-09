@@ -1,6 +1,4 @@
 /**
- * @file chat-endpoints.test.ts
- * @generated Partially auto-generated from route docstrings
  * @description Chat Endpoint Tests
  * @endpoints GET /chat, POST /chat, DELETE /chat/:messageId, DELETE /chat, GET /chat/subscribe
  */
@@ -13,12 +11,11 @@ import { forEachVersion } from '../../helpers/multiVersion';
 import { setGlobalVariable, getGlobalVariable } from '../../helpers/globalVariables';
 import * as path from 'path';
 
-// Store captured examples for documentation
 const capturedExamples: any[] = [];
 
 /**
- * Generate custom code examples for the SSE /chat/subscribe endpoint.
- * SSE is a streaming protocol that requires special handling in each language.
+ * Build the documentation code examples for GET /chat/subscribe. SSE is a
+ * stream, thus each language needs its own client code.
  */
 function generateSSECodeExamples() {
   return {
@@ -219,7 +216,6 @@ eventSource.onerror = (error) => {
 
 describe('Chat', () => {
   afterAll(() => {
-    // Save captured examples for documentation
     const outputPath = path.join(__dirname, '../../../docs/examples/chat-examples.json');
     saveExamples(capturedExamples, outputPath);
     console.log(`\nSaved ${capturedExamples.length} examples to ${outputPath}`);
@@ -227,11 +223,9 @@ describe('Chat', () => {
 
   forEachVersion((version, getClientId) => {
     describe(`POST /chat - Send message (v${version})`, () => {
-      test('POST /chat', async () => {
-        // Set clientId for this version
+      test('creates a message and returns its id, content and flavor', async () => {
         setVariable('clientId', getClientId());
 
-        // Request configuration
         const requestConfig: ApiRequestConfig = {
           url: {
             raw: '{{baseUrl}}/chat',
@@ -261,7 +255,6 @@ describe('Chat', () => {
           }
         };
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
@@ -269,7 +262,6 @@ describe('Chat', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toHaveProperty('success', true);
         expect(captured.response.data).toHaveProperty('data');
@@ -281,17 +273,14 @@ describe('Chat', () => {
         expect(captured.response.data.data).toHaveProperty('whisper');
         expect(captured.response.data.data).toHaveProperty('author');
 
-        // Save the message ID for subsequent tests
         setGlobalVariable(version, 'chatMessageId', captured.response.data.data.id);
       });
     });
 
     describe(`POST /chat - Send whispered message (v${version})`, () => {
-      test('POST /chat with whisper', async () => {
-        // Set clientId for this version
+      test('creates a whispered message with a custom alias', async () => {
         setVariable('clientId', getClientId());
 
-        // Request configuration
         const requestConfig: ApiRequestConfig = {
           url: {
             raw: '{{baseUrl}}/chat',
@@ -322,7 +311,6 @@ describe('Chat', () => {
           }
         };
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
@@ -330,24 +318,20 @@ describe('Chat', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toHaveProperty('success', true);
         expect(captured.response.data).toHaveProperty('data');
         expect(captured.response.data.data).toHaveProperty('id');
         expect(captured.response.data.data).toHaveProperty('content', 'This is a whispered test message');
 
-        // Save for cleanup
         setGlobalVariable(version, 'chatWhisperMessageId', captured.response.data.data.id);
       });
     });
 
     describe(`GET /chat - Get messages (v${version})`, () => {
-      test('GET /chat', async () => {
-        // Set clientId for this version
+      test('returns a page of messages with total, offset and limit', async () => {
         setVariable('clientId', getClientId());
 
-        // Request configuration
         const requestConfig: ApiRequestConfig = {
           url: {
             raw: '{{baseUrl}}/chat',
@@ -374,7 +358,6 @@ describe('Chat', () => {
           ]
         };
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
@@ -382,7 +365,6 @@ describe('Chat', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toHaveProperty('success', true);
         expect(captured.response.data).toHaveProperty('data');
@@ -394,7 +376,6 @@ describe('Chat', () => {
         expect(captured.response.data.data.messages.length).toBeGreaterThan(0);
         expect(captured.response.data.data.messages.length).toBeLessThanOrEqual(10);
 
-        // Verify message structure
         const firstMessage = captured.response.data.data.messages[0];
         expect(firstMessage).toHaveProperty('id');
         expect(firstMessage).toHaveProperty('content');
@@ -407,11 +388,9 @@ describe('Chat', () => {
     });
 
     describe(`GET /chat - Get messages with pagination (v${version})`, () => {
-      test('GET /chat with offset', async () => {
-        // Set clientId for this version
+      test('returns at most limit messages and echoes limit and offset', async () => {
         setVariable('clientId', getClientId());
 
-        // Request configuration
         const requestConfig: ApiRequestConfig = {
           url: {
             raw: '{{baseUrl}}/chat',
@@ -442,7 +421,6 @@ describe('Chat', () => {
           ]
         };
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
@@ -450,7 +428,6 @@ describe('Chat', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toHaveProperty('success', true);
         expect(captured.response.data.data).toHaveProperty('messages');
@@ -461,14 +438,12 @@ describe('Chat', () => {
     });
 
     describe(`DELETE /chat/:messageId - Delete message (v${version})`, () => {
-      test('DELETE /chat/:messageId', async () => {
-        // Set clientId for this version
+      test('deletes a message and returns its id', async () => {
         setVariable('clientId', getClientId());
 
         const messageId = getGlobalVariable(version, 'chatMessageId');
         expect(messageId).toBeTruthy();
 
-        // Request configuration
         const requestConfig: ApiRequestConfig = {
           url: {
             raw: `{{baseUrl}}/chat/${messageId}`,
@@ -491,7 +466,6 @@ describe('Chat', () => {
           ]
         };
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
@@ -499,7 +473,6 @@ describe('Chat', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toHaveProperty('success', true);
         expect(captured.response.data).toHaveProperty('data');
@@ -508,14 +481,12 @@ describe('Chat', () => {
     });
 
     describe(`DELETE /chat/:messageId - Delete whispered message (v${version})`, () => {
-      test('DELETE /chat/:messageId (whispered)', async () => {
-        // Set clientId for this version
+      test('deletes a whispered message', async () => {
         setVariable('clientId', getClientId());
 
         const messageId = getGlobalVariable(version, 'chatWhisperMessageId');
         expect(messageId).toBeTruthy();
 
-        // Request configuration
         const requestConfig: ApiRequestConfig = {
           url: {
             raw: `{{baseUrl}}/chat/${messageId}`,
@@ -545,18 +516,16 @@ describe('Chat', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toHaveProperty('success', true);
       });
     });
 
     describe(`DELETE /chat - Flush all messages (v${version})`, () => {
-      test('DELETE /chat', async () => {
-        // Set clientId for this version
+      test('flushes the log and the message count drops to zero', async () => {
         setVariable('clientId', getClientId());
 
-        // First send a message so there's something to flush
+        // Send a message first, so the flush has something to remove.
         const setupConfig: ApiRequestConfig = {
           url: {
             raw: '{{baseUrl}}/chat',
@@ -592,7 +561,6 @@ describe('Chat', () => {
         );
         expect(setupCaptured.response.status).toBe(200);
 
-        // Now flush all chat messages
         const requestConfig: ApiRequestConfig = {
           url: {
             raw: '{{baseUrl}}/chat',
@@ -615,7 +583,6 @@ describe('Chat', () => {
           ]
         };
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
@@ -623,13 +590,11 @@ describe('Chat', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toHaveProperty('success', true);
         expect(captured.response.data).toHaveProperty('data');
         expect(captured.response.data.data).toHaveProperty('message');
 
-        // Verify flush worked by fetching messages
         const verifyConfig: ApiRequestConfig = {
           url: {
             raw: '{{baseUrl}}/chat',
@@ -663,8 +628,7 @@ describe('Chat', () => {
     });
 
     describe(`GET /chat/subscribe - SSE connection (v${version})`, () => {
-      test('GET /chat/subscribe receives chat events', async () => {
-        // Set clientId for this version
+      test('streams the connected event and a chat-create event', async () => {
         setVariable('clientId', getClientId());
 
         const axios = (await import('axios')).default;
@@ -672,7 +636,6 @@ describe('Chat', () => {
         const clientId = getClientId();
         const apiKey = testVariables.apiKey;
 
-        // Step 1: Open SSE connection
         const sseResponse = await axios({
           url: `${baseUrl}/chat/subscribe?clientId=${clientId}`,
           method: 'GET',
@@ -682,13 +645,13 @@ describe('Chat', () => {
           validateStatus: () => true
         });
 
-        // Verify SSE headers
         expect(sseResponse.status).toBe(200);
         expect(sseResponse.headers['content-type']).toBe('text/event-stream');
         expect(sseResponse.headers['cache-control']).toBe('no-cache');
         expect(sseResponse.headers['connection']).toBe('keep-alive');
 
-        // Step 2: Wait for connected event, then send a chat message, then wait for the chat event
+        // The chat message goes out only after the connected event. If it is
+        // sent earlier, the stream can miss the chat-create event.
         const chatEvent = await new Promise<{ connected: string; message: string }>((resolve, reject) => {
           let buffer = '';
           let connected = '';
@@ -702,12 +665,10 @@ describe('Chat', () => {
           sseResponse.data.on('data', async (chunk: Buffer) => {
             buffer += chunk.toString();
 
-            // Once we see the connected event, send a chat message
             if (!messageTriggered && buffer.includes('event: connected')) {
               messageTriggered = true;
               connected = buffer;
 
-              // Step 3: Send a chat message via the API
               try {
                 await axios({
                   url: `${baseUrl}/chat?clientId=${clientId}`,
@@ -725,7 +686,6 @@ describe('Chat', () => {
               }
             }
 
-            // Check if we've received the chat-create event
             if (messageTriggered && buffer.includes('event: chat-create')) {
               clearTimeout(timer);
               sseResponse.data.destroy();
@@ -741,16 +701,14 @@ describe('Chat', () => {
           });
         });
 
-        // Step 4: Verify the events
         expect(chatEvent.connected).toContain('event: connected');
         expect(chatEvent.connected).toContain(clientId);
         expect(chatEvent.message).toContain('event: chat-create');
         expect(chatEvent.message).toContain('SSE test message');
         expect(chatEvent.message).toContain('"content"');
 
-        // Clean up: delete the test message we created
+        // Delete the message that the stream reported.
         try {
-          // Extract the message ID from the SSE event data
           const eventDataMatch = chatEvent.message.match(/event: chat-create\ndata: (.+)\n/);
           if (eventDataMatch) {
             const eventData = JSON.parse(eventDataMatch[1]);
@@ -764,7 +722,8 @@ describe('Chat', () => {
           }
         } catch { /* best effort cleanup */ }
 
-        // Push a manually-crafted captured example with custom SSE code examples
+        // A stream cannot go through captureExample, thus this documentation
+        // example is built by hand.
         capturedExamples.push({
           endpoint: '/chat/subscribe',
           method: 'GET',

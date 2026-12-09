@@ -1,11 +1,9 @@
 /**
- * @file auth-requirements.test.ts
- * @description Authentication Requirements Test Suite
+ * @description Every endpoint refuses a missing or invalid API key, and refuses
+ *   a missing or unknown clientId.
  *
- * Uses the generated api-docs.json to dynamically discover all endpoints and
- * verify each correctly rejects missing or invalid API keys. When new endpoints
- * are added, re-run `cd go-relay && go run ./cmd/docgen` and these tests
- * automatically cover them.
+ * The endpoint list comes from the generated api-docs.json. After you add an
+ * endpoint, run `pnpm run docs:update` and these tests cover it.
  */
 
 import { describe, test, expect, beforeAll } from '@jest/globals';
@@ -13,6 +11,7 @@ import axios from 'axios';
 import { ApiRequestConfig, makeRequest, replaceVariables } from '../../helpers/apiRequest';
 import { testVariables, setVariable } from '../../helpers/testVariables';
 import { forEachVersion } from '../../helpers/multiVersion';
+import { recordSkip } from '../../helpers/skips';
 import {
   loadEndpoints, EndpointInfo, dummyParamValue, resolvePathParam, isAuthRoute
 } from '../../helpers/endpointMetadata';
@@ -32,7 +31,7 @@ function buildEndpointTests(): EndpointTest[] {
     // Skip SSE/subscribe endpoints (long-lived connections)
     if (ep.isSSE) continue;
 
-    // Skip auth routes — they have their own auth (session-based) or are public
+    // Skip auth routes: they have their own auth (session-based) or are public
     if (isAuthRoute(ep)) continue;
 
     // Resolve path parameters like {documentType}
@@ -41,12 +40,11 @@ function buildEndpointTests(): EndpointTest[] {
     const queryParams: Array<{ key: string; value: string }> = [];
     const bodyData: Record<string, any> = {};
 
-    // Add clientId if the endpoint uses it
     if (ep.hasClientId) {
       queryParams.push({ key: 'clientId', value: '{{clientId}}' });
     }
 
-    // Satisfy required params with dummy values
+    // Dummy values keep the request valid; auth is the subject here.
     for (const p of ep.requiredParams) {
       if (p.name === 'clientId') continue; // already handled
       const val = dummyParamValue(p.name, p.type);
@@ -70,14 +68,17 @@ function buildEndpointTests(): EndpointTest[] {
       ],
     };
 
-    if (['POST', 'PUT', 'DELETE'].includes(ep.method)) {
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(ep.method)) {
       config.body = { mode: 'raw', raw: JSON.stringify(bodyData) };
     }
 
     tests.push({
       path: ep.path,
       method: ep.method,
-      hasClientId: ep.hasClientId,
+      // /audit-log cannot go through this harness: it takes clientId only as
+      // a report filter (no tunnel, no auto-resolution) and only a session may
+      // read it, thus the scoped test key gets 403 whatever the clientId is.
+      hasClientId: ep.hasClientId && ep.path !== '/audit-log',
       config,
     });
   }
@@ -91,7 +92,7 @@ describe('Authentication Requirements', () => {
   forEachVersion((version, getClientId) => {
     describe(`API Key Requirements (v${version})`, () => {
       endpointTests.forEach(endpoint => {
-        test(`${endpoint.method} ${endpoint.path} - should reject missing API key`, async () => {
+        test(`${endpoint.method} ${endpoint.path} - 401 without an API key`, async () => {
           setVariable('clientId', getClientId());
 
           const configNoKey = JSON.parse(JSON.stringify(endpoint.config));
@@ -103,7 +104,7 @@ describe('Authentication Requirements', () => {
           expect(response.data).toHaveProperty('error');
         });
 
-        test(`${endpoint.method} ${endpoint.path} - should reject invalid API key`, async () => {
+        test(`${endpoint.method} ${endpoint.path} - 401 for an unknown API key`, async () => {
           setVariable('clientId', getClientId());
 
           const configInvalidKey = JSON.parse(JSON.stringify(endpoint.config));
@@ -121,31 +122,46 @@ describe('Authentication Requirements', () => {
     });
 
     describe(`Client ID Requirements (v${version})`, () => {
+      const SUITE = `Client ID Requirements (v${version})`;
       let connectedClientCount = 0;
+      let stateChangeSkipRecorded = false;
 
+      // No catch: with an unknown count, the tests below cannot tell if the
+      // relay would refuse a call with no clientId or run it.
       beforeAll(async () => {
-        try {
-          const baseUrl = testVariables.baseUrl;
-          const apiKey = testVariables.apiKey;
-          const resp = await axios.get(`${baseUrl}/clients`, {
-            headers: { 'x-api-key': apiKey },
-          });
-          // Count ONLINE clients only — that is the denominator the server's
-          // clientId auto-resolve uses. /clients `total` also includes offline
-          // KnownClients rows, which would put us in the "ambiguous → expect
-          // 400" branch while the relay happily auto-resolves the single
-          // connected client and returns 200.
-          const clients: any[] = resp.data?.clients ?? [];
-          connectedClientCount = clients.filter(c => c.isOnline).length;
-        } catch {
-          connectedClientCount = 0;
-        }
+        const baseUrl = testVariables.baseUrl;
+        const apiKey = testVariables.apiKey;
+        const resp = await axios.get(`${baseUrl}/clients`, {
+          headers: { 'x-api-key': apiKey },
+        });
+        // Count ONLINE clients only: that is the denominator the server's
+        // clientId auto-resolve uses. /clients `total` also includes offline
+        // KnownClients rows, which would put us in the "ambiguous → expect
+        // 400" branch while the relay happily auto-resolves the single
+        // connected client and returns 200.
+        expect(Array.isArray(resp.data?.clients)).toBe(true);
+        const clients: any[] = resp.data.clients;
+        connectedClientCount = clients.filter(c => c.isOnline).length;
       });
 
-      // Only test clientId requirements for endpoints that actually use clientId
       endpointTests.filter(e => e.hasClientId).forEach(endpoint => {
-        test(`${endpoint.method} ${endpoint.path} - missing clientId behavior`, async () => {
+        test(`${endpoint.method} ${endpoint.path} - no clientId: the single connected client resolves, else 400/404`, async () => {
           setVariable('clientId', getClientId());
+
+          // With one client online, the relay resolves it and runs the call.
+          // The body holds only the required parameters, and for routes such
+          // as DELETE /chat, POST /fog/reset and POST /dnd5e/long-rest that is
+          // a complete request: it would clear the chat log or reset the fog
+          // of the connected world. The GET routes prove the resolve of a
+          // single client, thus the other methods are not sent.
+          if (connectedClientCount === 1 && endpoint.method !== 'GET') {
+            if (!stateChangeSkipRecorded) {
+              stateChangeSkipRecorded = true;
+              recordSkip(SUITE, 'no clientId on the routes that change state',
+                'one client is online, so the relay would run each call in that world');
+            }
+            return;
+          }
 
           const configNoClient = JSON.parse(JSON.stringify(endpoint.config));
           if (configNoClient.url.query) {
@@ -157,14 +173,14 @@ describe('Authentication Requirements', () => {
 
           if (connectedClientCount === 1) {
             expect([200, 400, 408]).toContain(response.status);
-          } else if (connectedClientCount > 1) {
-            expect([400, 404]).toContain(response.status);
           } else {
+            // Ambiguous (or absent) client: the relay must refuse rather than
+            // pick one, or a request silently lands in another version's world.
             expect([400, 404]).toContain(response.status);
           }
         });
 
-        test(`${endpoint.method} ${endpoint.path} - should reject invalid clientId`, async () => {
+        test(`${endpoint.method} ${endpoint.path} - 404 for an unknown clientId`, async () => {
           setVariable('clientId', getClientId());
 
           const configInvalidClient = JSON.parse(JSON.stringify(endpoint.config));

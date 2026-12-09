@@ -17,7 +17,7 @@
   "settings": {
     "foundry-rest-api.wsRelayUrl": "ws://relay:3010",
     "foundry-rest-api.pairedRelayUrl": "ws://relay:3010",
-    "foundry-rest-api.clientId": "qsl-integration-test",
+    "foundry-rest-api.clientId": "qsl-integration-test-v11",
     "core.moduleConfiguration": {
       "foundry-rest-api": true
     },

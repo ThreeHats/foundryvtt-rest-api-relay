@@ -14,7 +14,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// bptr returns a pointer to b — for tri-state filter fields.
+// bptr returns a pointer to b, for tri-state filter fields.
 func bptr(b bool) *bool { return &b }
 
 func openTestDB(t *testing.T, dbType string) *sqlx.DB {
@@ -25,7 +25,7 @@ func openTestDB(t *testing.T, dbType string) *sqlx.DB {
 		path := filepath.Join(t.TempDir(), "filter.db")
 		db, err = sqlx.Connect("sqlite", path)
 	} else {
-		db, err = sqlx.Connect("pgx", os.Getenv("TEST_DATABASE_URL"))
+		db, err = sqlx.Connect("pgx", scratchPostgresURL(t))
 	}
 	if err != nil {
 		t.Fatalf("connect %s: %v", dbType, err)
@@ -65,7 +65,7 @@ func seedUsers(t *testing.T, db *sqlx.DB, dbType string) {
 		disabled    bool
 		verified    bool
 		rotation    bool
-		sub         interface{}
+		sub         any
 		today       int
 		month       int
 		created     string

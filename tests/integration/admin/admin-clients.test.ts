@@ -1,17 +1,14 @@
 /**
- * @file admin-clients.test.ts
- * @description Admin connected clients endpoints — list, detail, disconnect, broadcast.
+ * @description Admin connected clients endpoints: list, detail, disconnect, broadcast.
  * @endpoints GET /admin/api/clients, GET /admin/api/clients/{id},
  *   POST /admin/api/clients/{id}/disconnect, POST /admin/api/clients/broadcast
  */
 
-import { describe, test, expect, beforeAll } from '@jest/globals';
+import { test, expect, beforeAll } from '@jest/globals';
+import { requirePrecondition } from '../../helpers/skips';
 import axios from 'axios';
 import { testVariables } from '../../helpers/testVariables';
-import { adminLogin, makeAdminRequest, AdminSession } from '../../helpers/adminAuth';
-
-const hasAdminCredentials = testVariables.adminEmail !== '' && testVariables.adminPassword !== '';
-const describeAdmin = hasAdminCredentials && process.env.TEST_SKIP_ADMIN !== 'true' ? describe : describe.skip;
+import { adminLogin, makeAdminRequest, AdminSession, describeAdmin } from '../../helpers/adminAuth';
 
 describeAdmin('Admin Connected Clients', () => {
   let session: AdminSession;
@@ -37,10 +34,7 @@ describeAdmin('Admin Connected Clients', () => {
   });
 
   test('GET /admin/api/clients/{id} returns client detail when client exists', async () => {
-    if (!firstClientId) {
-      console.log('  Skipping: no connected clients');
-      return;
-    }
+    requirePrecondition(firstClientId, 'a connected client');
 
     const response = await makeAdminRequest(
       { method: 'GET', path: `/admin/api/clients/${firstClientId}` },

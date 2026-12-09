@@ -1,0 +1,91 @@
+# Manual-only integration suite: Docker Foundry (quicksilvervtt-lite) + relay,
+# driven by scripts/test-docker.sh. Requires repository secrets with a
+# foundryvtt.com account for the Foundry download:
+#   FOUNDRY_USERNAME, FOUNDRY_PASSWORD
+# Not part of the push/PR quality gate (needs a licensed Foundry download and
+# takes many minutes); trigger it from the Actions tab when needed.
+name: Integration Tests (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      foundry_major:
+        description: "Foundry major version (11, 12, 13, or 14)"
+        required: true
+        default: "13"
+      module_ref:
+        description: "foundryvtt-rest-api tag, branch or commit to test against"
+        required: true
+        default: "3.4.1"
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    name: Docker integration suite (Foundry v${{ inputs.foundry_major }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout relay
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: foundryvtt-rest-api-relay
+          persist-credentials: false
+
+      - name: Checkout Foundry module
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ThreeHats/foundryvtt-rest-api
+          ref: ${{ inputs.module_ref }}
+          path: foundryvtt-rest-api
+          persist-credentials: false
+
+      - name: Check secrets
+        env:
+          FOUNDRY_USERNAME: ${{ secrets.FOUNDRY_USERNAME }}
+          FOUNDRY_PASSWORD: ${{ secrets.FOUNDRY_PASSWORD }}
+        run: |
+          if [ -z "$FOUNDRY_USERNAME" ] || [ -z "$FOUNDRY_PASSWORD" ]; then
+            echo "FOUNDRY_USERNAME / FOUNDRY_PASSWORD repository secrets are required" >&2
+            exit 1
+          fi
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          # Root package.json has no packageManager field; pin a major.
+          version: 10
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Install relay JS dependencies (Jest suite)
+        working-directory: foundryvtt-rest-api-relay
+        run: pnpm install --frozen-lockfile
+
+      - name: Install module dependencies
+        working-directory: foundryvtt-rest-api
+        run: pnpm install --frozen-lockfile
+
+      - name: Run integration suite
+        working-directory: foundryvtt-rest-api-relay
+        env:
+          FOUNDRY_USERNAME: ${{ secrets.FOUNDRY_USERNAME }}
+          FOUNDRY_PASSWORD: ${{ secrets.FOUNDRY_PASSWORD }}
+          MODULE_PATH: ${{ github.workspace }}/foundryvtt-rest-api
+          FOUNDRY_MAJOR: ${{ inputs.foundry_major }}
+        run: bash scripts/test-docker.sh "$FOUNDRY_MAJOR"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: integration-test-results-v${{ inputs.foundry_major }}
+          # Reports only. The Foundry download cache holds licensed release
+          # zips, and dev-modules holds a staged third-party module.
+          path: |
+            foundryvtt-rest-api-relay/test-results/
+            !foundryvtt-rest-api-relay/test-results/foundry-cache/**
+            !foundryvtt-rest-api-relay/test-results/dev-modules/**
+          if-no-files-found: ignore

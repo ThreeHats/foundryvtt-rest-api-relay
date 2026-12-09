@@ -1,6 +1,5 @@
 /**
- * @file notifications.test.ts
- * @description Tests for connection notification settings
+ * @description Connection notification settings: read, update and reset
  * @endpoints GET /auth/notification-settings, PUT /auth/notification-settings,
  *   POST /auth/notification-settings/test
  */
@@ -12,7 +11,6 @@ import { ensureSessionToken } from '../../helpers/sessionAuth';
 import { captureExample, saveExamples } from '../../helpers/captureExample';
 import * as path from 'path';
 
-// Store captured examples for documentation
 const capturedExamples: any[] = [];
 
 function authConfig(method: string, urlPath: string, body?: any): ApiRequestConfig {
@@ -36,14 +34,13 @@ beforeAll(async () => {
 
 describe('Notification Settings', () => {
   afterAll(async () => {
-    // Save captured examples for documentation
     if (capturedExamples.length > 0) {
       const outputPath = path.join(__dirname, '../../../docs/examples/notifications-examples.json');
       saveExamples(capturedExamples, outputPath);
       console.log(`\nSaved ${capturedExamples.length} examples to ${outputPath}`);
     }
 
-    // Reset to defaults for other tests
+    // Put the defaults back for the suites that follow.
     await makeRequest(replaceVariables(authConfig('PUT', '/auth/notification-settings', {
       notifyOnConnect: true,
       discordWebhookUrl: '',
@@ -60,7 +57,6 @@ describe('Notification Settings', () => {
 
     expect(captured.response.status).toBe(200);
     expect(captured.response.data).toHaveProperty('notifyOnConnect');
-    // Default should be true
     expect(captured.response.data.notifyOnConnect).toBe(true);
     expect(captured.response.data).toHaveProperty('smtpAvailable');
 
@@ -103,7 +99,7 @@ describe('Notification Settings', () => {
   test('GET /auth/notification-settings reflects updated values', async () => {
     const response = await makeRequest(replaceVariables(authConfig('GET', '/auth/notification-settings'), testVariables));
     expect(response.status).toBe(200);
-    // Should reflect the most recent PUT
+    // The PUT above turned it off.
     expect(response.data).toHaveProperty('notifyOnConnect', false);
   });
 });

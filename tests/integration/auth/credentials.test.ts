@@ -1,18 +1,18 @@
 /**
- * @file credentials.test.ts
- * @description Tests for credential vault and known clients registry
+ * @description The credential vault and the known-clients registry
  * @endpoints POST /auth/credentials, GET /auth/credentials, PATCH /auth/credentials/:id,
  *   DELETE /auth/credentials/:id, GET /auth/known-clients, DELETE /auth/known-clients/:id
  */
 
 import { describe, test, expect, afterAll, beforeAll } from '@jest/globals';
+import { describeWhen, requirePrecondition } from '../../helpers/skips';
+import { isRemoteRelay } from '../../helpers/remoteRelay';
 import { ApiRequestConfig, makeRequest } from '../../helpers/apiRequest';
 import { testVariables } from '../../helpers/testVariables';
 import { ensureSessionToken } from '../../helpers/sessionAuth';
 import { captureExample, saveExamples } from '../../helpers/captureExample';
 import * as path from 'path';
 
-// Store captured examples for documentation
 const capturedExamples: any[] = [];
 
 const credsToCleanup: string[] = [];
@@ -36,11 +36,16 @@ beforeAll(async () => {
   await ensureSessionToken();
 });
 
-describe('Credential Vault', () => {
+// The vault stores a Foundry URL, and the relay checks it against its SSRF
+// guard. Every URL here is loopback, which only names a Foundry server when
+// the relay runs on this machine.
+const describeVault = describeWhen(!isRemoteRelay(), 'Credential Vault',
+  'the relay is remote, so its SSRF guard refuses the loopback Foundry URLs these tests store');
+
+describeVault('Credential Vault', () => {
   let credentialId = '';
 
   afterAll(async () => {
-    // Save captured examples for documentation
     if (capturedExamples.length > 0) {
       const outputPath = path.join(__dirname, '../../../docs/examples/credentials-examples.json');
       saveExamples(capturedExamples, outputPath);
@@ -63,12 +68,6 @@ describe('Credential Vault', () => {
       testVariables,
       '/auth/credentials - Create credential set'
     );
-
-    // May fail if CREDENTIALS_ENCRYPTION_KEY not set
-    if (captured.response.status === 400 && captured.response.data?.error?.includes('CREDENTIALS_ENCRYPTION_KEY')) {
-      console.log('Credential encryption not configured — skipping credential vault tests');
-      return;
-    }
 
     expect(captured.response.status).toBe(201);
     expect(captured.response.data).toHaveProperty('id');
@@ -93,7 +92,6 @@ describe('Credential Vault', () => {
     expect(captured.response.data).toHaveProperty('credentials');
     expect(Array.isArray(captured.response.data.credentials)).toBe(true);
 
-    // Verify no password data is returned
     for (const cred of captured.response.data.credentials) {
       expect(cred).not.toHaveProperty('encryptedFoundryPassword');
       expect(cred).not.toHaveProperty('passwordIv');
@@ -105,7 +103,7 @@ describe('Credential Vault', () => {
   });
 
   test('PATCH /auth/credentials/:id updates name/url/username', async () => {
-    if (!credentialId) return;
+    requirePrecondition(credentialId, 'the credential that the create test makes');
 
     const captured = await captureExample(
       authConfig('PATCH', `/auth/credentials/${credentialId}`, {
@@ -125,7 +123,7 @@ describe('Credential Vault', () => {
   });
 
   test('DELETE /auth/credentials/:id removes credential', async () => {
-    if (!credentialId) return;
+    requirePrecondition(credentialId, 'the credential that the create test makes');
 
     const captured = await captureExample(
       authConfig('DELETE', `/auth/credentials/${credentialId}`),
@@ -136,7 +134,7 @@ describe('Credential Vault', () => {
     expect(captured.response.status).toBe(200);
     expect(captured.response.data).toHaveProperty('success', true);
 
-    // Remove from cleanup since we already deleted
+    // Deleted here, thus the cleanup must not try again.
     const idx = credsToCleanup.indexOf(credentialId);
     if (idx >= 0) credsToCleanup.splice(idx, 1);
 
@@ -156,7 +154,6 @@ describe('Known Clients', () => {
     expect(captured.response.data).toHaveProperty('clients');
     expect(Array.isArray(captured.response.data.clients)).toBe(true);
 
-    // If any clients exist, they should have the expected fields
     if (captured.response.data.clients.length > 0) {
       const client = captured.response.data.clients[0];
       expect(client).toHaveProperty('clientId');

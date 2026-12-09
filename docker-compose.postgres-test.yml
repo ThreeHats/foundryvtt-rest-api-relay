@@ -1,0 +1,64 @@
+# Postgres backend for the integration test stack.
+#
+# This file is an overlay. Put it after the base file:
+#   docker compose -f docker-compose.test.yml -f docker-compose.postgres-test.yml up -d
+#   docker compose -f docker-compose.multi.yml -f docker-compose.postgres-test.yml up -d
+#
+# scripts/test-docker.sh and scripts/test-docker-multi.sh add it when
+# DB_BACKEND=postgres. Do not start it alone: it has no Foundry service.
+#
+# It moves the relay from SQLite to Postgres, so a run exercises the Postgres
+# migrations and the SQL that differs between the two backends. The database
+# port is published because the Postgres-gated Go tests run on the host and
+# reach the server through TEST_DATABASE_URL. It is published on 127.0.0.1
+# ONLY: POSTGRES_USER is the initdb superuser, and Docker publishes through its
+# own DNAT chain, which a host firewall usually does not filter.
+#
+# The data lives in a named volume. The harness tears the stack down with
+# `down -v`, so one run cannot see the rows of the run before it.
+services:
+  db:
+    # POSTGRES_IMAGE_TAG selects the PostgreSQL version of a run, for example
+    # POSTGRES_IMAGE_TAG=17. The default is the version of
+    # docker-compose.postgres.yml.
+    image: postgres:${POSTGRES_IMAGE_TAG:-16}
+    environment:
+      - POSTGRES_DB=${POSTGRES_TEST_DB:-relay_test}
+      - POSTGRES_USER=${POSTGRES_TEST_USER:-relay}
+      - POSTGRES_PASSWORD=${POSTGRES_TEST_PASSWORD:-relay}
+      # The Go tests create and drop a scratch database per test on this
+      # server, so the user must be able to create databases. POSTGRES_USER is
+      # the superuser that initdb makes, which can.
+      - PGDATA=/var/lib/postgresql/data/pgdata
+    # 5432 is often taken by a local Postgres, so the test server sits on
+    # 55432. scripts/shared/postgres-backend.sh walks to the next free port
+    # when that one is also busy. Keep the 127.0.0.1 prefix: without it Docker
+    # binds 0.0.0.0, and every host on the LAN can reach the superuser.
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-55432}:5432"
+    volumes:
+      - postgres-test-data:/var/lib/postgresql/data
+    healthcheck:
+      # pg_isready can report ready during initdb, before the real server
+      # accepts connections. The probe therefore also runs a query against the
+      # target database.
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -q -U $${POSTGRES_USER} -d $${POSTGRES_DB} && psql -q -U $${POSTGRES_USER} -d $${POSTGRES_DB} -tAc 'SELECT 1' > /dev/null",
+        ]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 5s
+
+  relay:
+    environment:
+      - DB_TYPE=postgres
+      - DATABASE_URL=postgres://${POSTGRES_TEST_USER:-relay}:${POSTGRES_TEST_PASSWORD:-relay}@db:5432/${POSTGRES_TEST_DB:-relay_test}?sslmode=disable
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  postgres-test-data:

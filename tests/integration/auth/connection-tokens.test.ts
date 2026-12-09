@@ -1,6 +1,5 @@
 /**
- * @file connection-tokens.test.ts
- * @description Tests for connection token pairing, auth-via-first-message, and audit logs
+ * @description Connection token pairing, token management, and the connection log
  * @endpoints POST /auth/connection-tokens, POST /auth/pair, GET /auth/connection-tokens,
  *   DELETE /auth/connection-tokens/:id, GET /auth/connection-logs
  */
@@ -9,14 +8,12 @@ import { describe, test, expect, afterAll, beforeAll } from '@jest/globals';
 import { ApiRequestConfig, makeRequest, replaceVariables } from '../../helpers/apiRequest';
 import { testVariables } from '../../helpers/testVariables';
 import { ensureSessionToken } from '../../helpers/sessionAuth';
+import { requirePrecondition } from '../../helpers/skips';
 import { captureExample, saveExamples } from '../../helpers/captureExample';
 import * as path from 'path';
 
-// Store captured examples for documentation
 const capturedExamples: any[] = [];
 
-
-/** Helper to make authenticated requests using template variables */
 function authConfig(method: string, urlPath: string, body?: any): ApiRequestConfig {
   return {
     url: {
@@ -42,7 +39,6 @@ describe('Pairing Flow', () => {
   let pairedClientId = '';
 
   afterAll(async () => {
-    // Save captured examples for documentation
     if (capturedExamples.length > 0) {
       const outputPath = path.join(__dirname, '../../../docs/examples/connection-tokens-examples.json');
       saveExamples(capturedExamples, outputPath);
@@ -57,9 +53,6 @@ describe('Pairing Flow', () => {
         for (const t of testTokens) {
           await makeRequest(replaceVariables(authConfig('DELETE', `/auth/connection-tokens/${t.id}`), testVariables)).catch(() => {});
         }
-        if (testTokens.length > 0) {
-          console.log(`  ✓ Deleted ${testTokens.length} test connection token(s) for ${pairedClientId}`);
-        }
       }
 
       // Delete the KnownClient row created by pairing with worldId='test-world-integration'
@@ -68,7 +61,6 @@ describe('Pairing Flow', () => {
         const testClient = clientListRes.data.clients.find((c: any) => c.clientId === pairedClientId);
         if (testClient?.id) {
           await makeRequest(replaceVariables(authConfig('DELETE', `/auth/known-clients/${testClient.id}`), testVariables)).catch(() => {});
-          console.log(`  ✓ Deleted test KnownClient: ${pairedClientId} (worldId=test-world-integration)`);
         }
       }
     }
@@ -91,7 +83,7 @@ describe('Pairing Flow', () => {
   });
 
   test('POST /auth/pair with valid code returns token, clientId, and relayUrl', async () => {
-    if (!pairingCode) return;
+    requirePrecondition(pairingCode, 'the pairing code that the first test makes');
 
     const requestConfig: ApiRequestConfig = {
       url: { raw: '{{baseUrl}}/auth/pair', host: ['{{baseUrl}}'], path: ['auth', 'pair'] },
@@ -114,7 +106,7 @@ describe('Pairing Flow', () => {
     capturedExamples.push(captured);
   });
 
-  test('returned clientId is opaque format, not guessable', async () => {
+  test('the paired clientId uses the opaque fvtt_ format', async () => {
     expect(pairedClientId).toMatch(/^fvtt_/);
     expect(pairedClientId).not.toContain('foundry-'); // Not the old format
   });
@@ -132,7 +124,7 @@ describe('Pairing Flow', () => {
   });
 
   test('POST /auth/pair with used code returns 410', async () => {
-    if (!pairingCode) return;
+    requirePrecondition(pairingCode, 'the pairing code that the first test makes');
 
     const config: ApiRequestConfig = {
       url: { raw: '{{baseUrl}}/auth/pair', host: ['{{baseUrl}}'], path: ['auth', 'pair'] },
@@ -158,9 +150,10 @@ describe('Connection Token Management', () => {
     expect(captured.response.data).toHaveProperty('tokens');
     expect(Array.isArray(captured.response.data.tokens)).toBe(true);
 
-    // Tokens should never contain raw token values
+    // The list must never carry the raw token or its hash.
     for (const token of captured.response.data.tokens) {
       expect(token).not.toHaveProperty('tokenHash');
+      expect(token).not.toHaveProperty('token');
       expect(token).toHaveProperty('id');
       expect(token).toHaveProperty('name');
     }
@@ -169,20 +162,19 @@ describe('Connection Token Management', () => {
   });
 
   test('connection token cannot be used as X-API-Key header (401)', async () => {
-    // Generate a new pairing and get a token
     const codeResponse = await makeRequest(replaceVariables(authConfig('POST', '/auth/connection-tokens'), testVariables));
-    if (codeResponse.status !== 201) return;
+    expect(codeResponse.status).toBe(201);
 
     const pairResponse = await makeRequest(replaceVariables({
       url: { raw: '{{baseUrl}}/auth/pair', host: ['{{baseUrl}}'], path: ['auth', 'pair'] },
       method: 'POST',
       body: { mode: 'raw', raw: JSON.stringify({ code: codeResponse.data.code, worldId: 'test-world-integration', worldTitle: 'Test World' }) },
     }, testVariables));
-    if (pairResponse.status !== 200) return;
+    expect(pairResponse.status).toBe(200);
 
     const connToken = pairResponse.data.token;
+    expect(connToken).toHaveLength(64);
 
-    // Try using connection token as HTTP API key — should fail
     const apiResponse = await makeRequest(replaceVariables({
       url: { raw: '{{baseUrl}}/world-info', host: ['{{baseUrl}}'], path: ['world-info'] },
       method: 'GET',

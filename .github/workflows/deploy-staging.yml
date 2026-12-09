@@ -17,13 +17,15 @@ jobs:
     environment: staging
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
 
       - name: Setup Fly CLI
-        uses: superfly/flyctl-actions/setup-flyctl@master
+        uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
 
       - name: Deploy to Fly.io Staging
-        run: flyctl deploy --config fly.staging.toml --remote-only
+        run: flyctl deploy --config fly.staging.toml --remote-only --build-arg VERSION=$(git describe --tags --always)
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 

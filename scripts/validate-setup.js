@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
 /**
- * @file validate-setup.js
- * @description Validates your test environment setup before running tests
+ * Checks .env.test, the relay and every configured Foundry before a run, so a
+ * missing variable costs a second rather than a suite full of failures.
  */
 
 const fs = require('fs');
@@ -11,7 +11,6 @@ const path = require('path');
 async function validateSetup() {
   console.log('Validating Foundry REST API Test Setup...\n');
 
-  // Check for .env.test file
   const envPath = path.join(process.cwd(), '.env.test');
   if (!fs.existsSync(envPath)) {
     console.error('Missing .env.test file');
@@ -20,11 +19,11 @@ async function validateSetup() {
   }
   console.log('Found .env.test file');
 
-  // Load environment variables
   require('dotenv').config({ path: envPath });
 
-  // Validate required environment variables
-  const required = ['TEST_BASE_URL', 'TEST_API_KEY'];
+  // TEST_API_KEY is optional: without it the run registers an account of its
+  // own (see .env.test.example).
+  const required = ['TEST_BASE_URL'];
   for (const env of required) {
     if (!process.env[env]) {
       console.error(`Missing required environment variable: ${env}`);
@@ -33,7 +32,6 @@ async function validateSetup() {
   }
   console.log('Required environment variables present');
 
-  // Check authentication credentials
   const username = process.env.FOUNDRY_USERNAME;
   const password = process.env.FOUNDRY_PASSWORD;
   
@@ -47,7 +45,6 @@ async function validateSetup() {
   }
   console.log(`Foundry credentials configured for user: ${username}`);
 
-  // Check for Foundry instance URLs
   const foundryUrls = [];
   for (const [key, value] of Object.entries(process.env)) {
     if (key.startsWith('FOUNDRY_V') && key.endsWith('_URL')) {
@@ -69,7 +66,6 @@ async function validateSetup() {
     console.log(`      World: ${worldName}${!process.env[worldKey] ? ' (using default)' : ''}`);
   });
 
-  // Test relay server connection
   console.log('\nTesting relay server connection...');
   try {
     const response = await fetch(`${process.env.TEST_BASE_URL}/api/status`);
@@ -87,7 +83,6 @@ async function validateSetup() {
     process.exit(1);
   }
 
-  // Test Foundry instances
   console.log('\nTesting Foundry instances...');
   for (const { version, url } of foundryUrls) {
     try {
@@ -106,7 +101,9 @@ async function validateSetup() {
     }
   }
 
-  // Test authentication to relay
+  if (!process.env.TEST_API_KEY) {
+    console.log('\nNo TEST_API_KEY: the run registers its own account, thus there is no key to test.');
+  } else {
   console.log('\nTesting API authentication...');
   try {
     const response = await fetch(`${process.env.TEST_BASE_URL}/clients`, {
@@ -126,6 +123,7 @@ async function validateSetup() {
   } catch (error) {
     console.error('Error testing API authentication:', error.message);
   }
+  }
 
   console.log('\nSetup validation complete!');
   console.log('\nNext steps for testing:');
@@ -141,7 +139,6 @@ async function validateSetup() {
   });
 }
 
-// Add fetch polyfill for older Node.js versions
 if (!global.fetch) {
   global.fetch = require('node-fetch');
 }

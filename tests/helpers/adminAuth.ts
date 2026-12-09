@@ -8,6 +8,7 @@
 import axios, { AxiosRequestConfig, Method } from 'axios';
 import { testVariables } from './testVariables';
 import { getGlobalVariable, setGlobalVariable } from './globalVariables';
+import { describeWhen } from './skips';
 
 export interface AdminSession {
   cookie: string; // raw Cookie header value (e.g. "__Host-admin_token=...")
@@ -28,15 +29,15 @@ export interface AdminResponse<T = any> {
   headers: any;
 }
 
-// Module-level session cache. Shared across all test files in the same Jest process.
-// This prevents repeated login calls from exhausting the admin rate limit.
+// Session cache for one test file. Jest gives each file its own module
+// registry, thus each admin suite logs in one time and no cache crosses files.
 let _cachedSession: AdminSession | null = null;
 
 /**
  * Log in as the configured admin and return a session (cookie + CSRF).
  * By default returns a cached session if one exists. Pass { fresh: true } to
  * force a new login (required for logout / session-invalidation tests).
- * Throws if login fails — tests should call this in a beforeAll/beforeEach.
+ * Throws if login fails. Tests should call this in a beforeAll/beforeEach.
  */
 export async function adminLogin(
   email: string = testVariables.adminEmail,
@@ -51,7 +52,8 @@ export async function adminLogin(
   }
   // If the configured admin credentials already failed once this run, fail fast
   // instead of re-attempting: repeated failures from every admin test file would
-  // trip the server's 15-minute admin-login IP lockout (and 429 everything).
+  // trip the server's 15-minute admin-login rate limit (ADMIN_LOGIN_RATE_LIMIT),
+  // which gives 429 to every login.
   // The marker lives in the global-vars file so it spans test files.
   const usingDefaultCreds = email === testVariables.adminEmail && password === testVariables.adminPassword;
   if (usingDefaultCreds) {
@@ -59,7 +61,7 @@ export async function adminLogin(
     if (priorFailure) {
       throw new Error(
         `Admin login previously failed this run (${priorFailure}); skipping further attempts ` +
-        'to avoid the admin-login IP lockout. Fix TEST_ADMIN_EMAIL/TEST_ADMIN_PASSWORD or set TEST_SKIP_ADMIN=true.'
+        'to avoid the 15-minute admin-login rate limit (ADMIN_LOGIN_RATE_LIMIT). Fix TEST_ADMIN_EMAIL/TEST_ADMIN_PASSWORD or set TEST_SKIP_ADMIN=true.'
       );
     }
   }
@@ -140,7 +142,7 @@ export async function makeAdminRequest<T = any>(
 }
 
 /**
- * Log out — invalidates the cookie via /admin/auth/logout.
+ * Log out and invalidate the cookie via /admin/auth/logout.
  * Clears the module-level session cache if the logged-out session was the cached one.
  */
 export async function adminLogout(session: AdminSession): Promise<void> {
@@ -159,4 +161,15 @@ export async function adminLogout(session: AdminSession): Promise<void> {
       timeout: 30000,
     }
   );
+}
+
+/**
+ * `describe` for an admin suite. The suite is skipped, and the skip recorded,
+ * when the admin credentials are not set or TEST_SKIP_ADMIN is `true`.
+ */
+export function describeAdmin(name: string, fn: () => void): void {
+  const enabled = testVariables.adminEmail !== '' && testVariables.adminPassword !== ''
+    && process.env.TEST_SKIP_ADMIN !== 'true';
+  describeWhen(enabled, name,
+    'admin credentials not configured (TEST_ADMIN_EMAIL/PASSWORD) or TEST_SKIP_ADMIN=true')(name, fn);
 }

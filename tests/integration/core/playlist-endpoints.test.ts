@@ -1,5 +1,4 @@
 /**
- * @file playlist-endpoints.test.ts
  * @description Playlist Control Endpoint Tests
  * @endpoints GET /playlists, POST /playlist/play, POST /playlist/stop,
  *            POST /playlist/next, POST /playlist/volume, POST /play-sound,
@@ -28,12 +27,8 @@ describe('Playlist Control', () => {
 
   forEachVersion((version, getClientId) => {
 
-    // ═══════════════════════════════════════════
-    // Setup: Create a test playlist with a sound
-    // ═══════════════════════════════════════════
-
     describe(`Setup: Create test playlist (v${version})`, () => {
-      test('POST /create - Create test playlist with embedded sound', async () => {
+      test('setup - create a test playlist with one embedded sound', async () => {
         setVariable('clientId', getClientId());
 
         const requestConfig: ApiRequestConfig = {
@@ -77,16 +72,11 @@ describe('Playlist Control', () => {
 
         setGlobalVariable(version, 'testPlaylistName', TEST_PLAYLIST_NAME);
         setGlobalVariable(version, 'testPlaylistUuid', response.data.uuid);
-        console.log(`  ✓ Created test playlist: ${response.data.uuid}`);
       }, 30000);
     });
 
-    // ═══════════════════════════════════════════
-    // GET /playlists
-    // ═══════════════════════════════════════════
-
     describe(`GET /playlists (v${version})`, () => {
-      test('GET /playlists - list all playlists', async () => {
+      test('lists the playlists and includes the test playlist', async () => {
         setVariable('clientId', getClientId());
 
         const requestConfig: ApiRequestConfig = {
@@ -108,19 +98,14 @@ describe('Playlist Control', () => {
         expect(data).toHaveProperty('playlists');
         expect(data.playlists).toBeInstanceOf(Array);
 
-        // Verify our test playlist appears in the list
         const testPlaylist = data.playlists.find((p: any) => p.name === TEST_PLAYLIST_NAME);
         expect(testPlaylist).toBeTruthy();
         console.log(`  Found ${data.playlists.length} playlists (including test playlist)`);
       }, 15000);
     });
 
-    // ═══════════════════════════════════════════
-    // POST /playlist/play
-    // ═══════════════════════════════════════════
-
     describe(`POST /playlist/play (v${version})`, () => {
-      test('POST /playlist/play - play a playlist by name', async () => {
+      test('play by name reports the playlist as playing', async () => {
         setVariable('clientId', getClientId());
 
         const playlistName = getGlobalVariable(version, 'testPlaylistName') as string;
@@ -154,12 +139,8 @@ describe('Playlist Control', () => {
       }, 15000);
     });
 
-    // ═══════════════════════════════════════════
-    // POST /playlist/next
-    // ═══════════════════════════════════════════
-
     describe(`POST /playlist/next (v${version})`, () => {
-      test('POST /playlist/next - skip to next track', async () => {
+      test('skips to the next track and returns the playlist', async () => {
         setVariable('clientId', getClientId());
 
         const playlistName = getGlobalVariable(version, 'testPlaylistName') as string;
@@ -192,12 +173,8 @@ describe('Playlist Control', () => {
       }, 15000);
     });
 
-    // ═══════════════════════════════════════════
-    // POST /playlist/volume
-    // ═══════════════════════════════════════════
-
     describe(`POST /playlist/volume (v${version})`, () => {
-      test('POST /playlist/volume - set playlist volume', async () => {
+      test('sets the volume and returns the playlist', async () => {
         setVariable('clientId', getClientId());
 
         const playlistName = getGlobalVariable(version, 'testPlaylistName') as string;
@@ -230,12 +207,8 @@ describe('Playlist Control', () => {
       }, 15000);
     });
 
-    // ═══════════════════════════════════════════
-    // POST /playlist/stop
-    // ═══════════════════════════════════════════
-
     describe(`POST /playlist/stop (v${version})`, () => {
-      test('POST /playlist/stop - stop a playlist by name', async () => {
+      test('stop by name reports the playlist as not playing', async () => {
         setVariable('clientId', getClientId());
 
         const playlistName = getGlobalVariable(version, 'testPlaylistName') as string;
@@ -269,12 +242,8 @@ describe('Playlist Control', () => {
       }, 15000);
     });
 
-    // ═══════════════════════════════════════════
-    // POST /play-sound
-    // ═══════════════════════════════════════════
-
     describe(`POST /play-sound (v${version})`, () => {
-      test('POST /play-sound - play a one-shot sound effect', async () => {
+      test('plays a one-shot sound and echoes its src', async () => {
         setVariable('clientId', getClientId());
 
         // sounds/dice.wav ships with every Foundry installation
@@ -308,12 +277,8 @@ describe('Playlist Control', () => {
       }, 15000);
     });
 
-    // ═══════════════════════════════════════════
-    // POST /stop-sound
-    // ═══════════════════════════════════════════
-
     describe(`POST /stop-sound (v${version})`, () => {
-      test('POST /stop-sound - stop a playing sound by src', async () => {
+      test('stops one sound by src', async () => {
         setVariable('clientId', getClientId());
 
         const requestConfig: ApiRequestConfig = {
@@ -344,7 +309,7 @@ describe('Playlist Control', () => {
         expect(captured.response.data.data).toHaveProperty('src', 'sounds/dice.wav');
       }, 15000);
 
-      test('POST /stop-sound - stop all playing sounds', async () => {
+      test('an empty body stops every sound and returns a null src', async () => {
         setVariable('clientId', getClientId());
 
         const requestConfig: ApiRequestConfig = {
@@ -374,12 +339,8 @@ describe('Playlist Control', () => {
       }, 15000);
     });
 
-    // ═══════════════════════════════════════════
-    // Cleanup: Delete test playlist
-    // ═══════════════════════════════════════════
-
     describe(`Cleanup: Delete test playlist (v${version})`, () => {
-      test('DELETE /delete - Delete test playlist', async () => {
+      test('cleanup - delete the test playlist', async () => {
         setVariable('clientId', getClientId());
 
         const playlistUuid = getGlobalVariable(version, 'testPlaylistUuid') as string;
@@ -404,7 +365,6 @@ describe('Playlist Control', () => {
 
         expect(response.status).toBe(200);
         expect(response.data.success).toBe(true);
-        console.log(`  ✓ Deleted test playlist: ${playlistUuid}`);
       }, 30000);
     });
   });

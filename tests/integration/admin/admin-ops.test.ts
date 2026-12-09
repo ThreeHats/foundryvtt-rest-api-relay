@@ -1,16 +1,12 @@
 /**
- * @file admin-ops.test.ts
- * @description Admin operational tools — feature flags, maintenance mode.
+ * @description Admin operational tools: feature flags, maintenance mode.
  * @endpoints GET /admin/api/ops/feature-flags, POST /admin/api/ops/feature-flags
  */
 
-import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
+import { test, expect, beforeAll, afterAll } from '@jest/globals';
 import axios from 'axios';
 import { testVariables } from '../../helpers/testVariables';
-import { adminLogin, makeAdminRequest, AdminSession } from '../../helpers/adminAuth';
-
-const hasAdminCredentials = testVariables.adminEmail !== '' && testVariables.adminPassword !== '';
-const describeAdmin = hasAdminCredentials && process.env.TEST_SKIP_ADMIN !== 'true' ? describe : describe.skip;
+import { adminLogin, makeAdminRequest, AdminSession, describeAdmin } from '../../helpers/adminAuth';
 
 describeAdmin('Admin Operational Tools', () => {
   let session: AdminSession;
@@ -20,7 +16,7 @@ describeAdmin('Admin Operational Tools', () => {
   });
 
   afterAll(async () => {
-    // Defensive: ensure maintenance_mode is OFF in case a test left it on
+    // Turn maintenance_mode off in case a test left it on.
     if (session) {
       await makeAdminRequest(
         {
@@ -44,7 +40,6 @@ describeAdmin('Admin Operational Tools', () => {
   });
 
   test('POST /admin/api/ops/feature-flags toggles maintenance_mode', async () => {
-    // Enable maintenance mode
     let response = await makeAdminRequest(
       {
         method: 'POST',
@@ -56,20 +51,19 @@ describeAdmin('Admin Operational Tools', () => {
     expect(response.status).toBe(200);
     expect(response.data.maintenance_mode).toBe(true);
 
-    // /api/health should still be accessible (exempt)
+    // /api/health is exempt from maintenance mode.
     const health = await axios.get(`${testVariables.baseUrl}/api/health`, {
       validateStatus: () => true,
     });
     expect(health.status).toBe(200);
 
-    // /clients should be blocked (503 maintenance)
+    // Every other route answers 503 while the mode is on.
     const clients = await axios.get(`${testVariables.baseUrl}/clients`, {
       headers: { 'x-api-key': testVariables.apiKey },
       validateStatus: () => true,
     });
     expect(clients.status).toBe(503);
 
-    // Disable maintenance mode
     response = await makeAdminRequest(
       {
         method: 'POST',

@@ -1,16 +1,16 @@
 /**
- * @file remote-request.test.ts
- * @description Tests for the relay-brokered cross-world tunnel (remote-request / remote-response).
+ * @description The relay-brokered cross-world tunnel (remote-request / remote-response).
  *
- * remote-request lets a Foundry module invoke any supported action on another world via the relay
- * tunnel. Requires the source connection token to have allowedTargetClients + remoteScopes
- * configured. API key clients always receive a "no connection token" rejection.
+ * remote-request lets a Foundry module run a supported action on another world
+ * through the relay tunnel. The source connection token must carry
+ * allowedTargetClients and remoteScopes. An API-key client is always refused.
  *
- * Full end-to-end tests (actual successful remote actions) require two Foundry module instances
- * connected with properly configured connection tokens and are skipped when unavailable.
+ * This suite has the API-key refusal only. An end-to-end test needs two
+ * Foundry modules with configured connection tokens, and no such test exists.
  */
 
 import { describe, test, expect, afterAll, afterEach } from '@jest/globals';
+import { requirePrecondition } from '../../helpers/skips';
 import { testVariables } from '../../helpers/testVariables';
 import { WsTestClient } from '../../helpers/wsClient';
 import { captureWsExample, saveWsExamples } from '../../helpers/captureWsExample';
@@ -47,12 +47,9 @@ describe('Remote-Request Cross-World Tunnel', () => {
     });
 
     describe(`remote-request validation (v${version})`, () => {
-      test('remote-request from API key client is rejected (no connection token)', async () => {
+      test('remote-request is not a valid message type on the API-key socket', async () => {
         const clientId = getClientId();
-        if (!clientId) {
-          console.log('  Skipping: no clientId available');
-          return;
-        }
+        requirePrecondition(clientId, 'a connected Foundry client for this version');
 
         const client = createClient();
         await client.connect(wsUrl, testVariables.apiKey, clientId);
@@ -65,15 +62,16 @@ describe('Remote-Request Cross-World Tunnel', () => {
           payload: {},
         }, 10000);
 
-        // API key clients cannot use remote-request — must use a module connection token
-        expect(response.type).toBe('remote-response');
-        expect(response.success).toBe(false);
-        expect(response.error).toBeDefined();
+        // remote-request is not in PendingRequestTypes, so the API-key WS
+        // surface refuses it before it can reach the tunnel handler.
+        expect(response.type).toBe('error');
+        expect(String(response.error)).toMatch(/unknown message type/i);
+        expect(String(response.error)).toContain('remote-request');
 
         capturedExamples.push(
           captureWsExample(
             'remote-request',
-            'Remote action tunnel — rejected (no module connection token)',
+            'Remote action tunnel — refused on the API-key WS surface (unknown message type)',
             {
               targetClientId: 'fvtt_target',
               action: 'entity',
@@ -84,45 +82,6 @@ describe('Remote-Request Cross-World Tunnel', () => {
             wsUrl
           )
         );
-      }, 15000);
-
-      test('remote-request missing required fields is rejected', async () => {
-        const clientId = getClientId();
-        if (!clientId) return;
-
-        const client = createClient();
-        await client.connect(wsUrl, testVariables.apiKey, clientId);
-
-        // Missing targetClientId and action
-        const response = await client.sendAndWait({
-          type: 'remote-request',
-          requestId: 'test-missing-fields-1',
-          payload: {},
-        }, 10000);
-
-        expect(response.type).toBe('remote-response');
-        expect(response.success).toBe(false);
-        expect(response.error).toBeDefined();
-      }, 15000);
-
-      test('remote-request missing action is rejected', async () => {
-        const clientId = getClientId();
-        if (!clientId) return;
-
-        const client = createClient();
-        await client.connect(wsUrl, testVariables.apiKey, clientId);
-
-        const response = await client.sendAndWait({
-          type: 'remote-request',
-          requestId: 'test-missing-action-1',
-          targetClientId: 'fvtt_target',
-          // action intentionally missing
-          payload: {},
-        }, 10000);
-
-        expect(response.type).toBe('remote-response');
-        expect(response.success).toBe(false);
-        expect(response.error).toBeDefined();
       }, 15000);
     });
   });

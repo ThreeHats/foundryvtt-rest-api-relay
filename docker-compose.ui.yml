@@ -1,0 +1,14 @@
+# Publishes the Foundry UI on a host port so a running test stack can be driven
+# by hand. Not part of the default stack: the relay reaches Foundry over the
+# Docker network, and publishing 30000 unconditionally would collide with a
+# native Foundry on the host.
+#
+# Used via COMPOSE_EXTRA_FILE, together with COMPOSE_PROJECT_NAME so several
+# majors can run side by side:
+#
+#   COMPOSE_PROJECT_NAME=fvtt13 RELAY_HOST_PORT=3013 FOUNDRY_HOST_PORT=30013 \
+#   COMPOSE_EXTRA_FILE=docker-compose.ui.yml KEEP_RUNNING=1 scripts/test-docker.sh 13
+services:
+  foundry:
+    ports:
+      - "127.0.0.1:${FOUNDRY_HOST_PORT:?Set FOUNDRY_HOST_PORT to publish the Foundry UI}:30000"

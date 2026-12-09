@@ -1,0 +1,91 @@
+# Billing test environment: Postgres and the relay, with no Foundry.
+# Used by scripts/test-billing.sh. Do not start it manually.
+#
+# The billing tests (tests/billing) send signed Stripe events to the relay
+# webhook and read the result from the relay API. They need no Foundry world,
+# thus this stack is much smaller than docker-compose.test.yml.
+#
+# Environment variables (scripts/test-billing.sh sets them):
+#   STRIPE_SECRET_KEY           - a Stripe TEST key, or the dummy value sk_test_dummy
+#   STRIPE_WEBHOOK_SECRET       - a random value. The tests sign their events with it
+#   STRIPE_PRICE_ID             - the price for the checkout route
+#   CREDENTIALS_ENCRYPTION_KEY  - AES-256 key of the relay
+#   ADMIN_JWT_SECRET            - JWT signing secret of the relay admin
+#   ADMIN_EMAIL, ADMIN_PASSWORD - the admin account that the relay makes at start
+#   RELAY_HOST_PORT             - host port of the relay (default 3011)
+
+name: fvtt-relay-billing
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      - POSTGRES_DB=relay_billing
+      - POSTGRES_USER=relay
+      - POSTGRES_PASSWORD=relay
+      - PGDATA=/var/lib/postgresql/data/pgdata
+    # No host port. The relay uses the Docker network, and the tests use
+    # `docker compose exec db psql`.
+    volumes:
+      - billing-db-data:/var/lib/postgresql/data
+    healthcheck:
+      # pg_isready can report ready during initdb, thus the probe also runs a
+      # query against the database.
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -q -U $${POSTGRES_USER} -d $${POSTGRES_DB} && psql -q -U $${POSTGRES_USER} -d $${POSTGRES_DB} -tAc 'SELECT 1' > /dev/null",
+        ]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 5s
+
+  relay:
+    build:
+      context: .
+      dockerfile: go-relay/Dockerfile
+    environment:
+      - DB_TYPE=postgres
+      - DATABASE_URL=postgres://relay:relay@db:5432/relay_billing?sslmode=disable
+      - APP_ENV=test
+      - CREDENTIALS_ENCRYPTION_KEY
+      - ADMIN_JWT_SECRET
+      # The admin account lets a test read the recent alerts.
+      - ADMIN_EMAIL
+      - ADMIN_PASSWORD
+      # Billing. The script accepts only a test key for STRIPE_SECRET_KEY.
+      - STRIPE_SECRET_KEY
+      - STRIPE_WEBHOOK_SECRET
+      - STRIPE_PRICE_ID
+      # The return address of a checkout session. No test opens it.
+      - FRONTEND_URL=http://localhost:${RELAY_HOST_PORT:-3011}
+      # A fixed body limit for the 413 test in tests/billing. The default of
+      # the relay is 250.
+      - MAX_JSON_BODY_SIZE_MB=1
+      # The billing tests start no headless session.
+      - ALLOW_HEADLESS=false
+      # The tests register accounts and call the API much faster than a user.
+      - MONTHLY_REQUEST_LIMIT=0
+      - PER_MINUTE_REQUEST_LIMIT=0
+      - AUTH_RATE_LIMIT=0
+      - ACCOUNT_MGMT_RATE_LIMIT=0
+      - ADMIN_LOGIN_RATE_LIMIT=0
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - billing-relay-data:/app/data
+    ports:
+      # Port 3010 is for a local development relay, thus the default is 3011.
+      - "127.0.0.1:${RELAY_HOST_PORT:-3011}:3010"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:3010/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+
+volumes:
+  billing-db-data:
+  billing-relay-data:

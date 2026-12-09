@@ -1,5 +1,4 @@
 /**
- * @file client-endpoints.test.ts
  * @description Client listing endpoint tests
  * @endpoints GET /clients
  */
@@ -9,14 +8,13 @@ import { ApiRequestConfig } from '../../helpers/apiRequest';
 import { testVariables, setVariable } from '../../helpers/testVariables';
 import { captureExample, saveExamples } from '../../helpers/captureExample';
 import { forEachVersion } from '../../helpers/multiVersion';
+import { getGlobalVariable } from '../../helpers/globalVariables';
 import * as path from 'path';
 
-// Store captured examples for documentation
 const capturedExamples: any[] = [];
 
 describe('Clients', () => {
   afterAll(() => {
-    // Save captured examples for documentation
     const outputPath = path.join(__dirname, '../../../docs/examples/clients-examples.json');
     saveExamples(capturedExamples, outputPath);
     console.log(`\nSaved ${capturedExamples.length} examples to ${outputPath}`);
@@ -24,7 +22,7 @@ describe('Clients', () => {
 
   forEachVersion((version, getClientId) => {
     describe(`/clients (v${version})`, () => {
-      test('GET /clients - list connected clients', async () => {
+      test('lists connected clients with world and system fields', async () => {
         setVariable('clientId', getClientId());
 
         const requestConfig: ApiRequestConfig = {
@@ -50,14 +48,12 @@ describe('Clients', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toHaveProperty('total');
         expect(captured.response.data).toHaveProperty('clients');
         expect(Array.isArray(captured.response.data.clients)).toBe(true);
         expect(captured.response.data.total).toBeGreaterThanOrEqual(1);
 
-        // Verify client structure
         const client = captured.response.data.clients[0];
         expect(client).toHaveProperty('clientId');
         expect(client).toHaveProperty('instanceId');
@@ -69,9 +65,23 @@ describe('Clients', () => {
         expect(client).toHaveProperty('systemId');
         expect(client).toHaveProperty('systemTitle');
         expect(client).toHaveProperty('systemVersion');
+
+        // This version's clientId must be in the list, and must report the
+        // worldId the session stored at startup. A stale or cross-wired
+        // clientId (another version's world answers) fails here, and not in a
+        // later suite.
+        const ownClientId = getClientId();
+        const ownClient = captured.response.data.clients.find(
+          (c: any) => c.clientId === ownClientId
+        );
+        expect(ownClient).toBeDefined();
+        const expectedWorldId = getGlobalVariable(version, 'worldId');
+        if (expectedWorldId) {
+          expect(ownClient.worldId).toBe(expectedWorldId);
+        }
       });
 
-      test('GET /clients - unauthorized without API key', async () => {
+      test('401 without an API key', async () => {
         const requestConfig: ApiRequestConfig = {
           url: {
             raw: '{{baseUrl}}/clients',

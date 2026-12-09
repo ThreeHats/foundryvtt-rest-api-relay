@@ -1,7 +1,9 @@
 /**
- * API Request Helper for Tests
- * Provides a clean interface for making API requests with full visibility of request structure
- * Easy to convert to documentation examples in different languages
+ * The request shape every suite uses.
+ *
+ * URL, query, headers and body stay separate rather than pre-joined, because
+ * captureExample renders the same object into a curl, Python, JavaScript and
+ * TypeScript sample. A hand-built URL string could not be taken apart again.
  */
 
 import axios, { AxiosRequestConfig, Method } from 'axios';
@@ -28,7 +30,7 @@ export interface ApiRequestConfig {
     mode: 'raw';
     raw?: string;
   };
-  data?: any; // Alternative to body for direct data
+  data?: any; // Send an object as-is, instead of body.raw
 }
 
 export interface ApiResponse<T = any> {
@@ -39,20 +41,15 @@ export interface ApiResponse<T = any> {
   config: AxiosRequestConfig;
 }
 
-/**
- * Make an API request using the a config structure
- */
+/** Send the request. Any status resolves; nothing here throws on 4xx or 5xx. */
 export async function makeRequest(config: ApiRequestConfig): Promise<ApiResponse> {
-  // Use the raw URL which should already have variables replaced
   let fullUrl = config.url.raw;
   
-  // If config has query params, append them properly
   if (config.url.query && config.url.query.length > 0) {
     try {
       const url = new URL(fullUrl);
       const activeParams = config.url.query.filter(q => !q.disabled);
       
-      // Only modify URL if there are active params
       if (activeParams.length > 0) {
         activeParams.forEach(q => {
           url.searchParams.append(q.key, q.value);
@@ -60,7 +57,7 @@ export async function makeRequest(config: ApiRequestConfig): Promise<ApiResponse
         fullUrl = url.toString();
       }
     } catch (error) {
-      // If URL parsing fails (e.g., relative URL), fall back to manual construction
+      // A relative URL: URL() cannot parse it, so append by hand.
       const activeParams = config.url.query.filter(q => !q.disabled);
       if (activeParams.length > 0) {
         const separator = fullUrl.includes('?') ? '&' : '?';
@@ -72,7 +69,6 @@ export async function makeRequest(config: ApiRequestConfig): Promise<ApiResponse
     }
   }
 
-  // Build headers
   const headers: Record<string, string> = {};
   if (config.header) {
     config.header.forEach(h => {
@@ -80,7 +76,6 @@ export async function makeRequest(config: ApiRequestConfig): Promise<ApiResponse
     });
   }
 
-  // Build request body
   let data: any = undefined;
   if (config.body?.mode === 'raw' && config.body.raw) {
     try {
@@ -92,14 +87,13 @@ export async function makeRequest(config: ApiRequestConfig): Promise<ApiResponse
     data = config.data;
   }
 
-  // Make request
   const axiosConfig: AxiosRequestConfig = {
     url: fullUrl,
     method: config.method,
     headers,
     data,
     timeout: 120000,
-    validateStatus: () => true // Don't throw on any status code
+    validateStatus: () => true // Suites assert on the status, so never throw
   };
 
   const response = await axios.request(axiosConfig);
@@ -113,16 +107,11 @@ export async function makeRequest(config: ApiRequestConfig): Promise<ApiResponse
   };
 }
 
-/**
- * Escape regex metacharacters in a string
- */
 function escapeRegex(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/**
- * Replace variables in a config object
- */
+/** Substitute every `{{name}}` placeholder in the config. */
 export function replaceVariables(
   config: ApiRequestConfig, 
   variables: Record<string, string>

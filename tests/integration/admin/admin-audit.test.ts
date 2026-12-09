@@ -1,16 +1,12 @@
 /**
- * @file admin-audit.test.ts
  * @description Admin audit log query endpoint.
  * @endpoints GET /admin/api/audit-logs
  */
 
-import { describe, test, expect, beforeAll } from '@jest/globals';
+import { test, expect, beforeAll } from '@jest/globals';
 import axios from 'axios';
 import { testVariables } from '../../helpers/testVariables';
-import { adminLogin, makeAdminRequest, AdminSession } from '../../helpers/adminAuth';
-
-const hasAdminCredentials = testVariables.adminEmail !== '' && testVariables.adminPassword !== '';
-const describeAdmin = hasAdminCredentials && process.env.TEST_SKIP_ADMIN !== 'true' ? describe : describe.skip;
+import { adminLogin, makeAdminRequest, AdminSession, describeAdmin } from '../../helpers/adminAuth';
 
 describeAdmin('Admin Audit Log', () => {
   let session: AdminSession;
@@ -42,7 +38,7 @@ describeAdmin('Admin Audit Log', () => {
   });
 
   test('login from this test session creates an admin.login audit entry', async () => {
-    // We just logged in via beforeAll. Filter for admin.login.
+    // beforeAll logged in, thus the entry must be there.
     const response = await makeAdminRequest(
       { method: 'GET', path: '/admin/api/audit-logs', query: { action: 'admin.login', limit: 5 } },
       session
@@ -51,12 +47,11 @@ describeAdmin('Admin Audit Log', () => {
     expect(response.data.entries.length).toBeGreaterThan(0);
     const entry = response.data.entries[0];
     expect(entry.action).toBe('admin.login');
-    // Sensitive content checks
     const entryStr = JSON.stringify(entry);
     expect(entryStr).not.toContain(testVariables.adminPassword);
   });
 
-  test('filter by adminUserId works', async () => {
+  test("the adminUserId filter returns only that admin's entries", async () => {
     const me = await makeAdminRequest({ method: 'GET', path: '/admin/auth/me' }, session);
     expect(me.status).toBe(200);
     const myId = me.data.id;
@@ -78,7 +73,7 @@ describeAdmin('Admin Audit Log', () => {
     expect(response.status).toBe(200);
     const bodyStr = JSON.stringify(response.data);
     expect(bodyStr).not.toContain(testVariables.adminPassword);
-    // Should not contain full API keys
+    // A short test key would match too much of the body to mean anything.
     if (testVariables.apiKey.length >= 16) {
       expect(bodyStr).not.toContain(testVariables.apiKey);
     }

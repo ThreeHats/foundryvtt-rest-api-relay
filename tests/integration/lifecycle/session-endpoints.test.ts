@@ -1,7 +1,5 @@
 /**
- * @file session-endpoints.test.ts
- * @generated Partially auto-generated from route docstrings
- * @description Session Authentication and Management Tests
+ * @description Handshake, start and read-back of a headless Foundry session.
  * @endpoints POST /session-handshake, POST /start-session, GET /session
  */
 
@@ -11,26 +9,29 @@ import { testVariables, setVariable } from '../../helpers/testVariables';
 import { captureExample, saveExamples } from '../../helpers/captureExample';
 import { forEachVersion, getConfiguredVersions } from '../../helpers/multiVersion';
 import { setGlobalVariable } from '../../helpers/globalVariables';
+import { reportFoundryBuild } from '../../helpers/foundryBuild';
+import { seedDice } from '../../helpers/seedDice';
+import { requirePrecondition } from '../../helpers/skips';
 import * as path from 'path';
 import crypto from 'crypto';
 
-// Skip session tests when using existing sessions
 const useExistingSession = process.env.USE_EXISTING_SESSION === 'true';
 
-// Store captured examples for documentation
 const capturedExamples: any[] = [];
 
-// Store handshake data per version for use across tests
 const handshakeData: Record<string, { token: string; publicKey: string; nonce: string }> = {};
 
-const describeOrSkip = useExistingSession ? describe.skip : describe;
+// USE_EXISTING_SESSION picks one of two flows. Each mode defines only its own
+// block, thus the other block is not a skip.
+function describeInMode(existingSession: boolean, name: string, fn: () => void): void {
+  if (useExistingSession === existingSession) describe(name, fn);
+}
 
-// In existing-session mode the /start-session flow below is skipped, so the
+// In existing-session mode the /start-session flow below does not run, so the
 // global variables it normally captures (systemId, worldId, foundryVersion)
-// are never set — and system-gated suites (e.g. dnd5e) would silently skip.
+// are never set, and system-gated suites (e.g. dnd5e) would silently skip.
 // Resolve them from GET /clients by matching each version's TEST_CLIENT_ID.
-const describeExistingSessionOnly = useExistingSession ? describe : describe.skip;
-describeExistingSessionOnly('Existing-session metadata bootstrap', () => {
+describeInMode(true, 'Existing-session metadata bootstrap', () => {
   test('GET /clients resolves systemId/worldId for configured clientIds', async () => {
     const response = await makeRequest({
       url: {
@@ -63,6 +64,7 @@ describeExistingSessionOnly('Existing-session metadata bootstrap', () => {
       }
       if (match.foundryVersion) {
         setGlobalVariable(version, 'foundryVersion', match.foundryVersion);
+        reportFoundryBuild(version);
       }
     }
   });
@@ -232,9 +234,8 @@ curl -X POST 'http://localhost:3010/session-handshake' \\
   };
 }
 
-describeOrSkip('Session', () => {
+describeInMode(false, 'Session', () => {
   afterAll(() => {
-    // Save captured examples for documentation
     const outputPath = path.join(__dirname, '../../../docs/examples/session-examples.json');
     saveExamples(capturedExamples, outputPath);
     console.log(`\nSaved ${capturedExamples.length} examples to ${outputPath}`);
@@ -242,8 +243,7 @@ describeOrSkip('Session', () => {
 
   forEachVersion((version, getClientId) => {
     describe(`/session-handshake (v${version})`, () => {
-      test('POST /session-handshake', async () => {
-        // Get version-specific Foundry connection details from env
+      test('returns a handshake token, public key and nonce', async () => {
         const foundryUrl = process.env[`FOUNDRY_V${version}_URL`];
         if (!foundryUrl) {
           throw new Error(`FOUNDRY_V${version}_URL environment variable is required`);
@@ -251,7 +251,6 @@ describeOrSkip('Session', () => {
         const worldName = process.env[`FOUNDRY_V${version}_WORLD`] || process.env.TEST_DEFAULT_WORLD || 'test-world';
         const username = process.env.FOUNDRY_USERNAME || 'testuser';
         
-        // Request configuration
         const requestConfig: ApiRequestConfig = {
           url: {
             raw: '{{baseUrl}}/session-handshake',
@@ -267,22 +266,19 @@ describeOrSkip('Session', () => {
           ]
       };
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
           '/session-handshake'
         );
-        // Skip capturing this example for documentation since we cover it in the start-session example
-        // capturedExamples.push(captured);
+        // Not captured for the docs: the /start-session example covers this call.
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data.token).toBeTruthy();
         expect(captured.response.data.publicKey).toBeTruthy();
         expect(captured.response.data.nonce).toBeTruthy();
 
-        // Store handshake data for use in start-session test
+        // The start-session test below reads this.
         handshakeData[version] = {
           token: captured.response.data.token,
           publicKey: captured.response.data.publicKey,
@@ -292,12 +288,11 @@ describeOrSkip('Session', () => {
     });
 
     describe(`/start-session (v${version})`, () => {
-      test('POST /start-session', async () => {
-        // Ensure we have handshake data from previous test
+      test('starts a headless session and stores its clientId', async () => {
+        // The handshake test above fills this.
         const hs = handshakeData[version];
         expect(hs).toBeTruthy();
         
-        // Encrypt password with nonce using RSA-OAEP.
         // ?? not || so an explicitly empty FOUNDRY_PASSWORD (passwordless GM) is sent as-is.
         const password = process.env.FOUNDRY_PASSWORD ?? 'password';
         const payload = JSON.stringify({ password, nonce: hs.nonce });
@@ -306,7 +301,6 @@ describeOrSkip('Session', () => {
           Buffer.from(payload, 'utf8')
         ).toString('base64');
         
-        // Request configuration
         const requestConfig: ApiRequestConfig = {
           url: {
             raw: '{{baseUrl}}/start-session',
@@ -332,10 +326,8 @@ describeOrSkip('Session', () => {
         }
       };
 
-        // Custom code examples that show the full handshake + encryption flow
         const customCodeExamples = generateSessionCodeExamples();
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
@@ -344,15 +336,19 @@ describeOrSkip('Session', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data.clientId).toBeTruthy();
 
         const clientId = captured.response.data.clientId;
         const sessionId = captured.response.data.sessionId || null;
 
-        // Store session data in globalVariables for other test files
+        // Store session data in globalVariables for other test files.
+        // sessionReady is the per-version fail-fast flag: suites refuse to run
+        // (multiVersion.requireClientId throws) unless it is true, so a failed
+        // /start-session can never let later suites cross-fire into another
+        // version's world with an empty/stale clientId.
         setGlobalVariable(version, 'clientId', clientId);
+        setGlobalVariable(version, 'sessionReady', true);
         if (sessionId) {
           setGlobalVariable(version, 'sessionId', sessionId);
         }
@@ -363,15 +359,29 @@ describeOrSkip('Session', () => {
           expect(sessionId).toBeTruthy();
           console.log(`Stored clientId=${clientId} and sessionId=${sessionId} for v${version}`);
         }
-      }, 90000); // Extended timeout for headless startup
+      }, 90000); // headless Foundry needs time to start
+    });
+
+    describe(`dice seeding (v${version})`, () => {
+      // Runs here because the session exists by now and nothing has rolled
+      // yet. roll-endpoints is 9 files later, and seeding after the first
+      // roll would leave that roll's captured example varying between runs.
+      test('rolls are made reproducible for this world', async () => {
+        const first = await seedDice(getClientId());
+        requirePrecondition(
+          first !== null,
+          `dice seeding on v${version} — /execute-js must be reachable with the ` +
+          `execute-js scope, or every captured roll result varies between runs`
+        );
+        expect(first).toBeGreaterThanOrEqual(0);
+        expect(first).toBeLessThan(1);
+      });
     });
 
     describe(`/session (v${version})`, () => {
-      test('GET /session', async () => {
-        // Set clientId for this version
+      test('lists at least one active session', async () => {
         setVariable('clientId', getClientId());
         
-        // Request configuration
         const requestConfig: ApiRequestConfig = {
           url: {
             raw: '{{baseUrl}}/session',
@@ -388,7 +398,6 @@ describeOrSkip('Session', () => {
           ]
       };
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
@@ -396,15 +405,17 @@ describeOrSkip('Session', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data.activeSessions).toBeTruthy();
         expect(captured.response.data.activeSessions.length).toBeGreaterThan(0);
         
-        // Store client details (systemId, etc.) for use by other tests
+        // Store client details (systemId, etc.) for use by other tests.
+        // Match on clientId: a multi-version run has one session per major, and
+        // sessions[0] would then attribute another major's world to this one.
         const sessions = captured.response.data.activeSessions;
         if (sessions && sessions.length > 0) {
-          const session = sessions[0];
+          const session = sessions.find((s: any) => s.clientId === getClientId());
+          requirePrecondition(session, `an active session for clientId ${getClientId()}`);
           if (session.systemId) {
             setGlobalVariable(version, 'systemId', session.systemId);
             console.log(`✅ Stored systemId=${session.systemId} for v${version}`);
@@ -414,6 +425,9 @@ describeOrSkip('Session', () => {
           }
           if (session.foundryVersion) {
             setGlobalVariable(version, 'foundryVersion', session.foundryVersion);
+            // Before any cell is written this run, so the drift check still
+            // compares against the committed captures.
+            reportFoundryBuild(version);
           }
         }
       });

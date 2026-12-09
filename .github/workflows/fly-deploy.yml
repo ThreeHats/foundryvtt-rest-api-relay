@@ -2,154 +2,147 @@
 
 name: Deploy and Release
 
+# Only a release tag X.Y.Z (digits only) deploys. A tag filter is a glob, not
+# a regular expression: "+" repeats the character class before it, and "."
+# is a literal dot. A pre-release tag such as 4.0.0-rc.1 does not match.
 on:
   push:
     tags:
-      - '*.*.*'
+      - '[0-9]+.[0-9]+.[0-9]+'
 
+# The release step uses GH_PAT and the image goes to Docker Hub, thus the
+# job token needs no write permission.
 permissions:
-  contents: write
-  discussions: write
-  packages: write
+  contents: read
 
 jobs:
+  # A second guard for the tag form. If the filter above changes and lets a
+  # different tag through, this job fails, and the two jobs below do not run.
+  check-tag:
+    name: Check the release tag
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse a tag that is not X.Y.Z
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! printf '%s\n' "$TAG" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "The tag '$TAG' is not a release tag of the form X.Y.Z. No deploy." >&2
+            exit 1
+          fi
+
+  # The same checks as a push to main, on the tagged commit. A tag can point
+  # to a commit that CI did not check, or that failed CI.
+  ci:
+    name: CI
+    needs: check-tag
+    uses: ./.github/workflows/ci.yml
+
   deploy:
     name: Deploy and Release
+    needs: [check-tag, ci]
     runs-on: ubuntu-latest
     concurrency: deploy-group
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: false
 
-      - name: Extract tag version number
-        id: get_version
-        uses: battila7/get-version-action@v2
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go-relay/go.mod
 
-      # Generate release notes BEFORE any branch switching or commits
-      # This ensures we capture all commits between tags, not just the version bump
+      # Release notes hold all commits between the previous tag and this tag
       - name: Generate Release Notes
-        id: generate_notes
-        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          REPOSITORY: ${{ github.repository }}
         run: |
           # Get previous tag by version sort (not git ancestry, which breaks with merge commits)
           CURRENT_TAG=${GITHUB_REF#refs/tags/}
-          PREVIOUS_TAG=$(git tag --sort=-v:refname | grep -v "^${CURRENT_TAG}$" | head -1)
+          PREVIOUS_TAG=$(git tag --sort=-v:refname | grep -vxF -- "$CURRENT_TAG" | head -1)
 
           # If no previous tag, get all commits; otherwise get commits between tags
           # Filter out [skip ci] commits (version bump noise from previous releases)
-          if [ -z "$PREVIOUS_TAG" ]; then
-            COMMITS=$(git log --pretty=format:"- [%s](https://github.com/${{ github.repository }}/commit/%H)" --reverse --grep='\[skip ci\]' --invert-grep)
-          else
-            COMMITS=$(git log --pretty=format:"- [%s](https://github.com/${{ github.repository }}/commit/%H)" ${PREVIOUS_TAG}..HEAD --reverse --grep='\[skip ci\]' --invert-grep)
-          fi
-          
-          # Format release notes
-          FORMATTED_NOTES="## Changes\n${COMMITS}"
-          echo "RELEASE_NOTES<<EOF" >> $GITHUB_ENV
-          echo -e "${FORMATTED_NOTES}" >> $GITHUB_ENV
-          echo "EOF" >> $GITHUB_ENV
+          FORMAT="- [%s](https://github.com/${REPOSITORY}/commit/%H)"
+          # A commit subject is text that a contributor controls. The notes go
+          # to a file, and never to GITHUB_ENV, thus a subject cannot set a
+          # variable for the later steps.
+          {
+            printf '%s\n' '## Changes'
+            if [ -z "$PREVIOUS_TAG" ]; then
+              git log --pretty=format:"$FORMAT" --reverse --grep='\[skip ci\]' --invert-grep
+            else
+              git log --pretty=format:"$FORMAT" "${PREVIOUS_TAG}..HEAD" --reverse --grep='\[skip ci\]' --invert-grep
+            fi
+          } > "$RUNNER_TEMP/release-notes.md"
 
-      # Update version in package.json and Go server
-      - name: Update version
-        if: startsWith(github.ref, 'refs/tags/')
-        run: |
-          VERSION=${{ steps.get_version.outputs.version }}
-          echo "Updating version to $VERSION"
-
-          # Switch to main branch first
-          git checkout main
-          git pull origin main
-
-          # Update version in all relevant files
-          jq --arg v "$VERSION" '.version = $v' package.json > package.tmp.json && mv package.tmp.json package.json
-          jq --arg v "$VERSION" '.version = $v' frontend/package.json > frontend/package.tmp.json && mv frontend/package.tmp.json frontend/package.json
-          sed -i "s/const version = .*/const version = \"$VERSION\"/" go-relay/cmd/server/main.go
-          sed -i "s/const apiVersion = .*/const apiVersion = \"$VERSION\"/" go-relay/cmd/docgen/main.go
-
-          # Regenerate OpenAPI / AsyncAPI / api-docs JSON with the new version
-          # Also regenerates docs/md/api/*.md — example injection runs inside the Docker build
-          cd go-relay && go run ./cmd/docgen/ && cd ..
-
-          # Configure git
-          git config --global user.name 'github-actions[bot]'
-          git config --global user.email 'github-actions[bot]@users.noreply.github.com'
-
-          # Commit and push changes only if something actually changed
-          git add package.json frontend/package.json go-relay/cmd/server/main.go go-relay/cmd/docgen/main.go public/openapi.json public/asyncapi.json public/api-docs.json docs/md/api/
-          if git diff --cached --quiet; then
-            echo "Version already up to date, skipping commit"
-          else
-            git commit -m "bump version to $VERSION [skip ci]"
-            git push origin main
-          fi
+      # Set the version in the generated specs from the tag. The checkout is
+      # the tag itself, and nothing goes back to main.
+      - name: Generate API specs
+        run: cd go-relay && go run ./cmd/docgen/
+        env:
+          API_VERSION: ${{ github.ref_name }}
 
       # Set up Docker Buildx
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v2
+        uses: docker/setup-buildx-action@885d1462b80bc1c1c7f0b00334ad271f09369c55 # v2.10.0
 
       # Login to Docker Hub
       - name: Login to DockerHub
-        uses: docker/login-action@v2
+        uses: docker/login-action@465a07811f14bebb1938fbed4728c6a1ff8901fc # v2.2.0
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PAT }}
 
-      # Extract Docker tags based on event type
+      # Extract the Docker tags from the git tag
       - name: Extract Docker metadata
         id: meta
-        uses: docker/metadata-action@v4
+        uses: docker/metadata-action@818d4b7b91585d195f67373fd9cb0332e31a7175 # v4.6.0
         with:
           images: ${{ secrets.DOCKER_USERNAME }}/foundryvtt-rest-api-relay
           tags: |
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
-            type=semver,pattern={{version}},enable=${{ startsWith(github.ref, 'refs/tags/') }}
+            type=semver,pattern={{version}}
 
       # Build and push Docker image
       - name: Build and push Docker image
-        uses: docker/build-push-action@v4
+        uses: docker/build-push-action@0a97817b6ade9f46837855d676c4cca3a2471fc9 # v4.2.1
         with:
           context: .
           file: go-relay/Dockerfile
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ github.ref_name }}
 
-      # Deploy to Fly.io (always on main push, optional on tags)
+      # Deploy to Fly.io
       - name: Setup Fly CLI
-        uses: superfly/flyctl-actions/setup-flyctl@master
-        
+        uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
+
       - name: Deploy to Fly.io
-        run: flyctl deploy --remote-only
+        run: flyctl deploy --remote-only --build-arg "VERSION=$VERSION"
         env:
+          VERSION: ${{ github.ref_name }}
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
-      # Create GitHub release for tags
+      # Create the GitHub release
       - name: Create ZIP archive
-        if: startsWith(github.ref, 'refs/tags/')
         run: |
           mkdir -p release
           zip -r release/foundryvtt-rest-api-relay.zip . -x "node_modules/*" -x ".git/*" -x ".github/*" -x "go-relay/tmp/*" -x "go-relay/data/*"
 
       - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: ncipollo/release-action@v1.16.0
+        uses: ncipollo/release-action@440c8c1cb0ed28b9f43e4d1d670870f059653174 # v1.16.0
         with:
           allowUpdates: false
-          name: Release ${{ steps.get_version.outputs.version }}
+          name: Release ${{ github.ref_name }}
           draft: false
           prerelease: false
           token: ${{ secrets.GH_PAT }}
           artifacts: "./release/foundryvtt-rest-api-relay.zip"
           tag: ${{ github.ref_name }}
-          body: ${{ env.RELEASE_NOTES }}
+          bodyFile: ${{ runner.temp }}/release-notes.md
 
-      - name: Checkout wiki repository
-        uses: actions/checkout@v3
-        with:
-          repository: ${{ github.repository }}.wiki
-          path: wiki
-          token: ${{ secrets.GH_PAT }} # Personal access token with repo permissions

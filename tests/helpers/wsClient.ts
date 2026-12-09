@@ -1,3 +1,12 @@
+/**
+ * A client for the relay's own WebSocket API, /ws/api.
+ *
+ * The relay authenticates on a message, not on the URL: a token in a query
+ * string reaches proxy logs and browser history, so the socket opens
+ * unauthenticated and sends `{ type: 'auth' }` first. Only clientId, which is
+ * not a secret, travels in the URL.
+ */
+
 import WebSocket from 'ws';
 import { EventEmitter } from 'events';
 
@@ -10,11 +19,7 @@ export class WsTestClient extends EventEmitter {
   private responseHandlers = new Map<string, { resolve: (data: any) => void; reject: (err: Error) => void }>();
   private eventHandlers = new Map<string, ((data: any) => void)[]>();
 
-  /**
-   * Connect to the client-facing WebSocket endpoint
-   */
   async connect(url: string, token: string, clientId: string): Promise<any> {
-    // clientId is non-secret and may be passed in the URL; token must NOT be in the URL
     const fullUrl = clientId ? `${url}?clientId=${encodeURIComponent(clientId)}` : url;
 
     return new Promise<any>((resolve, reject) => {
@@ -27,7 +32,6 @@ export class WsTestClient extends EventEmitter {
       this.ws = new WebSocket(fullUrl);
 
       this.ws.on('open', () => {
-        // Send auth message — token must not appear in URL params
         this.ws!.send(JSON.stringify({ type: 'auth', token }));
       });
 
@@ -35,21 +39,18 @@ export class WsTestClient extends EventEmitter {
         try {
           const data = JSON.parse(typeof raw === 'string' ? raw : raw.toString('utf8'));
 
-          // Handle initial connected message
           if (data.type === 'connected') {
             isConnected = true;
             clearTimeout(timeout);
             resolve(data);
           }
 
-          // Route response to pending request
           if (data.requestId && this.responseHandlers.has(data.requestId)) {
             const handler = this.responseHandlers.get(data.requestId)!;
             this.responseHandlers.delete(data.requestId);
             handler.resolve(data);
           }
 
-          // Route events to registered handlers
           const eventTypes = ['chat-event', 'roll-event', 'hook-event', 'combat-event', 'actor-event', 'scene-event'];
           if (eventTypes.includes(data.type)) {
             const handlers = this.eventHandlers.get(data.type) || [];
@@ -58,7 +59,6 @@ export class WsTestClient extends EventEmitter {
             }
           }
 
-          // Also emit for subscribed/unsubscribed confirmations
           if (data.type === 'subscribed' || data.type === 'unsubscribed') {
             if (data.requestId && this.responseHandlers.has(data.requestId)) {
               const handler = this.responseHandlers.get(data.requestId)!;
@@ -67,7 +67,6 @@ export class WsTestClient extends EventEmitter {
             }
           }
 
-          // Error messages
           if (data.type === 'error') {
             if (data.requestId && this.responseHandlers.has(data.requestId)) {
               const handler = this.responseHandlers.get(data.requestId)!;
@@ -76,10 +75,9 @@ export class WsTestClient extends EventEmitter {
             }
           }
 
-          // Emit raw message for advanced usage
           this.emit('message', data);
         } catch {
-          // Ignore parse errors
+          // Not JSON. The suites only assert on messages that are.
         }
       });
 
@@ -90,11 +88,10 @@ export class WsTestClient extends EventEmitter {
 
       this.ws.on('close', (code, reason) => {
         clearTimeout(timeout);
-        // Reject connect() promise if auth hasn't completed yet
+        // Closed before auth landed, so connect() will never resolve.
         if (!isConnected) {
           reject(new Error(`WebSocket closed before auth completed (code: ${code}, reason: ${reason})`));
         }
-        // Reject all pending requests
         for (const [, handler] of this.responseHandlers) {
           handler.reject(new Error(`WebSocket closed (code: ${code}, reason: ${reason})`));
         }
@@ -103,9 +100,7 @@ export class WsTestClient extends EventEmitter {
     });
   }
 
-  /**
-   * Send a message and wait for the matching response
-   */
+  /** Send, then wait for the reply carrying the same requestId. */
   async sendAndWait(message: Record<string, any>, timeout = 15000): Promise<any> {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
       throw new Error('WebSocket is not connected');
@@ -135,9 +130,6 @@ export class WsTestClient extends EventEmitter {
     });
   }
 
-  /**
-   * Subscribe to an event channel
-   */
   async subscribe(
     channel: 'chat-events' | 'roll-events' | 'hooks' | 'combat-events' | 'actor-events' | 'scene-events',
     filters: Record<string, any> = {}
@@ -145,16 +137,10 @@ export class WsTestClient extends EventEmitter {
     return this.sendAndWait({ type: 'subscribe', channel, filters });
   }
 
-  /**
-   * Unsubscribe from an event channel
-   */
   async unsubscribe(channel?: string): Promise<any> {
     return this.sendAndWait({ type: 'unsubscribe', channel });
   }
 
-  /**
-   * Register a handler for event messages
-   */
   onEvent(
     eventType: 'chat-event' | 'roll-event' | 'hook-event' | 'combat-event' | 'actor-event' | 'scene-event',
     handler: (data: any) => void
@@ -165,9 +151,6 @@ export class WsTestClient extends EventEmitter {
     this.eventHandlers.get(eventType)!.push(handler);
   }
 
-  /**
-   * Send a raw message without waiting for response
-   */
   send(message: Record<string, any>): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
       throw new Error('WebSocket is not connected');
@@ -175,9 +158,6 @@ export class WsTestClient extends EventEmitter {
     this.ws.send(JSON.stringify(message));
   }
 
-  /**
-   * Close the connection
-   */
   close(): void {
     if (this.ws) {
       this.ws.close(1000, 'test complete');

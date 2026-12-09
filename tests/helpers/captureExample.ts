@@ -1,9 +1,18 @@
 /**
- * Test Response Capturer
- * This script runs tests and captures actual API responses for documentation
+ * Runs one API request, then keeps the request, the response and a code sample
+ * for each supported language. The suites collect these and write them to
+ * docs/examples, which the docs site and the drift guards both read.
+ *
+ * The capture is the live response, so it inherits the timing of the call that
+ * produced it. Where an endpoint sets off work inside the Foundry module
+ * (a chat card that renders, an effect that applies, a combat that advances),
+ * capture only after that work has landed. A capture taken straight after the
+ * call can hold a half-built document, and the file then changes on every run.
  */
 
 import { makeRequest, replaceVariables, ApiRequestConfig } from './apiRequest';
+import { attributeVersion } from './multiVersion';
+import { writeMatrixCells } from './matrixCells';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -11,6 +20,8 @@ interface CapturedExample {
   endpoint: string;
   method: string;
   description: string;
+  /** Set by captureExample; stripped before anything is written. */
+  __version?: string;
   request: {
     url: string;
     method: string;
@@ -31,13 +42,11 @@ interface CapturedExample {
 }
 
 interface CaptureOptions {
-  /** Custom code examples to use instead of auto-generated ones */
+  /** Replaces the generated samples for endpoints the generator cannot express. */
   customCodeExamples?: Partial<CapturedExample['codeExamples']>;
 }
 
-/**
- * Capture an API request and response for documentation
- */
+/** Make the request and keep it, its response and a sample in each language. */
 export async function captureExample(
   config: ApiRequestConfig,
   variables: Record<string, string>,
@@ -47,7 +56,6 @@ export async function captureExample(
   const resolvedConfig = replaceVariables(config, variables);
   const response = await makeRequest(resolvedConfig);
 
-  // Extract request details
   const request = {
     url: resolvedConfig.url.raw,
     method: resolvedConfig.method,
@@ -64,7 +72,7 @@ export async function captureExample(
     })() : undefined
   };
 
-  // Generate code examples (raw values - sanitization happens in updateDocsWithExamples)
+  // Raw values here. writeExampleSet redacts them before anything is written.
   const codeExamples = {
     javascript: options?.customCodeExamples?.javascript || generateJavaScript(resolvedConfig),
     curl: options?.customCodeExamples?.curl || generateCurl(resolvedConfig),
@@ -79,6 +87,7 @@ export async function captureExample(
     endpoint,
     method: config.method,
     description,
+    __version: attributeVersion(resolvedConfig),
     request,
     response: {
       status: response.status,
@@ -102,15 +111,12 @@ function extractEndpoint(pathInfo: any): string {
 function generateJavaScript(config: any): string {
   const method = config.method.toLowerCase();
   
-  // Extract base URL and path
   const urlMatch = config.url.raw.match(/^(https?:\/\/[^\/]+)(.*)$/);
   const baseUrl = urlMatch ? urlMatch[1] : config.url.raw;
   const path = urlMatch ? urlMatch[2].split('?')[0] : '';
   
-  // Build URL construction code
   let urlCode = `const baseUrl = '${baseUrl}';\nconst path = '${path}';`;
   
-  // Add query params if present
   if (config.url.query && config.url.query.length > 0) {
     const queryParamsCode = config.url.query
       .filter((q: any) => !q.disabled)
@@ -121,7 +127,6 @@ function generateJavaScript(config: any): string {
     urlCode += `\nconst url = \`\${baseUrl}\${path}\`;`;
   }
   
-  // Build headers, always include Content-Type if there's a body
   const headers: string[] = [];
   if (config.header && config.header.length > 0) {
     headers.push(...config.header.map((h: any) => `    '${h.key}': '${h.value}'`));
@@ -129,7 +134,6 @@ function generateJavaScript(config: any): string {
   
   let bodyStr = '';
   if (config.body?.raw) {
-    // Add Content-Type if not already present
     const hasContentType = config.header?.some((h: any) => h.key.toLowerCase() === 'content-type');
     if (!hasContentType) {
       headers.push(`    'Content-Type': 'application/json'`);
@@ -151,7 +155,6 @@ function generateJavaScript(config: any): string {
 function generateCurl(config: any): string {
   let url = config.url.raw;
   
-  // Build query string if not already in URL
   if (!url.includes('?') && config.url.query && config.url.query.length > 0) {
     const queryParams = config.url.query
       .filter((q: any) => !q.disabled)
@@ -171,7 +174,6 @@ function generateCurl(config: any): string {
   }
 
   if (config.body?.raw) {
-    // Add Content-Type if not already present
     const hasContentType = config.header?.some((h: any) => h.key.toLowerCase() === 'content-type');
     if (!hasContentType) {
       cmd += ` \\\n  -H "Content-Type: application/json"`;
@@ -191,15 +193,12 @@ function generateCurl(config: any): string {
 function generatePython(config: any): string {
   const method = config.method.toLowerCase();
   
-  // Extract base URL and path
   const urlMatch = config.url.raw.match(/^(https?:\/\/[^\/]+)(.*)$/);
   const baseUrl = urlMatch ? urlMatch[1] : config.url.raw;
   const path = urlMatch ? urlMatch[2].split('?')[0] : '';
   
-  // Build URL construction code
   let urlCode = `base_url = '${baseUrl}'\npath = '${path}'`;
   
-  // Add query params if present
   let paramsStr = '';
   if (config.url.query && config.url.query.length > 0) {
     const queryParamsCode = config.url.query
@@ -224,15 +223,14 @@ function generatePython(config: any): string {
   if (config.body?.raw) {
     try {
       const parsed = JSON.parse(config.body.raw);
-      // Convert JSON to Python syntax (true -> True, false -> False, null -> None)
+      // true/false/null are not Python literals.
       const pythonJson = JSON.stringify(parsed, null, 2)
         .replace(/\btrue\b/g, 'True')
         .replace(/\bfalse\b/g, 'False')
         .replace(/\bnull\b/g, 'None');
-      // Indent the JSON body to align with the parameter context (8 spaces base + 2 for content)
       const indentedJson = pythonJson.split('\n').map((line, i) => {
-        if (i === 0) return line; // First line stays inline with json=
-        return '    ' + line; // Indent subsequent lines to align with opening brace
+        if (i === 0) return line;
+        return '    ' + line;
       }).join('\n');
       bodyStr = `,\n    json=${indentedJson}`;
     } catch {
@@ -246,15 +244,12 @@ function generatePython(config: any): string {
 function generateTypeScript(config: any): string {
   const method = config.method.toLowerCase();
   
-  // Extract base URL and path
   const urlMatch = config.url.raw.match(/^(https?:\/\/[^\/]+)(.*)$/);
   const baseUrl = urlMatch ? urlMatch[1] : config.url.raw;
   const path = urlMatch ? urlMatch[2].split('?')[0] : '';
   
-  // Build URL construction code
   let urlCode = `const baseUrl = '${baseUrl}';\nconst path = '${path}';`;
   
-  // Add query params if present
   let paramsStr = '';
   if (config.url.query && config.url.query.length > 0) {
     const queryParamsCode = config.url.query
@@ -266,7 +261,6 @@ function generateTypeScript(config: any): string {
     urlCode += `\nconst url = \`\${baseUrl}\${path}\`;`;
   }
   
-  // Build headers, always include Content-Type if there's a body
   const headers: string[] = [];
   if (config.header && config.header.length > 0) {
     headers.push(...config.header.map((h: any) => `    '${h.key}': '${h.value}'`));
@@ -274,7 +268,6 @@ function generateTypeScript(config: any): string {
   
   let bodyStr = '';
   if (config.body?.raw) {
-    // Add Content-Type if not already present
     const hasContentType = config.header?.some((h: any) => h.key.toLowerCase() === 'content-type');
     if (!hasContentType) {
       headers.push(`    'Content-Type': 'application/json'`);
@@ -313,19 +306,16 @@ function generateTypeScript(config: any): string {
 function generateEmojicode(config: any): string {
   const method = config.method.toUpperCase();
   
-  // Extract host and port from URL
   const urlMatch = config.url.raw.match(/^https?:\/\/([^:\/]+)(?::(\d+))?(.*)$/);
   const host = urlMatch ? urlMatch[1] : 'localhost';
   const port = urlMatch && urlMatch[2] ? urlMatch[2] : '80';
   const pathOnly = urlMatch ? urlMatch[3].split('?')[0] : '/';
   
-  // Build query params section if present
   let queryParamsCode = '';
   let queryStringBuild = '';
   const queryParams = config.url.query?.filter((q: any) => !q.disabled) || [];
   
   if (queryParams.length > 0) {
-    // Build readable param declarations
     queryParamsCode = '\n  💭 Query parameters\n';
     const paramParts: string[] = [];
     for (const q of queryParams) {
@@ -333,12 +323,10 @@ function generateEmojicode(config: any): string {
       queryParamsCode += `  🔤${q.key}=${q.value}🔤 ➡️ ${varName}\n`;
       paramParts.push(`🧲${varName}🧲`);
     }
-    // Build the query string by concatenating
     queryParamsCode += `  🔤?${paramParts.join('&')}🔤 ➡️ queryString\n`;
     queryStringBuild = '🧲queryString🧲';
   }
   
-  // Build headers
   const headerLines: string[] = [];
   if (config.header && config.header.length > 0) {
     for (const h of config.header) {
@@ -346,7 +334,6 @@ function generateEmojicode(config: any): string {
     }
   }
   
-  // Build body and calculate Content-Length
   let body = '';
   let bodyCode = '';
   if (config.body?.raw) {
@@ -357,7 +344,6 @@ function generateEmojicode(config: any): string {
       body = config.body.raw;
     }
     
-    // Add Content-Type if not present
     const hasContentType = config.header?.some((h: any) => h.key.toLowerCase() === 'content-type');
     if (!hasContentType) {
       headerLines.push('Content-Type: application/json');
@@ -367,14 +353,12 @@ function generateEmojicode(config: any): string {
     bodyCode = `\n  💭 Request body\n  🔤${body}🔤 ➡️ body\n`;
   }
   
-  // Build the HTTP request parts
   const crlf = '❌r❌n';
   let headersStr = '';
   for (const header of headerLines) {
     headersStr += `${header}${crlf}`;
   }
   
-  // Construct the request - if we have query params, use string interpolation
   let requestConstruction: string;
   if (queryParams.length > 0) {
     requestConstruction = `  💭 Build HTTP request\n  🔤${method} ${pathOnly}🧲queryString🧲 HTTP/1.1${crlf}Host: ${host}:${port}${crlf}${headersStr}${crlf}${body ? '🧲body🧲' : ''}🔤 ➡️ request`;
@@ -409,16 +393,13 @@ ${requestConstruction}
 🍉`;
 }
 
-/**
- * Deduplicate examples by endpoint+method, keeping only the first successful one
- */
+/** One example per endpoint+method: the first that returned 2xx. */
 function deduplicateExamples(examples: CapturedExample[]): CapturedExample[] {
   const seen = new Map<string, CapturedExample>();
   
   for (const example of examples) {
     const key = `${example.method} ${example.endpoint}`;
     
-    // Keep first successful example (status 2xx)
     if (!seen.has(key)) {
       if (example.response.status >= 200 && example.response.status < 300) {
         seen.set(key, example);
@@ -426,7 +407,7 @@ function deduplicateExamples(examples: CapturedExample[]): CapturedExample[] {
     }
   }
   
-  // If we didn't get a successful one, fall back to first example
+  // No success for this endpoint, so show what it did return.
   for (const example of examples) {
     const key = `${example.method} ${example.endpoint}`;
     if (!seen.has(key)) {
@@ -437,31 +418,44 @@ function deduplicateExamples(examples: CapturedExample[]): CapturedExample[] {
   return Array.from(seen.values());
 }
 
-/**
- * Save captured examples to a file (deduplicates by endpoint)
- */
-export function saveExamples(examples: CapturedExample[], outputPath: string): void {
+// Redaction happens at save time, so no committed example can hold a real key,
+// token, email or private hostname. updateDocsWithExamples runs the same
+// sanitizer again; it is idempotent.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { sanitizeExampleForDocs } = require('../../scripts/shared/sanitize');
+
+/** Deduplicate, redact, write. Nothing reaches disk unsanitized. */
+function writeExampleSet(examples: CapturedExample[], outputPath: string): void {
   const dir = path.dirname(outputPath);
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
-  const deduplicated = deduplicateExamples(examples);
-  fs.writeFileSync(outputPath, JSON.stringify(deduplicated, null, 2));
+  const out = deduplicateExamples(examples).map(e => {
+    const { __version, ...rest } = e;
+    return sanitizeExampleForDocs(rest);
+  });
+  fs.writeFileSync(outputPath, JSON.stringify(out, null, 2));
 }
 
 /**
- * Append captured examples to an existing file (or create if doesn't exist)
- * Deduplicates by endpoint, preferring existing examples
+ * Save captured examples, deduplicated by endpoint and sanitized first.
+ *
+ * Writes two sets: the flat file at outputPath (one example per endpoint,
+ * first success wins, effectively the oldest version, since forEachVersion
+ * runs oldest-first), and a per-version matrix under matrix/<variant>/.
  */
+export function saveExamples(examples: CapturedExample[], outputPath: string): void {
+  writeExampleSet(examples, outputPath);
+  writeMatrixCells(examples, outputPath, writeExampleSet);
+}
+
+/** Add to what the file already holds. An existing example wins. */
 export function appendExamples(examples: CapturedExample[], outputPath: string): void {
   const existing = loadExamples(outputPath);
   const combined = [...existing, ...examples];
   saveExamples(combined, outputPath);
 }
 
-/**
- * Load captured examples from a file
- */
 export function loadExamples(inputPath: string): CapturedExample[] {
   if (!fs.existsSync(inputPath)) {
     return [];

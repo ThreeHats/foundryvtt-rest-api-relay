@@ -1,16 +1,12 @@
 /**
- * @file admin-health.test.ts
- * @description Admin extended system health endpoint.
+ * @description Admin extended system health endpoint
  * @endpoints GET /admin/api/system/health
  */
 
-import { describe, test, expect, beforeAll } from '@jest/globals';
+import { test, expect, beforeAll } from '@jest/globals';
 import axios from 'axios';
 import { testVariables } from '../../helpers/testVariables';
-import { adminLogin, makeAdminRequest, AdminSession } from '../../helpers/adminAuth';
-
-const hasAdminCredentials = testVariables.adminEmail !== '' && testVariables.adminPassword !== '';
-const describeAdmin = hasAdminCredentials && process.env.TEST_SKIP_ADMIN !== 'true' ? describe : describe.skip;
+import { adminLogin, makeAdminRequest, AdminSession, describeAdmin } from '../../helpers/adminAuth';
 
 describeAdmin('Admin System Health', () => {
   let session: AdminSession;
@@ -72,7 +68,6 @@ describeAdmin('Admin System Health', () => {
     const bodyStr = JSON.stringify(response.data);
     expect(bodyStr).not.toContain(testVariables.adminEmail);
     expect(bodyStr).not.toContain(testVariables.adminPassword);
-    // Should not contain API keys
     expect(bodyStr).not.toContain(testVariables.apiKey);
   });
 

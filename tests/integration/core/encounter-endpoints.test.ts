@@ -1,25 +1,47 @@
 /**
- * @file encounter-endpoints.test.ts
- * @generated Partially auto-generated from route docstrings
  * @description Combat Encounter Management Endpoint Tests
  * @endpoints POST /start-encounter, GET /encounters, POST /next-turn, POST /next-round, POST /last-turn, POST /last-round, POST /remove-from-encounter, POST /add-to-encounter, POST /end-encounter
  */
 
-import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
-import { ApiRequestConfig } from '../../helpers/apiRequest';
+import { describe, test, expect, afterAll } from '@jest/globals';
+import { ApiRequestConfig, makeRequest, replaceVariables } from '../../helpers/apiRequest';
 import { testVariables, setVariable } from '../../helpers/testVariables';
 import { captureExample, saveExamples } from '../../helpers/captureExample';
 import { forEachVersion, getSystemId } from '../../helpers/multiVersion';
 import { setGlobalVariable, getGlobalVariable } from '../../helpers/globalVariables';
+import { requirePrecondition } from '../../helpers/skips';
 import * as path from 'path';
 
 
-// Store captured examples for documentation
 const capturedExamples: any[] = [];
+
+function postConfig(endpoint: string, body: any, query: Array<{ key: string; value: string }> = []): ApiRequestConfig {
+  return {
+    url: {
+      raw: `{{baseUrl}}/${endpoint}`,
+      host: ['{{baseUrl}}'],
+      path: [endpoint],
+      query: [{ key: 'clientId', value: '{{clientId}}' }, ...query]
+    },
+    method: 'POST',
+    header: [
+      { key: 'x-api-key', value: '{{apiKey}}', type: 'text' },
+      { key: 'Content-Type', value: 'application/json', type: 'text' }
+    ],
+    body: { mode: 'raw', raw: JSON.stringify(body) }
+  };
+}
+
+async function endEncounter(encounterId: string): Promise<void> {
+  const response = await makeRequest(replaceVariables(
+    postConfig('end-encounter', {}, [{ key: 'encounterId', value: encounterId }]),
+    testVariables
+  ));
+  expect(response.status).toBe(200);
+}
 
 describe('Encounter', () => {
   afterAll(() => {
-    // Save captured examples for documentation
     const outputPath = path.join(__dirname, '../../../docs/examples/encounter-examples.json');
     saveExamples(capturedExamples, outputPath);
     console.log(`\nSaved ${capturedExamples.length} examples to ${outputPath}`);
@@ -27,15 +49,13 @@ describe('Encounter', () => {
 
   forEachVersion((version, getClientId) => {
     describe(`/start-encounter (v${version})`, () => {
-      test('POST /start-encounter', async () => {
-        // Set clientId for this version
+      test('starts an encounter from the selected token and returns its combatants', async () => {
         setVariable('clientId', getClientId());
 
         // Only roll initiative if the actor was created from compendium data
         // (bare type:'base' actors lack system attributes and crash on rollAll)
         const hasCompendiumActor = !!getGlobalVariable(version, 'actor_compendium_type');
 
-        // Request configuration
         const requestConfig: ApiRequestConfig = {
           url: {
             raw: '{{baseUrl}}/start-encounter',
@@ -65,7 +85,6 @@ describe('Encounter', () => {
         }
       };
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
@@ -73,7 +92,6 @@ describe('Encounter', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toHaveProperty('encounter');
         expect(captured.response.data.encounter).toHaveProperty('id');
@@ -91,26 +109,23 @@ describe('Encounter', () => {
         expect(captured.response.data.encounter.combatants[0]).toHaveProperty('hidden');
         expect(captured.response.data.encounter.combatants[0]).toHaveProperty('defeated');
 
-        // If system supports initiative (e.g., dnd5e), verify it's a number
+        // An actor built from compendium data has the system attributes that
+        // an initiative roll needs, thus the value must be a number.
         const systemId = getSystemId(version);
         if (systemId && getGlobalVariable(version, 'actor_compendium_type')) {
           const initiative = captured.response.data.encounter.combatants[0].initiative;
           expect(typeof initiative).toBe('number');
-          console.log(`  ✓ Initiative rolled: ${initiative} (system: ${systemId})`);
         }
 
-        // Set global variables for future tests
         setGlobalVariable(version, 'encounterId', captured.response.data.encounter.id);
         setGlobalVariable(version, 'encounterStartRound', captured.response.data.encounter.round);
       });
     });
 
     describe(`/encounters (v${version})`, () => {
-      test('GET /encounters', async () => {
-        // Set clientId for this version
+      test('lists the active encounters with their combatants', async () => {
         setVariable('clientId', getClientId());
         
-        // Request configuration
         const requestConfig: ApiRequestConfig = {
           url: {
             raw: '{{baseUrl}}/encounters',
@@ -133,7 +148,6 @@ describe('Encounter', () => {
           ]
       };
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
@@ -141,7 +155,6 @@ describe('Encounter', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toHaveProperty('encounters');
         expect(captured.response.data.encounters.length).toBeGreaterThan(0);
@@ -163,11 +176,9 @@ describe('Encounter', () => {
     });
 
     describe(`/next-turn (v${version})`, () => {
-      test('POST /next-turn', async () => {
-        // Set clientId for this version
+      test('advances one turn and returns the current turn and round', async () => {
         setVariable('clientId', getClientId());
         
-        // Request configuration
         const encounterId = getGlobalVariable(version, 'encounterId');
         const requestConfig: ApiRequestConfig = {
           url: {
@@ -195,7 +206,6 @@ describe('Encounter', () => {
           ]
       };
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
@@ -203,7 +213,6 @@ describe('Encounter', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toHaveProperty('encounterId', encounterId);
         expect(captured.response.data.action).toBe('nextTurn');
@@ -219,11 +228,9 @@ describe('Encounter', () => {
     });
 
     describe(`/next-round (v${version})`, () => {
-      test('POST /next-round', async () => {
-        // Set clientId for this version
+      test('advances one round past the round the encounter started on', async () => {
         setVariable('clientId', getClientId());
         
-        // Request configuration
         const encounterId = getGlobalVariable(version, 'encounterId');
         const requestConfig: ApiRequestConfig = {
           url: {
@@ -251,7 +258,6 @@ describe('Encounter', () => {
           ]
       };
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
@@ -259,7 +265,6 @@ describe('Encounter', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toHaveProperty('encounterId', encounterId);
         expect(captured.response.data.action).toBe('nextRound');
@@ -272,18 +277,15 @@ describe('Encounter', () => {
         expect(captured.response.data.encounter).toHaveProperty('round');
         expect(captured.response.data.encounter).toHaveProperty('turn');
 
-        // Verify round actually advanced beyond the starting round
         const startRound = getGlobalVariable(version, 'encounterStartRound') as number;
         expect(captured.response.data.currentRound).toBeGreaterThan(startRound);
       });
     });
 
     describe(`/last-turn (v${version})`, () => {
-      test('POST /last-turn', async () => {
-        // Set clientId for this version
+      test('steps back one turn and reports the previousTurn action', async () => {
         setVariable('clientId', getClientId());
         
-        // Request configuration
         const encounterId = getGlobalVariable(version, 'encounterId');
         const requestConfig: ApiRequestConfig = {
           url: {
@@ -311,7 +313,6 @@ describe('Encounter', () => {
           ]
       };
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
@@ -319,7 +320,6 @@ describe('Encounter', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toHaveProperty('encounterId', encounterId);
         expect(captured.response.data.action).toBe('previousTurn');
@@ -335,11 +335,9 @@ describe('Encounter', () => {
     });
 
     describe(`/last-round (v${version})`, () => {
-      test('POST /last-round', async () => {
-        // Set clientId for this version
+      test('steps back one round and reports the previousRound action', async () => {
         setVariable('clientId', getClientId());
         
-        // Request configuration
         const encounterId = getGlobalVariable(version, 'encounterId');
         const requestConfig: ApiRequestConfig = {
           url: {
@@ -367,7 +365,6 @@ describe('Encounter', () => {
           ]
       };
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
@@ -375,7 +372,6 @@ describe('Encounter', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toHaveProperty('encounterId', encounterId);
         expect(captured.response.data.action).toBe('previousRound');
@@ -391,11 +387,9 @@ describe('Encounter', () => {
     });
 
     describe(`/remove-from-encounter (v${version})`, () => {
-      test('POST /remove-from-encounter', async () => {
-        // Set clientId for this version
+      test('removes the selected token and reports no failures', async () => {
         setVariable('clientId', getClientId());
         
-        // Request configuration
         const encounter = getGlobalVariable(version, 'encounterId');
         const requestConfig: ApiRequestConfig = {
           url: {
@@ -429,7 +423,6 @@ describe('Encounter', () => {
         }
       };
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
@@ -437,28 +430,25 @@ describe('Encounter', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toHaveProperty('encounterId', encounter);
         expect(captured.response.data).toHaveProperty('removed');
         expect(captured.response.data.removed).toBeInstanceOf(Array);
         expect(captured.response.data.removed.length).toBeGreaterThan(0);
         expect(captured.response.data.removed).toContain(getGlobalVariable(version, 'selectedTokenUuid'));
-        expect(captured.response.data).toHaveProperty('failed');;
+        expect(captured.response.data).toHaveProperty('failed');
         expect(captured.response.data.failed).toBeInstanceOf(Array);
         expect(captured.response.data.failed.length).toBe(0);
       });
     });
 
     describe(`/add-to-encounter (v${version})`, () => {
-      test('POST /add-to-encounter', async () => {
-        // Set clientId for this version
+      test('adds the selected token back and reports no failures', async () => {
         setVariable('clientId', getClientId());
 
         // Only roll initiative if the actor has proper system data
         const hasCompendiumActor = !!getGlobalVariable(version, 'actor_compendium_type');
 
-        // Request configuration
         const encounter = getGlobalVariable(version, 'encounterId');
         const requestConfig: ApiRequestConfig = {
           url: {
@@ -494,7 +484,6 @@ describe('Encounter', () => {
         }
       };
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
@@ -502,7 +491,6 @@ describe('Encounter', () => {
         );
         capturedExamples.push(captured);
         
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toHaveProperty('encounterId', encounter);
         expect(captured.response.data).toHaveProperty('added');
@@ -516,11 +504,9 @@ describe('Encounter', () => {
     });
 
     describe(`/end-encounter (v${version})`, () => {
-      test('POST /end-encounter', async () => {
-        // Set clientId for this version
+      test('ends the encounter and returns its id', async () => {
         setVariable('clientId', getClientId());
         
-        // Request configuration
         const encounterId = getGlobalVariable(version, 'encounterId');
         const requestConfig: ApiRequestConfig = {
           url: {
@@ -548,7 +534,6 @@ describe('Encounter', () => {
           ]
       };
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
@@ -556,11 +541,48 @@ describe('Encounter', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toHaveProperty('encounterId', encounterId);
         expect(captured.response.data).toHaveProperty('message');
       });
+    });
+
+    describe(`/start-encounter with tokens (v${version})`, () => {
+      test('adds the tokens in tokens to the encounter', async () => {
+        setVariable('clientId', getClientId());
+        const tokenUuid = getGlobalVariable(version, 'selectedTokenUuid');
+        requirePrecondition(tokenUuid, 'the token that utility-endpoints selects');
+
+        const response = await makeRequest(replaceVariables(
+          postConfig('start-encounter', { tokens: [tokenUuid], startWithSelected: false }),
+          testVariables
+        ));
+
+        expect(response.status).toBe(200);
+        const encounter = response.data.encounter;
+        expect(encounter.combatants.map((c: any) => c.tokenUuid)).toContain(tokenUuid);
+        await endEncounter(encounter.id);
+      });
+
+      test('a /batch step adds the tokens in tokens to the encounter', async () => {
+        setVariable('clientId', getClientId());
+        const tokenUuid = getGlobalVariable(version, 'selectedTokenUuid');
+        requirePrecondition(tokenUuid, 'the token that utility-endpoints selects');
+
+        const response = await makeRequest(replaceVariables(
+          postConfig('batch', {
+            operations: [{ type: 'start-encounter', tokens: [tokenUuid], startWithSelected: false }]
+          }),
+          testVariables
+        ));
+
+        expect(response.status).toBe(200);
+        const [step] = response.data.results;
+        expect(step.success).toBe(true);
+        const encounter = step.data.encounter;
+        expect(encounter.combatants.map((c: any) => c.tokenUuid)).toContain(tokenUuid);
+        await endEncounter(encounter.id);
+      }, 60000);
     });
 
   });

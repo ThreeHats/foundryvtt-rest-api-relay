@@ -1,17 +1,13 @@
 /**
- * @file admin-alerts.test.ts
  * @description Admin alert config (unified URL + checkbox matrix) and recent events.
  * @endpoints GET /admin/api/alerts/config, PUT /admin/api/alerts/config,
  *   POST /admin/api/alerts/test, GET /admin/api/alerts/recent
  */
 
-import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
+import { test, expect, beforeAll, afterAll } from '@jest/globals';
 import axios from 'axios';
 import { testVariables } from '../../helpers/testVariables';
-import { adminLogin, makeAdminRequest, AdminSession } from '../../helpers/adminAuth';
-
-const hasAdminCredentials = testVariables.adminEmail !== '' && testVariables.adminPassword !== '';
-const describeAdmin = hasAdminCredentials && process.env.TEST_SKIP_ADMIN !== 'true' ? describe : describe.skip;
+import { adminLogin, makeAdminRequest, AdminSession, describeAdmin } from '../../helpers/adminAuth';
 
 describeAdmin('Admin Alert Config', () => {
   let session: AdminSession;
@@ -20,7 +16,6 @@ describeAdmin('Admin Alert Config', () => {
 
   beforeAll(async () => {
     session = await adminLogin();
-    // Save current config so we can restore it
     const r = await makeAdminRequest({ method: 'GET', path: '/admin/api/alerts/config' }, session);
     if (r.status === 200) originalConfig = r.data;
   });
@@ -34,7 +29,7 @@ describeAdmin('Admin Alert Config', () => {
     }
   });
 
-  test('GET /admin/api/alerts/config returns expected shape', async () => {
+  test('GET /admin/api/alerts/config returns the webhook URL, email and subscriptions', async () => {
     const response = await makeAdminRequest(
       { method: 'GET', path: '/admin/api/alerts/config' },
       session
@@ -64,7 +59,6 @@ describeAdmin('Admin Alert Config', () => {
     expect(putResponse.data.discordWebhookUrl).toBe(body.discordWebhookUrl);
     expect(putResponse.data.emailDestination).toBe(body.emailDestination);
 
-    // Verify round-trip via GET
     const getResponse = await makeAdminRequest(
       { method: 'GET', path: '/admin/api/alerts/config' },
       session

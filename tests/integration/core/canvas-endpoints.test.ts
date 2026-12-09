@@ -1,10 +1,9 @@
 /**
- * @file canvas-endpoints.test.ts
  * @description Canvas Endpoint Tests
  * @endpoints GET /canvas/:documentType, POST /canvas/:documentType, PUT /canvas/:documentType, DELETE /canvas/:documentType
  *
- * Tests all canvas document types: tokens, tiles, drawings, lights, sounds, notes, templates, walls
- * Each type gets full CRUD (create, read, update, delete) with captured examples for docs.
+ * Every canvas document type gets the full create, read, update and delete
+ * cycle, and each request is captured as a documentation example.
  */
 
 import { describe, test, expect, afterAll } from '@jest/globals';
@@ -14,9 +13,9 @@ import { captureExample, saveExamples } from '../../helpers/captureExample';
 import { forEachVersion } from '../../helpers/multiVersion';
 import { setGlobalVariable, getGlobalVariable } from '../../helpers/globalVariables';
 import { getEntityUuid } from '../../helpers/testEntities';
+import { recordSkip } from '../../helpers/skips';
 import * as path from 'path';
 
-// Store captured examples for documentation
 const capturedExamples: any[] = [];
 
 /**
@@ -92,24 +91,25 @@ describe('Canvas', () => {
 
   forEachVersion((version, getClientId) => {
 
-    // ═══════════════════════════════════════════
-    // Full CRUD for each canvas document type
-    // ═══════════════════════════════════════════
-
     for (const docDef of CANVAS_DOC_TYPES) {
       const shouldSkip = docDef.skipOnV14 && parseInt(version) >= 14;
 
-      if (shouldSkip) continue;
+      if (shouldSkip) {
+        // `continue` alone creates no tests, so Jest counts nothing and the run
+        // reads complete while five endpoints go unexercised.
+        recordSkip(`/canvas/${docDef.type} (v${version})`, '(entire CRUD group)',
+          'MeasuredTemplate was removed in Foundry v14.359 in favour of regions');
+        continue;
+      }
 
       describe(`/canvas/${docDef.type} (v${version})`, () => {
         const globalIdKey = `canvas_${docDef.type}_id`;
 
-        test(`POST /canvas/${docDef.type} - Create`, async () => {
+        test(`creates a ${docDef.type} document and returns its id`, async () => {
           setVariable('clientId', getClientId());
 
           let createData = { ...docDef.createData };
 
-          // Inject actorId for tokens
           if (docDef.needsActorId) {
             const actorUuid = getEntityUuid(version, 'Actor', 'primary');
             expect(actorUuid).toBeTruthy();
@@ -146,11 +146,10 @@ describe('Canvas', () => {
           expect(captured.response.data.data[0]._id).toBeTruthy();
           expect(captured.response.data.documentType).toBe(docDef.type);
 
-          // Store for subsequent tests
           setGlobalVariable(version, globalIdKey, captured.response.data.data[0]._id);
         }, 30000);
 
-        test(`GET /canvas/${docDef.type} - Get all`, async () => {
+        test(`lists every ${docDef.type} document on the scene`, async () => {
           setVariable('clientId', getClientId());
 
           const requestConfig: ApiRequestConfig = {
@@ -176,7 +175,7 @@ describe('Canvas', () => {
           expect(captured.response.data.data.length).toBeGreaterThan(0);
         });
 
-        test(`GET /canvas/${docDef.type} - Get by ID`, async () => {
+        test(`returns one ${docDef.type} document for a documentId`, async () => {
           setVariable('clientId', getClientId());
 
           const docId = getGlobalVariable(version, globalIdKey);
@@ -208,7 +207,7 @@ describe('Canvas', () => {
           expect(captured.response.data.data[0]._id).toBe(docId);
         });
 
-        test(`PUT /canvas/${docDef.type} - Update`, async () => {
+        test(`updates a ${docDef.type} document and returns the new values`, async () => {
           setVariable('clientId', getClientId());
 
           const docId = getGlobalVariable(version, globalIdKey);
@@ -246,21 +245,18 @@ describe('Canvas', () => {
           expect(captured.response.data.documentType).toBe(docDef.type);
           expect(captured.response.data.data.length).toBe(1);
 
-          // Verify updated field values when documents were returned
-          if (captured.response.data.data.length > 0) {
-            const updatedDoc = captured.response.data.data[0];
-            for (const [key, value] of Object.entries(docDef.updateData)) {
-              if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-                // Nested objects: use partial match since Foundry may return additional fields
-                expect(updatedDoc[key]).toMatchObject(value);
-              } else {
-                expect(updatedDoc).toHaveProperty(key, value);
-              }
+          const updatedDoc = captured.response.data.data[0];
+          for (const [key, value] of Object.entries(docDef.updateData)) {
+            if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+              // Foundry adds fields to nested objects, so match part of it.
+              expect(updatedDoc[key]).toMatchObject(value);
+            } else {
+              expect(updatedDoc).toHaveProperty(key, value);
             }
           }
         }, 30000);
 
-        test(`DELETE /canvas/${docDef.type} - Delete`, async () => {
+        test(`deletes a ${docDef.type} document`, async () => {
           setVariable('clientId', getClientId());
 
           const docId = getGlobalVariable(version, globalIdKey);
@@ -293,12 +289,8 @@ describe('Canvas', () => {
       });
     }
 
-    // ═══════════════════════════════════════════
-    // Persistent token for utility/encounter tests
-    // ═══════════════════════════════════════════
-
     describe(`/canvas/tokens - persistent token (v${version})`, () => {
-      test('POST /canvas/tokens - Create persistent token for utility/encounter tests', async () => {
+      test('creates the token that the utility and encounter suites reuse', async () => {
         setVariable('clientId', getClientId());
 
         const actorUuid = getEntityUuid(version, 'Actor', 'primary');
@@ -329,6 +321,7 @@ describe('Canvas', () => {
           requestConfig, testVariables,
           '/canvas/tokens - Create persistent token'
         );
+        capturedExamples.push(captured);
 
         expect(captured.response.status).toBe(200);
         expect(captured.response.data.data).toBeInstanceOf(Array);
@@ -336,16 +329,11 @@ describe('Canvas', () => {
 
         const tokenId = captured.response.data.data[0]._id;
         setGlobalVariable(version, 'persistentTokenId', tokenId);
-        console.log(`  ✓ Created persistent token ${tokenId} for utility/encounter tests`);
       }, 30000);
     });
 
-    // ═══════════════════════════════════════════
-    // Validation
-    // ═══════════════════════════════════════════
-
     describe(`/canvas - validation (v${version})`, () => {
-      test('GET /canvas/invalid - Invalid document type returns error', async () => {
+      test('400 for an unknown document type', async () => {
         setVariable('clientId', getClientId());
 
         const requestConfig: ApiRequestConfig = {
@@ -363,6 +351,7 @@ describe('Canvas', () => {
           requestConfig, testVariables,
           '/canvas/invalid - Invalid document type'
         );
+        capturedExamples.push(captured);
 
         expect(captured.response.status).toBe(400);
         expect(captured.response.data.error).toContain('Invalid documentType');
@@ -373,7 +362,7 @@ describe('Canvas', () => {
 
   forEachVersion((version, getClientId) => {
     describe(`POST /move-token (v${version})`, () => {
-      test('POST /move-token - move a token by actor UUID', async () => {
+      test('moves an actor token to the given coordinates', async () => {
         setVariable('clientId', getClientId());
 
         const actorUuid = getEntityUuid(version, 'Actor', 'primary');
@@ -408,14 +397,13 @@ describe('Canvas', () => {
         expect(captured.response.status).toBe(200);
         expect(captured.response.data.data).toHaveProperty('x', 200);
         expect(captured.response.data.data).toHaveProperty('y', 200);
-        console.log(`  ✓ Moved token for actor ${actorUuid} to (200, 200)`);
       }, 15000);
     });
   });
 
   forEachVersion((version, getClientId) => {
     describe(`GET /measure-distance (v${version})`, () => {
-      test('GET /measure-distance - measure between coordinates', async () => {
+      test('returns the distance and units between two points', async () => {
         setVariable('clientId', getClientId());
 
         const requestConfig: ApiRequestConfig = {

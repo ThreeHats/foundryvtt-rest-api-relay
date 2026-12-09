@@ -1,9 +1,10 @@
 /**
- * @file auth-cleanup.test.ts
- * @description Cleanup: delete throwaway auth test user and test account deletion flow
+ * @description Cleanup: deletes the throwaway auth user and the main test
+ * account, and checks the rules that guard account deletion.
  * @endpoints DELETE /auth/account, POST /auth/login
  */
 
+import { describeWhen } from '../../helpers/skips';
 import { describe, test, expect, afterAll } from '@jest/globals';
 import { ApiRequestConfig } from '../../helpers/apiRequest';
 import { testVariables } from '../../helpers/testVariables';
@@ -11,22 +12,22 @@ import { captureExample, appendExamples } from '../../helpers/captureExample';
 import { getGlobalVariable } from '../../helpers/globalVariables';
 import * as path from 'path';
 
-// Store captured examples for documentation
 const capturedExamples: any[] = [];
 
-// Read throwaway user credentials from global variables (set by auth-endpoints.test.ts)
+// auth-endpoints.test.ts sets these throwaway credentials.
 const throwawayEmail = getGlobalVariable('auth', 'throwawayEmail', '');
 const throwawayPassword = getGlobalVariable('auth', 'throwawayPassword', '');
 const throwawaySessionToken = getGlobalVariable('auth', 'throwawaySessionToken', '');
 
-// Read main test account credentials (set by register-account.test.ts in ephemeral mode)
+// register-account.test.ts sets these in ephemeral mode.
 const mainAccountRegistered = getGlobalVariable('account', 'registered', false);
 const mainAccountEmail = getGlobalVariable('account', 'email', '');
 const mainAccountPassword = getGlobalVariable('account', 'password', '');
 const mainAccountSessionToken = getGlobalVariable('account', 'sessionToken', '');
 
 const hasThrowawayUser = throwawayEmail !== '' && throwawayPassword !== '' && throwawaySessionToken !== '';
-const describeOrSkip = hasThrowawayUser ? describe : describe.skip;
+const describeOrSkip = describeWhen(hasThrowawayUser, 'Auth Cleanup — Account Deletion',
+  'no throwaway user was registered earlier in the run');
 
 describeOrSkip('Auth Cleanup — Account Deletion', () => {
   afterAll(() => {
@@ -37,7 +38,7 @@ describeOrSkip('Auth Cleanup — Account Deletion', () => {
     }
   });
 
-  test('DELETE /auth/account - should reject wrong email confirmation', async () => {
+  test('DELETE /auth/account returns 400 for a wrong confirmation email', async () => {
     const requestConfig: ApiRequestConfig = {
       url: {
         raw: `${testVariables.baseUrl}/auth/account`,
@@ -61,7 +62,7 @@ describeOrSkip('Auth Cleanup — Account Deletion', () => {
     expect(captured.response.status).toBe(400);
   });
 
-  test('DELETE /auth/account - should reject wrong password', async () => {
+  test('DELETE /auth/account returns 401 for a wrong password', async () => {
     const requestConfig: ApiRequestConfig = {
       url: {
         raw: `${testVariables.baseUrl}/auth/account`,
@@ -85,7 +86,7 @@ describeOrSkip('Auth Cleanup — Account Deletion', () => {
     expect(captured.response.status).toBe(401);
   });
 
-  test('DELETE /auth/account - delete account successfully', async () => {
+  test('DELETE /auth/account deletes the throwaway account', async () => {
     const requestConfig: ApiRequestConfig = {
       url: {
         raw: `${testVariables.baseUrl}/auth/account`,
@@ -113,7 +114,7 @@ describeOrSkip('Auth Cleanup — Account Deletion', () => {
     expect(captured.response.data).toHaveProperty('message');
   });
 
-  test('POST /auth/login - verify deleted user cannot login', async () => {
+  test('POST /auth/login returns 401 for the deleted throwaway account', async () => {
     const requestConfig: ApiRequestConfig = {
       url: {
         raw: `${testVariables.baseUrl}/auth/login`,
@@ -136,12 +137,12 @@ describeOrSkip('Auth Cleanup — Account Deletion', () => {
   });
 });
 
-// Delete the main test account registered by register-account.test.ts (ephemeral mode only).
-// Skipped when using a pre-provisioned TEST_API_KEY account.
-const describeMainCleanup = mainAccountRegistered ? describe : describe.skip;
+// Ephemeral mode only: a pre-provisioned TEST_API_KEY account stays.
+const describeMainCleanup = describeWhen(mainAccountRegistered, 'Auth Cleanup — Main Test Account Deletion',
+  'using a pre-provisioned TEST_API_KEY account, so there is nothing to delete');
 
 describeMainCleanup('Auth Cleanup — Main Test Account Deletion', () => {
-  test('DELETE /auth/account - delete ephemeral test account', async () => {
+  test('DELETE /auth/account deletes the main test account', async () => {
     const requestConfig: ApiRequestConfig = {
       url: {
         raw: `${testVariables.baseUrl}/auth/account`,
@@ -162,10 +163,9 @@ describeMainCleanup('Auth Cleanup — Main Test Account Deletion', () => {
     const captured = await captureExample(requestConfig, {}, '/auth/account (main test account)');
     expect(captured.response.status).toBe(200);
     expect(captured.response.data).toHaveProperty('success', true);
-    console.log(`  ✓ Deleted main test account: ${mainAccountEmail}`);
   });
 
-  test('POST /auth/login - verify main test account cannot login after deletion', async () => {
+  test('POST /auth/login returns 401 for the deleted main account', async () => {
     const requestConfig: ApiRequestConfig = {
       url: {
         raw: `${testVariables.baseUrl}/auth/login`,

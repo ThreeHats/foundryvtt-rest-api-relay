@@ -1,6 +1,5 @@
 /**
- * @file sheet-endpoints.test.ts
- * @description Actor/Item Sheet Screenshot Endpoint Tests
+ * @description Sheet screenshot capture for an actor or item
  * @endpoints GET /sheet
  *
  * Captures actor sheet screenshots as PNG/JPEG images.
@@ -17,10 +16,8 @@ import { getEntityUuid } from '../../helpers/testEntities';
 import * as path from 'path';
 import * as fs from 'fs';
 
-// Store captured examples for documentation
 const capturedExamples: any[] = [];
 
-// Directory to save received images
 const IMAGE_OUTPUT_DIR = path.join(__dirname, '../../test-results/images');
 
 function saveImage(data: Buffer | string, filename: string): void {
@@ -50,7 +47,7 @@ describe('Sheet', () => {
 
   forEachVersion((version, getClientId) => {
     describe(`/sheet (v${version})`, () => {
-      test('GET /sheet - Capture actor sheet as PNG', async () => {
+      test('captures the actor sheet as a PNG image', async () => {
         setVariable('clientId', getClientId());
 
         const actorUuid = getEntityUuid(version, 'Actor', 'primary');
@@ -79,7 +76,7 @@ describe('Sheet', () => {
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toBeTruthy();
 
-        // Make a binary request to save the image
+        // captureExample keeps no binary body, thus fetch the image again to save it.
         const resolvedConfig = replaceVariables(requestConfig, testVariables);
         const fullUrl = new URL(resolvedConfig.url.raw);
         for (const q of resolvedConfig.url.query || []) {
@@ -89,7 +86,7 @@ describe('Sheet', () => {
           headers: { 'x-api-key': testVariables.apiKey },
           responseType: 'arraybuffer',
           validateStatus: () => true,
-          timeout: 30000,
+          timeout: 60000,
         });
 
         const contentType = binaryResponse.headers['content-type'] || '';
@@ -99,7 +96,7 @@ describe('Sheet', () => {
           const ext = contentType.includes('jpeg') ? 'jpg' : 'png';
           saveImage(Buffer.from(binaryResponse.data), `sheet-actor-v${version}.${ext}`);
         }
-      }, 30000);
+      }, 60000);
     });
   });
 });

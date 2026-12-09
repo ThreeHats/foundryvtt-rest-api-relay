@@ -1,6 +1,5 @@
 /**
- * @file auth-endpoints.test.ts
- * @description Auth endpoint tests — registration, login, user data, password management, Stripe
+ * @description Auth endpoints: registration, login, user data, password management, Stripe
  * @endpoints POST /auth/register, POST /auth/login, GET /auth/user-data, GET /auth/export-data,
  *   POST /auth/change-password, POST /auth/regenerate-key, POST /auth/forgot-password,
  *   POST /auth/reset-password, GET /auth/validate-reset-token/:token,
@@ -8,33 +7,39 @@
  */
 
 import { describe, test, expect, afterAll, beforeAll } from '@jest/globals';
+import { recordSkip, requirePrecondition, describeWhen } from '../../helpers/skips';
 import { ApiRequestConfig, makeRequest } from '../../helpers/apiRequest';
-import { testVariables } from '../../helpers/testVariables';
+import { testVariables, setVariable } from '../../helpers/testVariables';
 import { captureExample, saveExamples } from '../../helpers/captureExample';
 import { setGlobalVariable, getGlobalVariable } from '../../helpers/globalVariables';
+import { mayChangeAccountPassword } from '../../helpers/remoteRelay';
 import * as path from 'path';
 
-// Store captured examples for documentation
 const capturedExamples: any[] = [];
 
-// Throwaway user for register/delete tests
+// A throwaway account, so these tests never change the shared test user.
 const throwawayEmail = `auth-test-${Date.now()}@example.com`;
 let throwawayPassword = 'TestPassword1';
-let throwawayApiKey = '';
 let throwawaySessionToken = '';
 
-// Existing test user credentials
 const userEmail = testVariables.userEmail;
 const userPassword = testVariables.userPassword;
 const scopedApiKey = testVariables.apiKey;
 
-// Whether we have test user credentials configured
 const hasUserCredentials = userEmail !== '' && userPassword !== '';
 
-// Whether registration is disabled on the server (DISABLE_REGISTRATION)
+// Set when the relay refuses registration (DISABLE_REGISTRATION).
 let registrationDisabled = false;
 
-// Whether Stripe test keys are configured (check via a status request)
+// Records the skip of the current test when the relay refuses registration.
+function skipWithoutRegistration(): boolean {
+  if (registrationDisabled) {
+    recordSkip('auth', expect.getState().currentTestName ?? '(unnamed test)', 'registration is disabled on this relay');
+  }
+  return registrationDisabled;
+}
+
+// Set from the /api/subscriptions/status response.
 let stripeEnabled = false;
 
 describe('Auth Endpoints', () => {
@@ -44,10 +49,8 @@ describe('Auth Endpoints', () => {
     console.log(`\nSaved ${capturedExamples.length} auth examples to ${outputPath}`);
   });
 
-  // ==================== Group 1: Registration ====================
-
   describe('/auth/register', () => {
-    test('POST /auth/register - register a new user', async () => {
+    test('creates a user and returns 201 with a session token', async () => {
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/register`,
@@ -67,9 +70,9 @@ describe('Auth Endpoints', () => {
 
       const captured = await captureExample(requestConfig, {}, '/auth/register');
 
-      if (captured.response.status === 403) {
+      if (captured.response.status === 403 && /registration is disabled/i.test(String(captured.response.data?.error ?? ''))) {
         registrationDisabled = true;
-        console.log('Registration is disabled on this server — skipping registration-dependent tests');
+        recordSkip('auth', 'registration-dependent tests', 'registration is disabled on this relay');
         return;
       }
 
@@ -85,16 +88,16 @@ describe('Auth Endpoints', () => {
 
       throwawaySessionToken = captured.response.data.sessionToken;
 
-      // Get the initial master key via regenerate-key so subsequent tests can verify key rotation
-      const regenResponse = await makeRequest({
+      // Reset the credentials once, so the tests below start from a known
+      // state. The response holds no key: the master key is not a credential.
+      await makeRequest({
         url: { raw: `${testVariables.baseUrl}/auth/regenerate-key`, host: [testVariables.baseUrl], path: ['auth', 'regenerate-key'] },
         method: 'POST',
         header: [],
         body: { mode: 'raw', raw: JSON.stringify({ email: throwawayEmail, password: throwawayPassword }) },
       });
-      throwawayApiKey = regenResponse.data.apiKey ?? '';
 
-      // regenerate-key invalidates all sessions — log in again to get a fresh one
+      // regenerate-key invalidates all sessions: log in again to get a fresh one
       const loginResponse = await makeRequest({
         url: { raw: `${testVariables.baseUrl}/auth/login`, host: [testVariables.baseUrl], path: ['auth', 'login'] },
         method: 'POST',
@@ -105,12 +108,11 @@ describe('Auth Endpoints', () => {
 
       setGlobalVariable('auth', 'throwawayEmail', throwawayEmail);
       setGlobalVariable('auth', 'throwawayPassword', throwawayPassword);
-      setGlobalVariable('auth', 'throwawayApiKey', throwawayApiKey);
       setGlobalVariable('auth', 'throwawaySessionToken', throwawaySessionToken);
     });
 
-    test('POST /auth/register - should reject missing fields', async () => {
-      if (registrationDisabled) return;
+    test('400 when the password is missing', async () => {
+      if (skipWithoutRegistration()) return;
 
       const requestConfig: ApiRequestConfig = {
         url: {
@@ -131,8 +133,8 @@ describe('Auth Endpoints', () => {
       expect(captured.response.data).toHaveProperty('error');
     });
 
-    test('POST /auth/register - should reject weak password', async () => {
-      if (registrationDisabled) return;
+    test('400 for a password that is too short', async () => {
+      if (skipWithoutRegistration()) return;
 
       const requestConfig: ApiRequestConfig = {
         url: {
@@ -153,8 +155,8 @@ describe('Auth Endpoints', () => {
       expect(captured.response.data).toHaveProperty('error');
     });
 
-    test('POST /auth/register - should reject disposable email domain', async () => {
-      if (registrationDisabled) return;
+    test('400 for a disposable email domain', async () => {
+      if (skipWithoutRegistration()) return;
 
       const requestConfig: ApiRequestConfig = {
         url: {
@@ -175,8 +177,8 @@ describe('Auth Endpoints', () => {
       expect(captured.response.data).toHaveProperty('error');
     });
 
-    test('POST /auth/register - should reject malformed email', async () => {
-      if (registrationDisabled) return;
+    test('400 for a malformed email address', async () => {
+      if (skipWithoutRegistration()) return;
 
       const requestConfig: ApiRequestConfig = {
         url: {
@@ -197,8 +199,8 @@ describe('Auth Endpoints', () => {
       expect(captured.response.data).toHaveProperty('error');
     });
 
-    test('POST /auth/register - should reject duplicate email', async () => {
-      if (registrationDisabled) return;
+    test('409 for an email that is already registered', async () => {
+      if (skipWithoutRegistration()) return;
 
       const requestConfig: ApiRequestConfig = {
         url: {
@@ -223,13 +225,14 @@ describe('Auth Endpoints', () => {
     });
   });
 
-  // ==================== Group 2: Login ====================
-
   describe('/auth/login', () => {
-    const describeOrSkip = hasUserCredentials ? describe : describe.skip;
+    const describeOrSkip = describeWhen(hasUserCredentials, 'Auth — user credential flows',
+      'TEST_USER_EMAIL/PASSWORD not configured');
 
     describeOrSkip('with test user credentials', () => {
-      test('POST /auth/login - login with valid credentials', async () => {
+      test('valid credentials return a session token and no API key', async () => {
+        // The login uses the throwaway account, which only a registration makes.
+        if (skipWithoutRegistration()) return;
         const requestConfig: ApiRequestConfig = {
           url: {
             raw: `${testVariables.baseUrl}/auth/login`,
@@ -241,8 +244,13 @@ describe('Auth Endpoints', () => {
           body: {
             mode: 'raw',
             raw: JSON.stringify({
-              email: userEmail,
-              password: userPassword
+              // The throwaway account, not the suite's main user: the response
+              // carries requestsThisMonth, and the main account's tally climbs
+              // with everything the run has already done, so the captured
+              // example changed on every run. A new account's count does not
+              // depend on the rest of the run.
+              email: throwawayEmail,
+              password: throwawayPassword
             })
           }
         };
@@ -252,20 +260,21 @@ describe('Auth Endpoints', () => {
 
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toHaveProperty('id');
-        expect(captured.response.data).toHaveProperty('email', userEmail);
+        expect(captured.response.data).toHaveProperty('email', throwawayEmail);
         expect(captured.response.data).toHaveProperty('sessionToken');
         expect(captured.response.data).toHaveProperty('sessionExpiresAt');
         expect(captured.response.data).toHaveProperty('emailVerified');
         expect(captured.response.data).toHaveProperty('role');
         expect(captured.response.data).toHaveProperty('requestsThisMonth');
-        // Login no longer returns apiKey — master key is only shown at registration
+        // The login response must not carry an API key: the plaintext never
+        // leaves the relay.
         expect(captured.response.data).not.toHaveProperty('apiKey');
       });
     });
 
-    test('POST /auth/login - should reject wrong password', async () => {
-      if (registrationDisabled) return;
-      // Use throwaway email since we know it exists
+    test('wrong password returns 401', async () => {
+      if (skipWithoutRegistration()) return;
+      // The throwaway account is known to exist.
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/login`,
@@ -288,8 +297,8 @@ describe('Auth Endpoints', () => {
       expect(captured.response.data).toHaveProperty('error');
     });
 
-    test('POST /auth/login - should reject missing fields', async () => {
-      if (registrationDisabled) return;
+    test('400 when the password is missing', async () => {
+      if (skipWithoutRegistration()) return;
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/login`,
@@ -310,11 +319,10 @@ describe('Auth Endpoints', () => {
     });
   });
 
-  // ==================== Group 3: User Data & Export ====================
-
   describe('/auth/user-data', () => {
-    test('GET /auth/user-data - with valid session token', async () => {
-      if (registrationDisabled || !throwawaySessionToken) return;
+    test('a valid session token returns the account, its limits and no API key', async () => {
+      if (skipWithoutRegistration()) return;
+      requirePrecondition(throwawaySessionToken, 'a session token from the registration test');
 
       const requestConfig: ApiRequestConfig = {
         url: {
@@ -344,7 +352,7 @@ describe('Auth Endpoints', () => {
       expect(captured.response.data).not.toHaveProperty('apiKey');
     });
 
-    test('GET /auth/user-data - should reject invalid session token', async () => {
+    test('an unknown session token returns 401', async () => {
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/user-data`,
@@ -361,7 +369,7 @@ describe('Auth Endpoints', () => {
       expect(captured.response.status).toBe(401);
     });
 
-    test('GET /auth/user-data - should reject missing auth', async () => {
+    test('a missing Authorization header returns 401', async () => {
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/user-data`,
@@ -378,9 +386,9 @@ describe('Auth Endpoints', () => {
   });
 
   describe('/auth/export-data', () => {
-    test('GET /auth/export-data - with valid session token', async () => {
-      // Requires a registered throwaway account for this test run
-      if (!throwawaySessionToken) return;
+    test('a valid session token returns the full account export', async () => {
+      if (skipWithoutRegistration()) return;
+      requirePrecondition(throwawaySessionToken, 'a session token from the registration test');
 
       const requestConfig: ApiRequestConfig = {
         url: {
@@ -406,7 +414,7 @@ describe('Auth Endpoints', () => {
       expect(captured.response.data).toHaveProperty('scopedKeys');
     });
 
-    test('GET /auth/export-data - should reject missing API key', async () => {
+    test('a missing Authorization header returns 401', async () => {
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/export-data`,
@@ -422,15 +430,35 @@ describe('Auth Endpoints', () => {
     });
   });
 
-  // ==================== Group 4: Change Password ====================
-
-  const describeChangePassword = hasUserCredentials ? describe : describe.skip;
+  // These tests change the password of the account in .env.test and then put
+  // it back. On a remote relay that account is shared, thus a failed restore
+  // locks everyone out. TEST_ALLOW_PASSWORD_CHANGE=true permits the change for
+  // an account that is nobody else's.
+  const mayChangePassword = mayChangeAccountPassword();
+  const describeChangePassword = describeWhen(hasUserCredentials && mayChangePassword,
+    'Auth — change password',
+    !hasUserCredentials
+      ? 'TEST_USER_EMAIL/PASSWORD not configured'
+      : 'the relay is remote, so the account is shared — set TEST_ALLOW_PASSWORD_CHANGE=true to run this');
 
   describeChangePassword('/auth/change-password', () => {
     const newPassword = 'ChangedPassword2';
     let changePasswordSessionToken = '';
+    // A session of the same account that does NOT make the change. A password
+    // change must end it while the caller's own session stays usable.
+    let bystanderSessionToken = '';
+
+    const probeSession = async (token: string): Promise<number> => {
+      const response = await makeRequest({
+        url: { raw: `${testVariables.baseUrl}/auth/user-data`, host: [testVariables.baseUrl], path: ['auth', 'user-data'] },
+        method: 'GET',
+        header: [{ key: 'Authorization', value: `Bearer ${token}` }],
+      });
+      return response.status;
+    };
 
     beforeAll(async () => {
+      bystanderSessionToken = testVariables.sessionToken;
       const loginResponse = await makeRequest({
         url: { raw: `${testVariables.baseUrl}/auth/login`, host: [testVariables.baseUrl], path: ['auth', 'login'] },
         method: 'POST',
@@ -442,7 +470,22 @@ describe('Auth Endpoints', () => {
       }
     });
 
-    test('POST /auth/change-password - change password', async () => {
+    afterAll(async () => {
+      // Only the caller's session survived the changes above. Later suites read
+      // this token from the shared store, so mint a new one.
+      const relogin = await makeRequest({
+        url: { raw: `${testVariables.baseUrl}/auth/login`, host: [testVariables.baseUrl], path: ['auth', 'login'] },
+        method: 'POST',
+        header: [],
+        body: { mode: 'raw', raw: JSON.stringify({ email: userEmail, password: userPassword }) },
+      });
+      if (relogin.status === 200 && relogin.data?.sessionToken) {
+        setVariable('sessionToken', relogin.data.sessionToken as string);
+        setGlobalVariable('account', 'sessionToken', relogin.data.sessionToken as string);
+      }
+    });
+
+    test('changes the password, keeps the caller session and ends the others', async () => {
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/change-password`,
@@ -467,9 +510,16 @@ describe('Auth Endpoints', () => {
 
       expect(captured.response.status).toBe(200);
       expect(captured.response.data).toHaveProperty('message');
+
+      // The session that made the change keeps working.
+      expect(await probeSession(changePasswordSessionToken)).toBe(200);
+      // Every other session of the account ends.
+      if (bystanderSessionToken && bystanderSessionToken !== changePasswordSessionToken) {
+        expect(await probeSession(bystanderSessionToken)).toBe(401);
+      }
     });
 
-    test('POST /auth/login - verify new password works', async () => {
+    test('POST /auth/login accepts the new password', async () => {
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/login`,
@@ -491,8 +541,8 @@ describe('Auth Endpoints', () => {
       expect(captured.response.status).toBe(200);
     });
 
-    test('POST /auth/change-password - restore original password', async () => {
-      // Re-login since the password changed — old session may have been invalidated
+    test('restores the original password', async () => {
+      // Re-login since the password changed: the old session can be invalid now
       const reLoginResponse = await makeRequest({
         url: { raw: `${testVariables.baseUrl}/auth/login`, host: [testVariables.baseUrl], path: ['auth', 'login'] },
         method: 'POST',
@@ -500,6 +550,9 @@ describe('Auth Endpoints', () => {
         body: { mode: 'raw', raw: JSON.stringify({ email: userEmail, password: newPassword }) },
       });
       const restoreSessionToken = reLoginResponse.status === 200 ? (reLoginResponse.data.sessionToken as string) : changePasswordSessionToken;
+      // The change below ends every other session, this one included. The later
+      // tests must send the session that survives.
+      changePasswordSessionToken = restoreSessionToken;
 
       const requestConfig: ApiRequestConfig = {
         url: {
@@ -524,7 +577,7 @@ describe('Auth Endpoints', () => {
       expect(captured.response.status).toBe(200);
     });
 
-    test('POST /auth/change-password - should reject wrong current password', async () => {
+    test('a wrong current password returns 401', async () => {
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/change-password`,
@@ -548,7 +601,7 @@ describe('Auth Endpoints', () => {
       expect(captured.response.status).toBe(401);
     });
 
-    test('POST /auth/change-password - should reject weak new password', async () => {
+    test('400 for a new password that is too short', async () => {
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/change-password`,
@@ -573,11 +626,9 @@ describe('Auth Endpoints', () => {
     });
   });
 
-  // ==================== Group 5: Regenerate API Key (throwaway user) ====================
-
   describe('/auth/regenerate-key', () => {
-    test('POST /auth/regenerate-key - regenerate API key', async () => {
-      if (registrationDisabled) return;
+    test('rotates the key, ends every session and returns no key', async () => {
+      if (skipWithoutRegistration()) return;
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/regenerate-key`,
@@ -599,14 +650,11 @@ describe('Auth Endpoints', () => {
       capturedExamples.push(captured);
 
       expect(captured.response.status).toBe(200);
-      expect(captured.response.data).toHaveProperty('apiKey');
-      expect(captured.response.data.apiKey).not.toBe(throwawayApiKey);
+      // The master key is not a credential, thus the response never holds one.
+      expect(captured.response.data).not.toHaveProperty('apiKey');
+      expect(captured.response.data).toHaveProperty('success', true);
 
-      // Update stored key for subsequent tests
-      throwawayApiKey = captured.response.data.apiKey;
-      setGlobalVariable('auth', 'throwawayApiKey', throwawayApiKey);
-
-      // Verify old session is now invalid — regen-key deletes all sessions
+      // regenerate-key deletes every session, thus the old one must fail.
       const verifyOldSession: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/export-data`,
@@ -621,7 +669,6 @@ describe('Auth Endpoints', () => {
       const verifyOld = await captureExample(verifyOldSession, {}, '/auth/export-data (old session)');
       expect(verifyOld.response.status).toBe(401);
 
-      // Re-login to get a fresh session token after key rotation
       const reloginRes = await makeRequest({
         url: { raw: `${testVariables.baseUrl}/auth/login`, host: [testVariables.baseUrl], path: ['auth', 'login'] },
         method: 'POST',
@@ -631,7 +678,6 @@ describe('Auth Endpoints', () => {
       throwawaySessionToken = reloginRes.data?.sessionToken ?? throwawaySessionToken;
       setGlobalVariable('auth', 'throwawaySessionToken', throwawaySessionToken);
 
-      // Verify new session works
       const verifyNewConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/export-data`,
@@ -647,8 +693,8 @@ describe('Auth Endpoints', () => {
       expect(verifyNew.response.status).toBe(200);
     });
 
-    test('POST /auth/regenerate-key - should reject wrong password', async () => {
-      if (registrationDisabled) return;
+    test('a wrong password returns 401', async () => {
+      if (skipWithoutRegistration()) return;
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/regenerate-key`,
@@ -670,8 +716,8 @@ describe('Auth Endpoints', () => {
       expect(captured.response.status).toBe(401);
     });
 
-    test('POST /auth/regenerate-key - should reject missing fields', async () => {
-      if (registrationDisabled) return;
+    test('400 when the password is missing', async () => {
+      if (skipWithoutRegistration()) return;
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/regenerate-key`,
@@ -691,16 +737,13 @@ describe('Auth Endpoints', () => {
     });
   });
 
-  // ==================== Group 6: Password Reset ====================
-
-  // Track reset token across tests in this group
   let resetToken = '';
   let resetTokenAvailable = false;
 
   describe('/auth/forgot-password', () => {
-    test('POST /auth/forgot-password - request reset for valid email', async () => {
-      if (registrationDisabled) return;
-      // Use throwaway email to avoid sending real emails
+    test('a known email returns 200 with a message', async () => {
+      if (skipWithoutRegistration()) return;
+      // The throwaway address keeps the mail off a real inbox.
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/forgot-password`,
@@ -720,7 +763,7 @@ describe('Auth Endpoints', () => {
       expect(captured.response.status).toBe(200);
       expect(captured.response.data).toHaveProperty('message');
 
-      // If RETURN_RESET_TOKEN=true is set on the server, we get the raw token back
+      // The server returns the raw token only when RETURN_RESET_TOKEN=true.
       if (captured.response.data.token) {
         resetToken = captured.response.data.token;
         resetTokenAvailable = true;
@@ -735,7 +778,7 @@ describe('Auth Endpoints', () => {
       capturedExamples.push(docCapture);
     });
 
-    test('POST /auth/forgot-password - non-existent email returns same response (anti-enumeration)', async () => {
+    test('an unknown email returns the same 200 message and no token', async () => {
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/forgot-password`,
@@ -753,12 +796,11 @@ describe('Auth Endpoints', () => {
       const captured = await captureExample(requestConfig, {}, '/auth/forgot-password (nonexistent)');
       expect(captured.response.status).toBe(200);
       expect(captured.response.data).toHaveProperty('message');
-      // Non-existent email should NOT return a token even when RETURN_RESET_TOKEN is set
-      // (because no user was found, no token is generated)
+      // No user, thus no token, even with RETURN_RESET_TOKEN set.
       expect(captured.response.data.token).toBeUndefined();
     });
 
-    test('POST /auth/forgot-password - should reject missing email', async () => {
+    test('400 when the email is missing', async () => {
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/forgot-password`,
@@ -779,7 +821,7 @@ describe('Auth Endpoints', () => {
   });
 
   describe('/auth/validate-reset-token', () => {
-    test('GET /auth/validate-reset-token/:token - invalid token returns valid:false', async () => {
+    test('an unknown token returns valid:false', async () => {
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/validate-reset-token/invalidtoken123456`,
@@ -795,9 +837,9 @@ describe('Auth Endpoints', () => {
       expect(captured.response.data).toHaveProperty('valid', false);
     });
 
-    test('GET /auth/validate-reset-token/:token - valid token returns valid:true', async () => {
+    test('a live token returns valid:true', async () => {
       if (!resetTokenAvailable) {
-        console.log('Skipping — RETURN_RESET_TOKEN not enabled');
+        recordSkip('auth', 'password reset token flow', 'RETURN_RESET_TOKEN not enabled on this relay');
         return;
       }
 
@@ -820,7 +862,7 @@ describe('Auth Endpoints', () => {
   });
 
   describe('/auth/reset-password', () => {
-    test('POST /auth/reset-password - should reject invalid token', async () => {
+    test('an unknown token returns 400', async () => {
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/reset-password`,
@@ -843,9 +885,9 @@ describe('Auth Endpoints', () => {
       expect(captured.response.data).toHaveProperty('error');
     });
 
-    test('POST /auth/reset-password - reset password with valid token', async () => {
+    test('a valid token sets the new password', async () => {
       if (!resetTokenAvailable) {
-        console.log('Skipping — RETURN_RESET_TOKEN not enabled');
+        recordSkip('auth', 'password reset token flow', 'RETURN_RESET_TOKEN not enabled on this relay');
         return;
       }
 
@@ -873,14 +915,14 @@ describe('Auth Endpoints', () => {
       expect(captured.response.status).toBe(200);
       expect(captured.response.data).toHaveProperty('message');
 
-      // Update throwaway password for this file and cleanup tests
+      // The later tests and the cleanup use this password.
       throwawayPassword = newResetPassword;
       setGlobalVariable('auth', 'throwawayPassword', newResetPassword);
     });
 
-    test('POST /auth/login - verify login works with reset password', async () => {
+    test('POST /auth/login accepts the password the reset set', async () => {
       if (!resetTokenAvailable) {
-        console.log('Skipping — RETURN_RESET_TOKEN not enabled');
+        recordSkip('auth', 'password reset token flow', 'RETURN_RESET_TOKEN not enabled on this relay');
         return;
       }
 
@@ -904,11 +946,16 @@ describe('Auth Endpoints', () => {
       const captured = await captureExample(requestConfig, {}, '/auth/login (after reset)');
       expect(captured.response.status).toBe(200);
       expect(captured.response.data).toHaveProperty('sessionToken');
+
+      // A reset ends every session. Later suites read this token from the
+      // shared store, thus the fresh one must replace it.
+      throwawaySessionToken = captured.response.data.sessionToken ?? throwawaySessionToken;
+      setGlobalVariable('auth', 'throwawaySessionToken', throwawaySessionToken);
     });
 
-    test('GET /auth/validate-reset-token/:token - used token returns valid:false', async () => {
+    test('GET /auth/validate-reset-token/:token returns valid:false once the token is used', async () => {
       if (!resetTokenAvailable) {
-        console.log('Skipping — RETURN_RESET_TOKEN not enabled');
+        recordSkip('auth', 'password reset token flow', 'RETURN_RESET_TOKEN not enabled on this relay');
         return;
       }
 
@@ -928,13 +975,10 @@ describe('Auth Endpoints', () => {
     });
   });
 
-  // ==================== Group 7: Logout ====================
-
   describe('/auth/logout', () => {
-    test('POST /auth/logout - logout with valid session token', async () => {
-      if (registrationDisabled) return;
+    test('a valid session token returns success:true', async () => {
+      if (skipWithoutRegistration()) return;
 
-      // Login to get a fresh session token
       const loginConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/login`,
@@ -954,14 +998,13 @@ describe('Auth Endpoints', () => {
 
       const loginCaptured = await captureExample(loginConfig, {}, '/auth/login (for logout test)');
       if (loginCaptured.response.status !== 200) {
-        console.log('Login failed — skipping logout test');
+        requirePrecondition(false, 'a successful login before the logout test');
         return;
       }
 
       const sessionToken = loginCaptured.response.data.sessionToken;
       expect(sessionToken).toBeTruthy();
 
-      // Now logout using Bearer token
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/logout`,
@@ -981,7 +1024,7 @@ describe('Auth Endpoints', () => {
       expect(captured.response.data).toHaveProperty('success', true);
     });
 
-    test('POST /auth/logout - should reject missing Bearer token', async () => {
+    test('a missing Bearer token returns 401', async () => {
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/logout`,
@@ -996,7 +1039,7 @@ describe('Auth Endpoints', () => {
       expect(captured.response.status).toBe(401);
     });
 
-    test('POST /auth/logout - should reject invalid Bearer token', async () => {
+    test('an unknown Bearer token returns 401', async () => {
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/logout`,
@@ -1010,14 +1053,12 @@ describe('Auth Endpoints', () => {
       };
 
       const captured = await captureExample(requestConfig, {}, '/auth/logout (invalid token)');
-      expect([401, 404]).toContain(captured.response.status);
+      expect(captured.response.status).toBe(401);
     });
   });
 
-  // ==================== Group 8: Resend Verification ====================
-
   describe('/auth/resend-verification', () => {
-    test('POST /auth/resend-verification - should reject missing API key', async () => {
+    test('a missing Authorization header returns 401', async () => {
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/resend-verification`,
@@ -1032,10 +1073,10 @@ describe('Auth Endpoints', () => {
       expect(captured.response.status).toBe(401);
     });
 
-    test('POST /auth/resend-verification - with valid session token', async () => {
-      if (registrationDisabled || !throwawayEmail) return;
+    test('a valid session returns 200 with a message', async () => {
+      if (skipWithoutRegistration()) return;
 
-      // regenerate-key (Group 5) deletes all sessions, so we need a fresh login
+      // regenerate-key above deleted every session, thus this needs a new login.
       const loginConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/auth/login`,
@@ -1055,7 +1096,7 @@ describe('Auth Endpoints', () => {
 
       const loginCaptured = await captureExample(loginConfig, {}, '/auth/login (for resend-verification test)');
       if (loginCaptured.response.status !== 200) {
-        console.log('Login failed — skipping resend-verification test');
+        requirePrecondition(false, 'a successful login before the resend-verification test');
         return;
       }
       const freshSessionToken = loginCaptured.response.data.sessionToken;
@@ -1074,20 +1115,16 @@ describe('Auth Endpoints', () => {
 
       const captured = await captureExample(requestConfig, {}, '/auth/resend-verification');
 
-      // 200 = already verified or email sent; 503 = SMTP not configured; 500 = send failed
-      expect([200, 500, 503]).toContain(captured.response.status);
-
-      if (captured.response.status === 200) {
-        capturedExamples.push(captured);
-      }
+      // Without SMTP, registration marks the account as verified. With SMTP, the
+      // relay sends the mail in the background. Both give 200.
+      expect(captured.response.status).toBe(200);
+      expect(captured.response.data).toHaveProperty('message');
+      capturedExamples.push(captured);
     });
   });
 
-  // ==================== Group 9: Stripe Subscription (conditional) ====================
-
   describe('Stripe Subscriptions', () => {
-    // Check if Stripe is enabled by hitting the status endpoint
-    test('GET /api/subscriptions/status', async () => {
+    test('GET /api/subscriptions/status returns the subscription status', async () => {
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/api/subscriptions/status`,
@@ -1106,11 +1143,11 @@ describe('Auth Endpoints', () => {
       expect(captured.response.status).toBe(200);
       expect(captured.response.data).toHaveProperty('subscriptionStatus');
 
-      // Check if Stripe is actually enabled (not returning disabled message)
+      // A "disabled" message means Stripe is off on this relay.
       stripeEnabled = !captured.response.data.message?.includes('disabled');
     });
 
-    test('POST /api/subscriptions/create-checkout-session', async () => {
+    test('POST /api/subscriptions/create-checkout-session returns a checkout URL when Stripe is on', async () => {
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/api/subscriptions/create-checkout-session`,
@@ -1130,12 +1167,12 @@ describe('Auth Endpoints', () => {
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toHaveProperty('url');
       } else {
-        // Stripe disabled — expect 503 or disabled response
+        // Stripe off: either 503, or 200 with a disabled message.
         expect([200, 503]).toContain(captured.response.status);
       }
     });
 
-    test('POST /api/subscriptions/create-portal-session', async () => {
+    test('POST /api/subscriptions/create-portal-session returns 200 or 503', async () => {
       const requestConfig: ApiRequestConfig = {
         url: {
           raw: `${testVariables.baseUrl}/api/subscriptions/create-portal-session`,
@@ -1151,7 +1188,7 @@ describe('Auth Endpoints', () => {
       const captured = await captureExample(requestConfig, {}, '/api/subscriptions/create-portal-session');
 
       if (stripeEnabled) {
-        // May return URL or 503 if portal URL not configured
+        // The portal URL is optional, thus 503 is a valid answer.
         expect([200, 503]).toContain(captured.response.status);
       } else {
         expect([200, 503]).toContain(captured.response.status);

@@ -1,10 +1,10 @@
 /**
- * @file known-clients.test.ts
- * @description Integration tests for the get-known-clients WebSocket action,
- * including verification that publicUrl is returned in the client list.
+ * @description The get-known-clients WebSocket action, and the publicUrl field
+ * in the client list that it returns.
  */
 
 import { describe, test, expect, afterAll } from '@jest/globals';
+import { requirePrecondition } from '../../helpers/skips';
 import WebSocket from 'ws';
 import axios from 'axios';
 import { testVariables } from '../../helpers/testVariables';
@@ -13,8 +13,8 @@ const baseUrl = testVariables.baseUrl;
 const wsRelayUrl = baseUrl.replace(/^http/, 'ws') + '/relay';
 
 /**
- * Connects to the /relay endpoint using a connection token (Foundry module auth flow).
- * Returns a connected WebSocket that has completed auth-success.
+ * Connect to /relay with a connection token, as the Foundry module does.
+ * The socket that comes back has completed auth-success.
  */
 async function connectToRelay(
   clientId: string,
@@ -62,7 +62,7 @@ async function connectToRelay(
 }
 
 /**
- * Sends a message on an open WebSocket and waits for a response matching the requestId.
+ * Send a message on an open WebSocket and wait for the answer with the same requestId.
  */
 async function sendAndWait(ws: WebSocket, message: object): Promise<any> {
   const requestId = `test-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -91,7 +91,7 @@ describe('get-known-clients', () => {
 
   afterAll(async () => {
     if (!pairedClientId) return;
-    // Clean up the KnownClient row created during testing
+    // Remove the KnownClient row that the pairing test made.
     try {
       const sessionToken = testVariables.sessionToken;
       if (!sessionToken) return;
@@ -111,12 +111,8 @@ describe('get-known-clients', () => {
 
   test('pairing flow produces a connection token', async () => {
     const sessionToken = testVariables.sessionToken;
-    if (!sessionToken) {
-      console.log('  Skipping: no sessionToken available (need authenticated session)');
-      return;
-    }
+    requirePrecondition(sessionToken, 'an authenticated session (sessionToken) from the auth suite');
 
-    // Step 1: Generate pairing code
     const codeRes = await axios.post(
       `${baseUrl}/auth/connection-tokens`,
       {},
@@ -126,7 +122,6 @@ describe('get-known-clients', () => {
     expect(codeRes.data).toHaveProperty('code');
     const pairingCode = codeRes.data.code;
 
-    // Step 2: Complete pairing to get connection token + clientId
     const pairRes = await axios.post(`${baseUrl}/auth/pair`, {
       code: pairingCode,
       worldId: 'test-known-clients',
@@ -141,15 +136,10 @@ describe('get-known-clients', () => {
   }, 15000);
 
   test('get-known-clients requires connection-token auth', async () => {
-    // Connect with a plain API key (not a connection token) — should be rejected
-    const clientId = pairedClientId || 'fvtt_fallbacktest12345';
-    if (!pairedClientId) {
-      console.log('  Skipping: no pairedClientId (pairing test did not run)');
-      return;
-    }
+    requirePrecondition(pairedClientId, 'a paired clientId from the pairing test above');
+    const clientId = pairedClientId;
 
-    // Use a second client connected with API key to the /ws/api endpoint
-    // and verify it cannot call get-known-clients (requires connection-token auth)
+    // An API-key connection to /ws/api must not be able to call get-known-clients.
     const wsApiUrl = baseUrl.replace(/^http/, 'ws') + '/ws/api';
     const ws = new WebSocket(`${wsApiUrl}?clientId=${encodeURIComponent(clientId)}`);
 
@@ -160,7 +150,7 @@ describe('get-known-clients', () => {
       ws.on('message', (raw) => {
         const data = JSON.parse(typeof raw === 'string' ? raw : raw.toString('utf8'));
         if (data.type === 'connected') {
-          // Now send get-known-clients — should fail because /ws/api uses API key, not connection token
+          // /ws/api authenticates with an API key, thus this call must fail.
           const requestId = 'test-no-conn-token';
           ws.send(JSON.stringify({ type: 'get-known-clients', requestId }));
         }
@@ -171,7 +161,7 @@ describe('get-known-clients', () => {
         }
       });
       ws.on('error', (e) => { clearTimeout(timeout); reject(e); });
-      // Any close is a valid rejection of the API-key connection — resolve on
+      // Any close is a valid rejection of the API-key connection: resolve on
       // every code (not just 1000) so a policy-violation close doesn't time out.
       ws.on('close', (code) => { clearTimeout(timeout); resolve({ type: 'closed', code }); });
     });
@@ -179,7 +169,7 @@ describe('get-known-clients', () => {
     // The API-key connection must NOT receive a valid known-clients list.
     // Valid rejections: the connection closes, errors, or returns a result that
     // carries an error. The ONLY failure is a successful clients array leaking
-    // over an x-api-key connection — assert that explicitly so the test can't
+    // over an x-api-key connection: assert that explicitly so the test can't
     // pass vacuously when the connection is simply closed.
     const leakedClientList =
       result.type === 'known-clients-result' && Array.isArray(result.clients) && !result.error;
@@ -187,10 +177,8 @@ describe('get-known-clients', () => {
   }, 15000);
 
   test('get-known-clients returns clients with publicUrl field', async () => {
-    if (!connectionToken || !pairedClientId) {
-      console.log('  Skipping: pairing did not complete');
-      return;
-    }
+    requirePrecondition(connectionToken, 'a connection token from the pairing test above');
+    requirePrecondition(pairedClientId, 'a paired clientId from the pairing test above');
 
     const ws = await connectToRelay(pairedClientId, connectionToken);
 
@@ -200,7 +188,6 @@ describe('get-known-clients', () => {
       expect(resp.type).toBe('known-clients-result');
       expect(Array.isArray(resp.clients)).toBe(true);
 
-      // Every client entry must have a publicUrl string field
       for (const client of resp.clients) {
         expect(client).toHaveProperty('publicUrl');
         expect(typeof client.publicUrl).toBe('string');

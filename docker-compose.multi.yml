@@ -1,0 +1,141 @@
+# All three Foundry majors behind ONE relay, running at the same time.
+# Used by scripts/test-docker-multi.sh — do not start manually.
+#
+# docker-compose.test.yml runs a single major and is still the right tool for
+# isolating a failure to one version. This file exists for the other two jobs:
+# exercising the suite's multi-version paths (which a one-at-a-time run never
+# reaches), and leaving a stack up where all three UIs are reachable at once.
+#
+# Each major keeps its own data volume and its own clientId, so the relay can
+# tell the three modules apart — the configs set qsl-integration-test-v{12,13,14}.
+# The release-zip cache is shared: quicksilvervtt-lite >=0.4.0 partitions it per
+# version internally.
+#
+# Required env vars (set by test-docker-multi.sh):
+#   FOUNDRY_USERNAME / FOUNDRY_PASSWORD  — foundryvtt.com account (cold download)
+#   FOUNDRY_LICENSE_KEY                  — lets a warm boot skip the login too;
+#                                          strongly recommended here, since three
+#                                          containers starting at once is exactly
+#                                          what trips foundryvtt.com's rate limit
+#   FOUNDRY_CONFIG_V12/13/14             — host paths to the per-major configs
+#
+# Optional env:
+#   FOUNDRY_V12/13/14_BUILD              — pin one exact Foundry build for that
+#                                          major (e.g. FOUNDRY_V14_BUILD=14.367).
+#                                          Unset keeps the bare major tag, which
+#                                          tracks that major's newest build.
+#   MODULE_SOURCE_PATH                   — built REST API module (dist/)
+#   LIBWRAPPER_SOURCE_PATH               — staged lib-wrapper module
+#   FOUNDRY_CACHE_DIR                    — host directory for the release cache
+#   RELAY_HOST_PORT                      — host port for the relay
+#   FOUNDRY_HOST_PORT_V12/13/14          — host port per Foundry UI
+#   CREDENTIALS_ENCRYPTION_KEY / ADMIN_JWT_SECRET
+
+name: fvtt-relay-test-multi
+
+x-foundry-env: &foundry-env
+  FOUNDRY_USERNAME: ${FOUNDRY_USERNAME}
+  FOUNDRY_PASSWORD: ${FOUNDRY_PASSWORD}
+  FOUNDRY_LICENSE_KEY: ${FOUNDRY_LICENSE_KEY:-}
+  FOUNDRY_ADMIN_KEY: testpassword
+  FOUNDRY_WORLD: test-world
+  CONTAINER_CACHE: /data/container_cache
+
+x-foundry-health: &foundry-health
+  test: ["CMD", "curl", "-fsS", "http://localhost:30000/api/status"]
+  interval: 10s
+  timeout: 5s
+  retries: 24
+  start_period: 180s
+
+services:
+  foundry12:
+    image: threehats/quicksilvervtt-lite:${FOUNDRY_V12_BUILD:-12}
+    environment: *foundry-env
+    healthcheck: *foundry-health
+    volumes:
+      - foundry12-data:/data
+      - ${FOUNDRY_CACHE_DIR:-./test-results/foundry-cache}:/data/container_cache
+      - ${FOUNDRY_CONFIG_V12:-/dev/null}:/foundry-config.json:ro
+      - ${MODULE_SOURCE_PATH:-/dev/null}:/dev-modules/foundry-rest-api:ro
+      - ${LIBWRAPPER_SOURCE_PATH:-./test-results/dev-modules/lib-wrapper}:/dev-modules/lib-wrapper:ro
+    ports:
+      - "127.0.0.1:${FOUNDRY_HOST_PORT_V12:-30012}:30000"
+
+  foundry13:
+    image: threehats/quicksilvervtt-lite:${FOUNDRY_V13_BUILD:-13}
+    environment: *foundry-env
+    healthcheck: *foundry-health
+    volumes:
+      - foundry13-data:/data
+      - ${FOUNDRY_CACHE_DIR:-./test-results/foundry-cache}:/data/container_cache
+      - ${FOUNDRY_CONFIG_V13:-/dev/null}:/foundry-config.json:ro
+      - ${MODULE_SOURCE_PATH:-/dev/null}:/dev-modules/foundry-rest-api:ro
+      - ${LIBWRAPPER_SOURCE_PATH:-./test-results/dev-modules/lib-wrapper}:/dev-modules/lib-wrapper:ro
+    ports:
+      - "127.0.0.1:${FOUNDRY_HOST_PORT_V13:-30013}:30000"
+
+  foundry14:
+    image: threehats/quicksilvervtt-lite:${FOUNDRY_V14_BUILD:-14}
+    environment: *foundry-env
+    healthcheck: *foundry-health
+    volumes:
+      - foundry14-data:/data
+      - ${FOUNDRY_CACHE_DIR:-./test-results/foundry-cache}:/data/container_cache
+      - ${FOUNDRY_CONFIG_V14:-/dev/null}:/foundry-config.json:ro
+      - ${MODULE_SOURCE_PATH:-/dev/null}:/dev-modules/foundry-rest-api:ro
+      - ${LIBWRAPPER_SOURCE_PATH:-./test-results/dev-modules/lib-wrapper}:/dev-modules/lib-wrapper:ro
+    ports:
+      - "127.0.0.1:${FOUNDRY_HOST_PORT_V14:-30014}:30000"
+
+  relay:
+    build:
+      context: .
+      dockerfile: go-relay/Dockerfile
+    environment:
+      - DB_TYPE=sqlite
+      - APP_ENV=development
+      - CREDENTIALS_ENCRYPTION_KEY
+      - ADMIN_JWT_SECRET
+      # All three Foundry hostnames must be allowlisted, or the SSRF guard
+      # rejects the /start-session navigation for every version.
+      - FOUNDRY_URL_ALLOWLIST=foundry12,foundry13,foundry14,localhost,host.docker.internal
+      # Webhook destinations read their own list, so the Foundry exception
+      # above does not cover the in-test callback server that
+      # webhook-endpoints.test.ts registers.
+      - WEBHOOK_URL_ALLOWLIST=localhost,127.0.0.1,host.docker.internal
+      - ADMIN_EMAIL
+      - ADMIN_PASSWORD
+      - RETURN_RESET_TOKEN=true
+      # Rate limits off: the suite fires far faster than real usage, and with
+      # three versions in one run it would otherwise hit 429s where tests expect
+      # a real 4xx.
+      - MONTHLY_REQUEST_LIMIT=0
+      - PER_MINUTE_REQUEST_LIMIT=100000
+      - AUTH_RATE_LIMIT=0
+      - ACCOUNT_MGMT_RATE_LIMIT=0
+      - PASSWORD_RESET_RATE_LIMIT=0
+      - PAIRING_RATE_LIMIT=0
+      - KEY_REQUEST_RATE_LIMIT=0
+      - PROBE_RATE_LIMIT=0
+      - ADMIN_LOGIN_RATE_LIMIT=0
+      # Three concurrent headless sessions, one per major.
+      - MAX_HEADLESS_SESSIONS=0
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - relay-data:/app/data
+    ports:
+      - "127.0.0.1:${RELAY_HOST_PORT:-3010}:3010"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:3010/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+
+volumes:
+  foundry12-data:
+  foundry13-data:
+  foundry14-data:
+  relay-data:

@@ -1,9 +1,18 @@
+/**
+ * The WebSocket half of the example capture. Mirrors captureExample, but keys
+ * on message type instead of method+path.
+ */
+
+import { attributeVersion } from './multiVersion';
+import { writeMatrixCells } from './matrixCells';
 import * as fs from 'fs';
 import * as path from 'path';
 
 interface CapturedWsExample {
   messageType: string;
   description: string;
+  /** Set by captureWsExample; stripped before anything is written. */
+  __version?: string;
   request: Record<string, any>;
   response: Record<string, any>;
   codeExamples: {
@@ -13,9 +22,7 @@ interface CapturedWsExample {
   };
 }
 
-/**
- * Capture a WebSocket request/response pair for documentation
- */
+/** Keep one request/response pair, with a sample in each language. */
 export function captureWsExample(
   messageType: string,
   description: string,
@@ -26,6 +33,7 @@ export function captureWsExample(
   return {
     messageType,
     description,
+    __version: attributeVersion({ request, response, wsUrl }),
     request,
     response,
     codeExamples: {
@@ -41,7 +49,7 @@ function generateJsWsExample(type: string, request: Record<string, any>, wsUrl: 
   return `const ws = new WebSocket('${wsUrl}?clientId=YOUR_CLIENT_ID');
 
 ws.onopen = () => {
-  // Send auth message first — token must not be in the URL
+  // Send the auth message first: the token must not be in the URL
   ws.send(JSON.stringify({ type: 'auth', token: 'YOUR_API_KEY' }));
 };
 
@@ -59,7 +67,7 @@ ws.onmessage = (event) => {
 
 function generatePythonWsExample(type: string, request: Record<string, any>, wsUrl: string): string {
   const msg = JSON.stringify({ ...request, type, requestId: 'unique-id' });
-  // Convert JSON booleans for Python display
+  // true/false/null are not Python literals.
   const pyMsg = msg.replace(/\btrue\b/g, 'True').replace(/\bfalse\b/g, 'False').replace(/\bnull\b/g, 'None');
   return `import asyncio
 import websockets
@@ -68,7 +76,7 @@ import json
 async def main():
     uri = '${wsUrl}?clientId=YOUR_CLIENT_ID'
     async with websockets.connect(uri) as ws:
-        # Send auth message first — token must not be in the URL
+        # Send the auth message first: the token must not be in the URL
         await ws.send(json.dumps({'type': 'auth', 'token': 'YOUR_API_KEY'}))
         connected = json.loads(await ws.recv())
         if connected.get('type') != 'connected':
@@ -88,7 +96,7 @@ function generateTsWsExample(type: string, request: Record<string, any>, wsUrl: 
 const ws = new WebSocket('${wsUrl}?clientId=YOUR_CLIENT_ID');
 
 ws.on('open', () => {
-  // Send auth message first — token must not be in the URL
+  // Send the auth message first: the token must not be in the URL
   ws.send(JSON.stringify({ type: 'auth', token: 'YOUR_API_KEY' }));
 });
 
@@ -101,23 +109,48 @@ ws.on('message', (raw: string) => {
   if (data.type === '${type}-result') {
     console.log(data);
   }
-}):`;
+});`;
 }
 
-/**
- * Save captured WS examples to a file (deduplicates by messageType)
- */
-export function saveWsExamples(examples: CapturedWsExample[], outputPath: string): void {
+// Redaction happens before anything is written, so no committed example can
+// hold a real key, token, email or private hostname.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { sanitizeObject, sanitizeString, canonicalizeDocumentIds, canonicalizeTimestamps, canonicalizeRowIds,
+  sortUnorderedCollections } = require('../../scripts/shared/sanitize');
+
+function sanitizeWsExample(example: CapturedWsExample): CapturedWsExample {
+  // The same canonicalization the REST path applies. Document ids come from
+  // crypto.getRandomValues and change every run; Foundry returns ownership
+  // maps unordered. Both once made these the last churning examples.
+  return canonicalizeRowIds(canonicalizeTimestamps(sortUnorderedCollections(canonicalizeDocumentIds({
+    ...example,
+    request: sanitizeObject(example.request),
+    response: sanitizeObject(example.response),
+    codeExamples: {
+      javascript: sanitizeString(example.codeExamples.javascript),
+      python: sanitizeString(example.codeExamples.python),
+      typescript: sanitizeString(example.codeExamples.typescript),
+    },
+  }))));
+}
+
+/** Deduplicate by message type, redact, write. */
+function writeWsSet(examples: CapturedWsExample[], outputPath: string): void {
   const dir = path.dirname(outputPath);
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
-  // Deduplicate by messageType
   const seen = new Map<string, CapturedWsExample>();
   for (const example of examples) {
     if (!seen.has(example.messageType)) {
-      seen.set(example.messageType, example);
+      const { __version, ...rest } = example;
+      seen.set(example.messageType, sanitizeWsExample(rest as CapturedWsExample));
     }
   }
   fs.writeFileSync(outputPath, JSON.stringify(Array.from(seen.values()), null, 2));
+}
+
+export function saveWsExamples(examples: CapturedWsExample[], outputPath: string): void {
+  writeWsSet(examples, outputPath);
+  writeMatrixCells(examples, outputPath, writeWsSet);
 }

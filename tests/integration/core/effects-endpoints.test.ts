@@ -1,10 +1,9 @@
 /**
- * @file effects-endpoints.test.ts
  * @description Active Effects Endpoint Tests (system-agnostic)
  * @endpoints GET /effects/list, GET /effects, POST /effects, DELETE /effects
  *
- * These tests verify the ActiveEffect CRUD operations on actors.
- * They use the primary test actor created by entity-endpoints.test.ts.
+ * Covers the create, read and delete operations for ActiveEffects on an
+ * actor. The actor is the primary one that entity-endpoints.test.ts creates.
  */
 
 import { describe, test, expect, afterAll } from '@jest/globals';
@@ -15,7 +14,6 @@ import { forEachVersion } from '../../helpers/multiVersion';
 import { getEntityUuid } from '../../helpers/testEntities';
 import * as path from 'path';
 
-// Store captured examples for documentation
 const capturedExamples: any[] = [];
 
 describe('Effects', () => {
@@ -29,12 +27,8 @@ describe('Effects', () => {
 
   forEachVersion((version, getClientId) => {
 
-    // ═══════════════════════════════════════════
-    // GET /effects/list
-    // ═══════════════════════════════════════════
-
     describe(`GET /effects/list (v${version})`, () => {
-      test('GET /effects/list - list all available status effects', async () => {
+      test('lists the available status effects with id and name', async () => {
         setVariable('clientId', getClientId());
 
         const requestConfig: ApiRequestConfig = {
@@ -62,12 +56,8 @@ describe('Effects', () => {
       }, 15000);
     });
 
-    // ═══════════════════════════════════════════
-    // GET /effects
-    // ═══════════════════════════════════════════
-
     describe(`GET /effects (v${version})`, () => {
-      test('GET /effects - list active effects on an actor', async () => {
+      test('returns the active effects on an actor', async () => {
         setVariable('clientId', getClientId());
 
         const actorUuid = getEntityUuid(version, 'Actor', 'primary');
@@ -97,22 +87,16 @@ describe('Effects', () => {
         expect(captured.response.data.data).toHaveProperty('uuid');
         expect(captured.response.data.data).toHaveProperty('effects');
         expect(captured.response.data.data.effects).toBeInstanceOf(Array);
-        console.log(`  ✓ Actor has ${captured.response.data.data.effects.length} active effects`);
       }, 15000);
     });
 
-    // ═══════════════════════════════════════════
-    // POST /effects + DELETE /effects (add then remove)
-    // ═══════════════════════════════════════════
-
     describe(`POST /effects + DELETE /effects (v${version})`, () => {
-      test('POST /effects - add a custom effect, then DELETE to remove it', async () => {
+      test('an added effect shows up in the list, then DELETE removes it', async () => {
         setVariable('clientId', getClientId());
 
         const actorUuid = getEntityUuid(version, 'Actor', 'primary');
         expect(actorUuid).toBeTruthy();
 
-        // Step 1: Add a custom effect
         const addConfig: ApiRequestConfig = {
           url: {
             raw: '{{baseUrl}}/effects',
@@ -150,9 +134,7 @@ describe('Effects', () => {
         expect(addCaptured.response.data.data.effect).toHaveProperty('name', 'Test Effect');
 
         const effectId = addCaptured.response.data.data.effect.id;
-        console.log(`  ✓ Added custom effect: id=${effectId}, name=${addCaptured.response.data.data.effect.name}`);
 
-        // Step 2: Verify the effect appears in GET /effects
         const getConfig: ApiRequestConfig = {
           url: {
             raw: '{{baseUrl}}/effects',
@@ -176,9 +158,7 @@ describe('Effects', () => {
         const effects = getResponse.data.data.effects;
         const found = effects.find((e: any) => e.id === effectId);
         expect(found).toBeTruthy();
-        console.log(`  ✓ Effect confirmed in GET /effects (${effects.length} total)`);
 
-        // Step 3: Remove the effect
         const deleteConfig: ApiRequestConfig = {
           url: {
             raw: '{{baseUrl}}/effects',
@@ -208,9 +188,7 @@ describe('Effects', () => {
         expect(deleteCaptured.response.status).toBe(200);
         expect(deleteCaptured.response.data).toHaveProperty('data');
         expect(deleteCaptured.response.data.data).toHaveProperty('removedEffectId', effectId);
-        console.log(`  ✓ Removed effect: id=${effectId}`);
 
-        // Step 4: Verify the effect is gone
         const verifyResolved = replaceVariables(getConfig, testVariables);
         const verifyResponse = await makeRequest(verifyResolved);
 
@@ -218,7 +196,6 @@ describe('Effects', () => {
         const remainingEffects = verifyResponse.data.data.effects;
         const stillFound = remainingEffects.find((e: any) => e.id === effectId);
         expect(stillFound).toBeFalsy();
-        console.log(`  ✓ Effect no longer present (${remainingEffects.length} remaining)`);
       }, 30000);
     });
 

@@ -1,17 +1,15 @@
 /**
- * @file cleanup-entities.test.ts
- * @generated false
- * @description Cleanup Test Entities
+ * @description Deletes every entity that the earlier tests created.
  * @endpoints DELETE /delete (batch cleanup of created entities)
  */
 
 import { describe, test, expect } from '@jest/globals';
+import { recordSkip } from '../../helpers/skips';
 import { makeRequest, replaceVariables, ApiRequestConfig } from '../../helpers/apiRequest';
 import { testVariables, setVariable } from '../../helpers/testVariables';
-import { forEachVersion } from '../../helpers/multiVersion';
+import { forEachVersion, tryGetClientId } from '../../helpers/multiVersion';
 import { getCleanupList, clearCleanupList } from '../../helpers/testEntities';
 
-// Check if cleanup should be skipped
 const skipCleanup = process.env.SKIP_CLEANUP === 'true';
 
 describe('Cleanup Test Entities', () => {
@@ -20,12 +18,14 @@ describe('Cleanup Test Entities', () => {
     return;
   }
 
-  forEachVersion((version, getClientId) => {
+  // Lenient clientId lookup: if the session never started there is nothing to
+  // clean up, and throwing would add collateral noise to the session failure.
+  forEachVersion((version) => {
     describe(`Cleanup (v${version})`, () => {
-      test('DELETE all created test entities', async () => {
-        const clientId = getClientId();
+      test('deletes every entity the run tracked', async () => {
+        const clientId = tryGetClientId(version);
         if (!clientId) {
-          console.log(`No clientId for v${version}, skipping cleanup`);
+          recordSkip('cleanup', `entity cleanup v${version}`, 'no connected client for this version');
           return;
         }
         
@@ -44,7 +44,7 @@ describe('Cleanup Test Entities', () => {
         let alreadyGone = 0;
         let failed = 0;
         
-        // Delete in reverse order (in case of any dependencies)
+        // Reverse order: a later entity can depend on an earlier one.
         for (const uuid of [...uuids].reverse()) {
           const requestConfig: ApiRequestConfig = {
             url: {
@@ -66,10 +66,16 @@ describe('Cleanup Test Entities', () => {
             const resolvedConfig = replaceVariables(requestConfig, testVariables);
             const response = await makeRequest(resolvedConfig);
             
+            // An entity a test already deleted (e.g. the 'expendable' actor) is
+            // a clean outcome, not a failure. The relay surfaces the module's
+            // "Entity not found" as a 400, so a 404 check alone never matches.
+            const notFound = response.status === 404
+              || (response.status === 400
+                  && /not found/i.test(JSON.stringify(response.data ?? '')));
+
             if (response.status === 200) {
               deleted++;
-              console.log(`  ✓ Deleted ${uuid}`);
-            } else if (response.status === 404) {
+            } else if (notFound) {
               alreadyGone++;
               console.log(`  ○ Already gone: ${uuid}`);
             } else {
@@ -82,7 +88,6 @@ describe('Cleanup Test Entities', () => {
           }
         }
         
-        // Clear the cleanup list
         clearCleanupList(version);
         
         console.log(`\n✅ Cleanup complete for v${version}:`);
@@ -92,9 +97,8 @@ describe('Cleanup Test Entities', () => {
           console.log(`   Failed: ${failed}`);
         }
         
-        // Fail the test if any deletions returned an unexpected error
         expect(failed).toBe(0);
-      }, 60000); // Extended timeout for cleanup
+      }, 60000); // the list can hold many entities
     });
   });
 });

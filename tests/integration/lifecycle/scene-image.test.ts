@@ -1,14 +1,13 @@
 /**
- * @file scene-image.test.ts
- * @description Scene Image Endpoint Tests
+ * @description Rendered scene screenshots and raw scene backgrounds.
  * @endpoints GET /scene/image, GET /scene/image/raw
  *
- * Tests capturing rendered scene images and raw scene backgrounds.
- * Sets up a rich test scene (background, grid, walls, drawings, lights, token, etc.)
- * then verifies the screenshot captures real visual content.
+ * The suite builds a test scene (background, grid, walls, drawings, lights
+ * and a token), then checks that the screenshot holds real visual content.
  */
 
 import { describe, test, expect, afterAll } from '@jest/globals';
+import { requirePrecondition } from '../../helpers/skips';
 import axios from 'axios';
 import * as zlib from 'zlib';
 import { ApiRequestConfig, makeRequest, replaceVariables } from '../../helpers/apiRequest';
@@ -19,19 +18,17 @@ import { setGlobalVariable, getGlobalVariable } from '../../helpers/globalVariab
 import * as path from 'path';
 import * as fs from 'fs';
 
-// Store captured examples for documentation
 const capturedExamples: any[] = [];
 
-// Directory to save received images
 const IMAGE_OUTPUT_DIR = path.join(__dirname, '../../test-results/images');
 
 // Reference images committed to git. Copy a good run's output here to lock in the baseline.
 const REFERENCE_DIR = path.join(__dirname, 'reference');
 
-// Background color: dark blue-gray, like a dungeon stone floor
+// Test background color: dark blue-gray, like a stone floor.
 const BG_R = 50, BG_G = 60, BG_B = 80;
 
-// Canvas entities to create so the screenshot has real content to show
+// These canvas entities give the screenshot real content.
 const SCENE_CANVAS_ENTITIES: Array<{ type: string; data: Record<string, any> }> = [
   // Two walls forming an L-corner to the bottom-right of the token (token is at 400,400)
   { type: 'walls',     data: { c: [600, 400, 600, 700] } },  // vertical wall (right of token)
@@ -44,8 +41,7 @@ const SCENE_CANVAS_ENTITIES: Array<{ type: string; data: Record<string, any> }> 
 ];
 
 /**
- * Generate a valid PNG image programmatically using zlib for proper compression.
- * Creates a solid-color image of the given size.
+ * Build a valid PNG with zlib compression. The image is one solid color.
  */
 function generateTestPng(width = 64, height = 64, r = 255, g = 0, b = 0): string {
   // Build raw scanline data: each row is [filterByte(0=None), R, G, B, ...]
@@ -175,6 +171,28 @@ function channelStats(ch: Uint8Array): { mean: number; stddev: number } {
 }
 
 /**
+ * Compare a decoded image with a committed reference PNG. The reference must
+ * exist and have the same size. Each channel can drift by a mean of 20 units.
+ */
+function expectMatchesReference(
+  img: { width: number; height: number; r: Uint8Array; g: Uint8Array; b: Uint8Array },
+  refPath: string,
+): void {
+  if (!fs.existsSync(refPath)) {
+    throw new Error(`No reference image at ${refPath}. Copy the image of this run from ${IMAGE_OUTPUT_DIR} to that path, examine it, and commit it.`);
+  }
+  const ref = decodePngPixels(fs.readFileSync(refPath));
+  expect({ width: img.width, height: img.height }).toEqual({ width: ref.width, height: ref.height });
+
+  const mad = (a: Uint8Array, x: Uint8Array) => a.reduce((s, v, i) => s + Math.abs(v - x[i]), 0) / a.length;
+  const madR = mad(img.r, ref.r), madG = mad(img.g, ref.g), madB = mad(img.b, ref.b);
+  console.log(`  vs. reference — MAD R:${madR.toFixed(2)} G:${madG.toFixed(2)} B:${madB.toFixed(2)}`);
+  expect(madR).toBeLessThan(20);
+  expect(madG).toBeLessThan(20);
+  expect(madB).toBeLessThan(20);
+}
+
+/**
  * Save image data to disk for manual inspection.
  */
 function saveImage(data: Buffer | string, filename: string): void {
@@ -240,16 +258,11 @@ describe('Scene Image', () => {
 
   forEachVersion((version, getClientId) => {
 
-    // ═══════════════════════════════════════════
-    // Setup: build a rich test scene
-    // ═══════════════════════════════════════════
-
     describe(`Scene image setup (v${version})`, () => {
-      test('Set up test scene: background, grid, canvas entities, token', async () => {
+      test('setup - background, grid, canvas entities and a token', async () => {
         const clientId = getClientId();
         setVariable('clientId', clientId);
 
-        // Step 1: Upload a dark blue-gray background PNG
         const testPng = generateTestPng(1000, 1000, BG_R, BG_G, BG_B);
         const uploadResp = await makeRequest(replaceVariables({
           url: {
@@ -274,7 +287,6 @@ describe('Scene Image', () => {
         const uploadedPath = uploadResp.data?.data?.path || uploadResp.data?.path || 'rest-api-tests/test-background.png';
         console.log(`  Uploaded background: ${uploadedPath}`);
 
-        // Step 2: Get the active scene
         const sceneResp = await makeRequest(replaceVariables({
           url: {
             raw: '{{baseUrl}}/scene',
@@ -289,7 +301,7 @@ describe('Scene Image', () => {
         const sceneId = sceneData?.id || sceneData?._id;
         expect(sceneId).toBeTruthy();
 
-        // Save original settings for restoration
+        // The teardown test restores these values.
         setGlobalVariable(version, 'scene_image_scene_id', sceneId);
         setGlobalVariable(version, 'scene_image_original_bg', sceneData?.background?.src || sceneData?.img || '');
         setGlobalVariable(version, 'scene_image_original_grid', sceneData?.grid ?? {});
@@ -298,7 +310,7 @@ describe('Scene Image', () => {
         setGlobalVariable(version, 'scene_image_original_padding', sceneData?.padding ?? 0.25);
         setGlobalVariable(version, 'scene_image_original_environment', sceneData?.environment ?? {});
 
-        // Step 3: Apply test background and set grid to bright white so it's clearly visible
+        // A white grid at full alpha stays visible in the screenshot.
         const updateResp = await makeRequest(replaceVariables({
           url: {
             raw: '{{baseUrl}}/scene',
@@ -325,7 +337,6 @@ describe('Scene Image', () => {
         expect(updateResp.status).toBe(200);
         console.log(`  Applied background and white grid to scene ${sceneId}`);
 
-        // Step 4: Create canvas entities so the screenshot has real scene content
         const entityIds: Record<string, string> = {};
         for (const entity of SCENE_CANVAS_ENTITIES) {
           const id = await createCanvasDoc(clientId, entity.type, entity.data);
@@ -338,7 +349,6 @@ describe('Scene Image', () => {
         setGlobalVariable(version, 'scene_image_canvas_entity_keys', Object.keys(entityIds));
         console.log(`  Created ${Object.keys(entityIds).length}/${SCENE_CANVAS_ENTITIES.length} canvas entities`);
 
-        // Step 5: Create a temporary actor and place a token at (400, 400)
         const actorResp = await makeRequest(replaceVariables({
           url: {
             raw: '{{baseUrl}}/create',
@@ -357,8 +367,9 @@ describe('Scene Image', () => {
           const actorId = actorUuid.split('.').pop();
           setGlobalVariable(version, 'scene_image_actor_uuid', actorUuid);
 
+          // A linked token, thus actorUuid of the world actor selects it.
           const tokenId = await createCanvasDoc(clientId, 'tokens', {
-            actorId, x: 400, y: 400,
+            actorId, actorLink: true, x: 400, y: 400,
             sight: { enabled: true },
           });
           if (tokenId) {
@@ -386,12 +397,8 @@ describe('Scene Image', () => {
       }, 60000);
     });
 
-    // ═══════════════════════════════════════════
-    // GET /scene/image — rendered canvas screenshot
-    // ═══════════════════════════════════════════
-
     describe(`/scene/image (v${version})`, () => {
-      test('GET /scene/image - Capture rendered scene image', async () => {
+      test('returns a rendered PNG whose pixels are not flat', async () => {
         const clientId = getClientId();
         setVariable('clientId', clientId);
 
@@ -413,7 +420,7 @@ describe('Scene Image', () => {
         capturedExamples.push(captured);
         expect(captured.response.status).toBe(200);
 
-        // Fetch binary PNG for pixel-level inspection
+        // The same call as binary, for the pixel checks below.
         const resolvedConfig = replaceVariables(requestConfig, testVariables);
         const fullUrl = new URL(resolvedConfig.url.raw);
         for (const q of resolvedConfig.url.query || []) {
@@ -429,7 +436,7 @@ describe('Scene Image', () => {
         expect(binaryResponse.status).toBe(200);
         const contentType = binaryResponse.headers['content-type'] || '';
         console.log(`  Content-Type: ${contentType}`);
-        expect(contentType).toContain('image/');
+        expect(contentType).toContain('image/png');
 
         const imgWidth = Number(binaryResponse.headers['x-image-width'] || 0);
         const imgHeight = Number(binaryResponse.headers['x-image-height'] || 0);
@@ -438,55 +445,225 @@ describe('Scene Image', () => {
         expect(imgHeight).toBeGreaterThan(0);
 
         const pngBuf = Buffer.from(binaryResponse.data);
-        const ext = contentType.includes('jpeg') ? 'jpg' : 'png';
-        saveImage(pngBuf, `scene-screenshot-v${version}.${ext}`);
+        saveImage(pngBuf, `scene-screenshot-v${version}.png`);
 
-        if (contentType.includes('image/png')) {
-          try {
-            const { r, g, b } = decodePngPixels(pngBuf);
-            const rStats = channelStats(r);
-            const gStats = channelStats(g);
-            const bStats = channelStats(b);
-            console.log(`  Pixel stats — R:${rStats.mean.toFixed(1)}±${rStats.stddev.toFixed(1)} G:${gStats.mean.toFixed(1)}±${gStats.stddev.toFixed(1)} B:${bStats.mean.toFixed(1)}±${bStats.stddev.toFixed(1)}`);
+        const img = decodePngPixels(pngBuf);
+        const { r, g, b } = img;
+        const rStats = channelStats(r);
+        const gStats = channelStats(g);
+        const bStats = channelStats(b);
+        console.log(`  Pixel stats — R:${rStats.mean.toFixed(1)}±${rStats.stddev.toFixed(1)} G:${gStats.mean.toFixed(1)}±${gStats.stddev.toFixed(1)} B:${bStats.mean.toFixed(1)}±${bStats.stddev.toFixed(1)}`);
 
-            // Must not be a flat/blank image — meaningful std dev proves real content was rendered
-            const maxStddev = Math.max(rStats.stddev, gStats.stddev, bStats.stddev);
-            expect(maxStddev).toBeGreaterThan(10);
+        // A blank image has almost no deviation, thus this proves real content.
+        const maxStddev = Math.max(rStats.stddev, gStats.stddev, bStats.stddev);
+        expect(maxStddev).toBeGreaterThan(10);
 
-            // Compare against a committed reference image if one exists.
-            // To update the baseline: copy test-results/images/scene-screenshot-v*.png
-            // into tests/integration/lifecycle/reference/ and commit.
-            const refPath = path.join(REFERENCE_DIR, `scene-screenshot-v${version}.png`);
-            if (fs.existsSync(refPath)) {
-              const refBuf = fs.readFileSync(refPath);
-              const ref = decodePngPixels(refBuf);
-              // Mean absolute difference per channel — allow up to 20 units of drift
-              const mad = (a: Uint8Array, b: Uint8Array) =>
-                a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.length;
-              const madR = mad(r, ref.r);
-              const madG = mad(g, ref.g);
-              const madB = mad(b, ref.b);
-              console.log(`  vs. reference — MAD R:${madR.toFixed(2)} G:${madG.toFixed(2)} B:${madB.toFixed(2)}`);
-              expect(madR).toBeLessThan(20);
-              expect(madG).toBeLessThan(20);
-              expect(madB).toBeLessThan(20);
-            } else {
-              console.log(`  No reference image found at ${refPath} — skipping comparison.`);
-              console.log(`  To lock in this screenshot as baseline, copy it to that path.`);
-            }
-          } catch (e) {
-            console.warn(`  Could not decode PNG pixels: ${e}`);
+        expectMatchesReference(img, path.join(REFERENCE_DIR, `scene-screenshot-v${version}.png`));
+      }, 60000);
+    });
+
+    describe(`/scene/image select-tokens (v${version})`, () => {
+      test('the tokens parameter renders from that token\'s vision', async () => {
+        const clientId = getClientId();
+        setVariable('clientId', clientId);
+
+        const tokenId = getGlobalVariable(version, 'scene_image_token_id') as string;
+        if (!tokenId) {
+          requirePrecondition(false,
+            `a test token on v${version} (seeded by this suite's scene setup)`);
+        }
+
+        const requestConfig: ApiRequestConfig = {
+          url: {
+            raw: '{{baseUrl}}/scene/image',
+            host: ['{{baseUrl}}'],
+            path: ['scene', 'image'],
+            query: [
+              { key: 'clientId', value: clientId },
+              { key: 'format', value: 'png' },
+              { key: 'tokens', value: tokenId },
+            ],
+          },
+          method: 'GET',
+          header: [{ key: 'x-api-key', value: '{{apiKey}}', type: 'text' }],
+        };
+
+        const captured = await captureExample(requestConfig, testVariables, '/scene/image - Render from selected tokens');
+        capturedExamples.push(captured);
+        expect(captured.response.status).toBe(200);
+
+        const resolvedConfig = replaceVariables(requestConfig, testVariables);
+        const fullUrl = new URL(resolvedConfig.url.raw);
+        for (const q of resolvedConfig.url.query || []) {
+          if (!q.disabled) fullUrl.searchParams.append(q.key, q.value);
+        }
+        const binaryResponse = await axios.get(fullUrl.toString(), {
+          headers: { 'x-api-key': testVariables.apiKey },
+          responseType: 'arraybuffer',
+          validateStatus: () => true,
+          timeout: 30000,
+        });
+
+        expect(binaryResponse.status).toBe(200);
+        expect(String(binaryResponse.headers['content-type'] || '')).toContain('image/');
+
+        const pngBuf = Buffer.from(binaryResponse.data);
+        saveImage(pngBuf, `scene-select-tokens-v${version}.png`);
+
+        const img = decodePngPixels(pngBuf);
+        const { r, g, b } = img;
+        const maxStddev = Math.max(channelStats(r).stddev, channelStats(g).stddev, channelStats(b).stddev);
+        console.log(`  Select-tokens render stddev: ${maxStddev.toFixed(1)}`);
+        // Selecting a token establishes its vision, so the scene reveals real content.
+        expect(maxStddev).toBeGreaterThan(10);
+
+        const refPath = path.join(REFERENCE_DIR, `scene-select-tokens-v${version}.png`);
+        const plainRefPath = path.join(REFERENCE_DIR, `scene-screenshot-v${version}.png`);
+        // A baseline copied from the plain screenshot would let this test
+        // pass even if the tokens parameter did nothing, because the
+        // un-selected render is what it would then produce.
+        if (fs.existsSync(refPath) && fs.existsSync(plainRefPath)) {
+          expect(fs.readFileSync(refPath).equals(fs.readFileSync(plainRefPath))).toBe(false);
+        }
+        expectMatchesReference(img, refPath);
+      }, 60000);
+    });
+
+    describe(`/scene/image actorUuid (v${version})`, () => {
+      /** GET /scene/image as binary with these extra query params. */
+      async function renderPng(clientId: string, extra: Array<{ key: string; value: string }>) {
+        const url = new URL(`${testVariables.baseUrl}/scene/image`);
+        url.searchParams.append('clientId', clientId);
+        url.searchParams.append('format', 'png');
+        for (const q of extra) url.searchParams.append(q.key, q.value);
+        return axios.get(url.toString(), {
+          headers: { 'x-api-key': testVariables.apiKey },
+          responseType: 'arraybuffer',
+          validateStatus: () => true,
+          timeout: 30000,
+        });
+      }
+
+      /** Mean of R+G+B in a box given as fractions of the image size. */
+      function regionMean(img: ReturnType<typeof decodePngPixels>, x0: number, y0: number, x1: number, y1: number): number {
+        let sum = 0, n = 0;
+        for (let y = Math.floor(y0 * img.height); y < Math.floor(y1 * img.height); y++) {
+          for (let x = Math.floor(x0 * img.width); x < Math.floor(x1 * img.width); x++) {
+            const i = y * img.width + x;
+            sum += img.r[i] + img.g[i] + img.b[i];
+            n++;
           }
+        }
+        return n ? sum / n : 0;
+      }
+
+      test('actorUuid renders what the token of that actor sees', async () => {
+        const clientId = getClientId();
+        setVariable('clientId', clientId);
+
+        const actorUuid = getGlobalVariable(version, 'scene_image_actor_uuid') as string;
+        const tokenId = getGlobalVariable(version, 'scene_image_token_id') as string;
+        if (!actorUuid || !tokenId) {
+          requirePrecondition(false,
+            `a test actor with a token on v${version} (seeded by this suite's scene setup)`);
+        }
+
+        const requestConfig: ApiRequestConfig = {
+          url: {
+            raw: '{{baseUrl}}/scene/image',
+            host: ['{{baseUrl}}'],
+            path: ['scene', 'image'],
+            query: [
+              { key: 'clientId', value: clientId },
+              { key: 'format', value: 'png' },
+              { key: 'actorUuid', value: actorUuid },
+            ],
+          },
+          method: 'GET',
+          header: [{ key: 'x-api-key', value: '{{apiKey}}', type: 'text' }],
+        };
+        const captured = await captureExample(requestConfig, testVariables, '/scene/image - Render from the view of an actor');
+        capturedExamples.push(captured);
+        expect(captured.response.status).toBe(200);
+
+        // hideOverlays with no perspective removes fog and vision: the GM view of the full map.
+        const gmResp = await renderPng(clientId, [{ key: 'hideOverlays', value: 'true' }]);
+        expect(gmResp.status).toBe(200);
+        const actorResp = await renderPng(clientId, [{ key: 'actorUuid', value: actorUuid }]);
+        expect(actorResp.status).toBe(200);
+
+        const gmBuf = Buffer.from(gmResp.data);
+        const actorBuf = Buffer.from(actorResp.data);
+        saveImage(gmBuf, `scene-gm-full-v${version}.png`);
+        saveImage(actorBuf, `scene-actor-view-v${version}.png`);
+        const gm = decodePngPixels(gmBuf);
+        const actor = decodePngPixels(actorBuf);
+
+        // No crop: the actor render keeps the full scene size.
+        expect({ width: actor.width, height: actor.height }).toEqual({ width: gm.width, height: gm.height });
+
+        const mad = (a: Uint8Array, x: Uint8Array) => a.reduce((s, v, i) => s + Math.abs(v - x[i]), 0) / a.length;
+        const diff = (mad(actor.r, gm.r) + mad(actor.g, gm.g) + mad(actor.b, gm.b)) / 3;
+        console.log(`  Actor view vs. GM view — mean abs diff: ${diff.toFixed(2)}`);
+        expect(diff).toBeGreaterThan(2);
+
+        // The L of walls at x=600 and y=600 hides the bottom-right corner
+        // of the 1000x1000 scene from the token at 400,400.
+        const gmHidden = regionMean(gm, 0.72, 0.72, 0.95, 0.95);
+        const actorHidden = regionMean(actor, 0.72, 0.72, 0.95, 0.95);
+        console.log(`  Bottom-right region (R+G+B mean) — GM: ${gmHidden.toFixed(1)}, actor: ${actorHidden.toFixed(1)}`);
+        expect(actorHidden).toBeLessThan(gmHidden * 0.5);
+      }, 90000);
+
+      test('actorUuid of an actor with no token on the scene gives 400', async () => {
+        const clientId = getClientId();
+        setVariable('clientId', clientId);
+
+        const createResp = await makeRequest(replaceVariables({
+          url: {
+            raw: '{{baseUrl}}/create',
+            host: ['{{baseUrl}}'], path: ['create'],
+            query: [{ key: 'clientId', value: clientId }],
+          },
+          method: 'POST',
+          header: [
+            { key: 'x-api-key', value: '{{apiKey}}', type: 'text' },
+            { key: 'Content-Type', value: 'application/json', type: 'text' },
+          ],
+          body: { mode: 'raw', raw: JSON.stringify({ entityType: 'Actor', data: { name: 'scene-image-no-token-actor', type: 'npc' } }) },
+        }, testVariables));
+        expect(createResp.status).toBe(200);
+        const actorUuid = createResp.data?.uuid as string;
+        expect(actorUuid).toBeTruthy();
+
+        try {
+          const resp = await axios.get(`${testVariables.baseUrl}/scene/image`, {
+            params: { clientId, format: 'png', actorUuid },
+            headers: { 'x-api-key': testVariables.apiKey },
+            validateStatus: () => true,
+            timeout: 30000,
+          });
+          expect(resp.status).toBe(400);
+          expect(String(resp.data?.error)).toContain('No matching token on the scene');
+        } finally {
+          await makeRequest(replaceVariables({
+            url: {
+              raw: '{{baseUrl}}/delete',
+              host: ['{{baseUrl}}'], path: ['delete'],
+              query: [
+                { key: 'clientId', value: clientId },
+                { key: 'uuid', value: actorUuid },
+              ],
+            },
+            method: 'DELETE',
+            header: [{ key: 'x-api-key', value: '{{apiKey}}', type: 'text' }],
+          }, testVariables)).catch(() => {});
         }
       }, 60000);
     });
 
-    // ═══════════════════════════════════════════
-    // GET /scene/image/raw — raw background image
-    // ═══════════════════════════════════════════
-
     describe(`/scene/image/raw (v${version})`, () => {
-      test('GET /scene/image/raw - Get raw scene background', async () => {
+      test('returns the raw background in the uploaded color', async () => {
         setVariable('clientId', getClientId());
 
         const requestConfig: ApiRequestConfig = {
@@ -503,58 +680,41 @@ describe('Scene Image', () => {
         const captured = await captureExample(requestConfig, testVariables, '/scene/image/raw - Get raw scene background');
         capturedExamples.push(captured);
 
-        // v14 moved scene background into Level documents; if the module's Level update
-        // didn't propagate in time, the scene may report no background — accept 400.
-        if (captured.response.status === 400) {
-          console.log(`  Note: /scene/image/raw returned 400 on v${version} — scene background may not be set`);
-          return;
-        }
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toBeTruthy();
 
         const data = captured.response.data?.data || captured.response.data;
-        if (data?.imageData) {
-          saveImage(data.imageData, `scene-raw-bg-v${version}.png`);
+        expect(data?.imageData).toBeTruthy();
+        saveImage(data.imageData, `scene-raw-bg-v${version}.png`);
 
-          // The raw background should be the test PNG we uploaded — decode and verify its color
-          try {
-            const pngBuf = Buffer.from(
-              data.imageData.includes(',') ? data.imageData.split(',')[1] : data.imageData,
-              'base64'
-            );
-            const { r, g, b } = decodePngPixels(pngBuf);
-            const meanR = r.reduce((s, v) => s + v, 0) / r.length;
-            const meanG = g.reduce((s, v) => s + v, 0) / g.length;
-            const meanB = b.reduce((s, v) => s + v, 0) / b.length;
-            console.log(`  Raw background mean color: R=${meanR.toFixed(0)} G=${meanG.toFixed(0)} B=${meanB.toFixed(0)}`);
+        // The raw background must be the test PNG from the setup test.
+        const pngBuf = Buffer.from(
+          data.imageData.includes(',') ? data.imageData.split(',')[1] : data.imageData,
+          'base64'
+        );
+        const { r, g, b } = decodePngPixels(pngBuf);
+        const meanR = r.reduce((s, v) => s + v, 0) / r.length;
+        const meanG = g.reduce((s, v) => s + v, 0) / g.length;
+        const meanB = b.reduce((s, v) => s + v, 0) / b.length;
+        console.log(`  Raw background mean color: R=${meanR.toFixed(0)} G=${meanG.toFixed(0)} B=${meanB.toFixed(0)}`);
 
-            // Should be approximately the test background color (50, 60, 80)
-            const TOLERANCE = 15;
-            expect(Math.abs(meanR - BG_R)).toBeLessThan(TOLERANCE);
-            expect(Math.abs(meanG - BG_G)).toBeLessThan(TOLERANCE);
-            expect(Math.abs(meanB - BG_B)).toBeLessThan(TOLERANCE);
-          } catch (e) {
-            console.warn(`  Could not decode raw background PNG: ${e}`);
-          }
-        }
+        // Close to the uploaded color (50, 60, 80).
+        const TOLERANCE = 15;
+        expect(Math.abs(meanR - BG_R)).toBeLessThan(TOLERANCE);
+        expect(Math.abs(meanG - BG_G)).toBeLessThan(TOLERANCE);
+        expect(Math.abs(meanB - BG_B)).toBeLessThan(TOLERANCE);
       }, 30000);
     });
 
-    // ═══════════════════════════════════════════
-    // Teardown: delete canvas entities and restore scene
-    // ═══════════════════════════════════════════
-
     describe(`Scene image teardown (v${version})`, () => {
-      test('Delete canvas entities, token, actor and restore scene', async () => {
+      test('teardown - delete the entities, token and actor, restore the scene', async () => {
         const clientId = getClientId();
         setVariable('clientId', clientId);
 
-        // Delete all canvas entities created in setup
         const entityKeys = (getGlobalVariable(version, 'scene_image_canvas_entity_keys') as string[]) || [];
         for (const key of entityKeys) {
           const docId = getGlobalVariable(version, key) as string;
           if (!docId) continue;
-          // Extract the canvas type from the key (e.g. "scene_image_canvas_walls_abcd" → "walls")
           const parts = key.split('_');
           const type = parts[3]; // scene_image_canvas_<type>_<id>
           if (type) {
@@ -563,14 +723,12 @@ describe('Scene Image', () => {
           }
         }
 
-        // Delete the canvas token
         const tokenId = getGlobalVariable(version, 'scene_image_token_id') as string;
         if (tokenId) {
           await deleteCanvasDoc(clientId, 'tokens', tokenId);
           console.log(`  Deleted token ${tokenId}`);
         }
 
-        // Delete the temporary actor
         const actorUuid = getGlobalVariable(version, 'scene_image_actor_uuid') as string;
         if (actorUuid) {
           await makeRequest(replaceVariables({
@@ -588,7 +746,6 @@ describe('Scene Image', () => {
           console.log(`  Deleted actor ${actorUuid}`);
         }
 
-        // Restore original scene background and grid
         const sceneId = getGlobalVariable(version, 'scene_image_scene_id') as string;
         if (!sceneId) { console.log('  No scene to restore'); return; }
 

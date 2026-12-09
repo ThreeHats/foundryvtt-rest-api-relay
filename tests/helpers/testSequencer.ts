@@ -1,7 +1,13 @@
 /**
- * Custom Jest Test Sequencer that enforces a specific test order
- * 
- * Edit TEST_ORDER to add new tests or change execution order.
+ * Runs the integration suites in TEST_ORDER, not in the order Jest finds them.
+ *
+ * The suites share one world: earlier files create the account, the session,
+ * the test scene and the entities that later files operate on. A file that
+ * moves up or down the list can therefore break files far away from it, so
+ * each entry records what it needs from the files before it.
+ *
+ * A file not on this list never runs. tests/unit/drift-guards.test.ts fails
+ * until the list names it.
  */
 
 import Sequencer from '@jest/test-sequencer';
@@ -9,85 +15,116 @@ import type { Test } from '@jest/test-result';
 import path from 'path';
 
 export const TEST_ORDER = [
-  // Phase 0: Account setup (registers ephemeral account or validates pre-provisioned one)
+  // Account: registers the ephemeral account, or validates the pre-provisioned one.
   'register-account.test.ts',
 
-  // Phase 1: Session setup
-  'session-endpoints.test.ts',   // Must run first to create sessions
+  // Session and clients.
+  'session-endpoints.test.ts',   // Opens the sessions every later file uses
+  'client-endpoints.test.ts',    // Needs an open session
 
-  // Phase 1b: Client listing (requires active session)
-  'client-endpoints.test.ts',    // Lists connected clients
+  // World fixtures. Later files address these by name.
+  'entity-endpoints.test.ts',    // Creates the primary actor, items and journal
 
-  // Phase 2: Entity creation (creates test data for other tests)
-  'entity-endpoints.test.ts',    // Creates actors, items, etc.
-
-  // Phase 3: Auth validation
+  // Auth. Runs before the bulk so a broken key fails early.
   'auth-requirements.test.ts',
-  'auth-endpoints.test.ts',          // Auth endpoint CRUD tests (register, login, user-data, etc.)
+  'auth-endpoints.test.ts',
 
-  // Phase 4: Scene + Canvas (test scene must be active for canvas and subsequent tests)
-  'scene-endpoints.test.ts',     // Creates test scene, activates it
-  'canvas-endpoints.test.ts',    // Token/wall/light CRUD + creates persistent token
+  // Scene and canvas. The test scene stays active for everything below.
+  'scene-endpoints.test.ts',     // Creates and activates the test scene
+  'canvas-endpoints.test.ts',    // Leaves behind the persistent token
 
-  // Phase 5: Core functionality tests (runs on the test scene + token)
+  // Core endpoints, on the test scene and its token.
   'structure-endpoints.test.ts',
   'search-endpoints.test.ts',
   'roll-endpoints.test.ts',
   'sheet-endpoints.test.ts',
   'macro-endpoints.test.ts',
-  'utility-endpoints.test.ts',   // Selects token for encounters
+  'utility-endpoints.test.ts',   // Selects the token the encounter tests need
+  'environment-export.test.ts',  // Read-only
+  'targets-endpoints.test.ts',   // Uses the selected token
+  'targets-delegation-endpoints.test.ts', // Needs a second Foundry client
   'encounter-endpoints.test.ts',
+  'initiative-endpoints.test.ts', // Runs its own encounter
   'fileSystem-endpoints.test.ts',
   'chat-endpoints.test.ts',
-  'permission-filtering.test.ts', // Tests userId permission scoping
-  'scoped-keys-endpoints.test.ts', // Scoped API key CRUD + auto-routing (needs clientId)
-  'scopes.test.ts',               // Action scopes + multi-client enforcement
+  'chat-export-endpoints.test.ts', // Sends its own messages
+  'permission-filtering.test.ts',
+  'scoped-keys-endpoints.test.ts', // Needs a clientId
+  'scopes.test.ts',
+  'endpoint-permissions.test.ts',
+  'negative-access.test.ts',      // Makes its own keys and a second account
+  'audit-log-endpoints.test.ts',  // Reads the calls the files above made
 
-  // Phase 5b: New feature tests
-  'playlist-endpoints.test.ts',  // Playlist control + play sound
-  'hooks-subscribe.test.ts',     // Hooks firehose SSE/WS
-  'combat-subscribe.test.ts',    // Combat event subscription
-  'websocket-api.test.ts',       // Client-facing WebSocket API (/ws/api)
-  'scene-image.test.ts',         // Scene screenshot + raw image
-  'user-endpoints.test.ts',      // User CRUD (self-contained: creates + deletes test user)
+  // Self-contained endpoints. Each seeds and cleans what it needs.
+  'table-endpoints.test.ts',
+  'compendium-endpoints.test.ts',
+  'ownership-endpoints.test.ts', // Uses the primary actor and journal
+  'filter-endpoints.test.ts',
+  'door-endpoints.test.ts',      // Adds its own walls to the test scene
+  'fog-ping-endpoints.test.ts',  // Uses the viewed test scene
+  'fog-render-endpoints.test.ts', // Reads the painted fog image back and samples it
+  'fog-refresh-endpoints.test.ts', // Needs a second Foundry client
+  'roll-request-endpoints.test.ts', // Uses the primary actor
+  'journal-page-endpoints.test.ts', // Seeds and cleans its own journal
+  'player-prompt-endpoints.test.ts',
+  'player-prompt-expiry-endpoints.test.ts', // Needs a second Foundry client
+  'socket-delegation.test.ts',   // Opens a second GM and a player, uses the selected token
+  'show-image-endpoints.test.ts',
+  'token-spawn-endpoints.test.ts', // Uses the primary actor
+  'hp-endpoints.test.ts', // Uses the primary actor, then restores its hp
+  'patch-endpoints.test.ts', // Seeds and cleans its own journal
+  'creature-index-endpoints.test.ts',
+  'actor-summary-endpoints.test.ts', // Reads the actors entity-endpoints made
+  'batch-endpoints.test.ts',
+  'ratelimit-headers.test.ts',
+  'time-endpoints.test.ts',
+  'pause-endpoints.test.ts',
+  'playlist-endpoints.test.ts',
+  'hooks-subscribe.test.ts',
+  'combat-subscribe.test.ts',
+  'webhook-endpoints.test.ts',   // Live delivery needs the rolls roll-endpoints made
+  'websocket-api.test.ts',
+  'scene-image.test.ts',         // Repaints the test scene, then restores it
+  'user-endpoints.test.ts',      // Creates and deletes its own user
+  'effects-endpoints.test.ts',   // Uses the primary actor
 
-  // Phase 6: System-agnostic feature tests
-  'effects-endpoints.test.ts',   // ActiveEffect CRUD + status effects list
+  // System-specific. Each skips itself where the system is absent.
+  'dnd5e-endpoints.test.ts',
+  'dnd5e-midi.test.ts',          // midi-qol suite; records skips under TEST_VARIANT=midi-off
+  'add-item-endpoints.test.ts',  // Uses the primary actor
 
-  // Phase 7: System-specific tests (only run on matching systems)
-  'dnd5e-endpoints.test.ts',     // Only runs if client has dnd5e (includes concentration + inventory)
+  // Pairing and key issue. Independent of the world.
+  'account-security.test.ts',
+  'connection-tokens.test.ts',
+  'credentials.test.ts',
+  'key-request.test.ts',
+  'notifications.test.ts',
+  'known-clients.test.ts',
+  'remote-request.test.ts',       // The API-key refusal only: it needs no second world
 
-  // Phase 5c: Security architecture tests
-  'account-security.test.ts',     // Email verification
-  'connection-tokens.test.ts',    // Pairing, connection tokens, audit logs
-  'credentials.test.ts',          // Credential vault + known clients
-  'key-request.test.ts',          // OAuth-like key request flow
-  'notifications.test.ts',        // Connection notification settings
-  'transfer.test.ts',             // Relay-brokered transfers
+  // Admin dashboard. Needs an admin user and cookie auth, not the API key.
+  'admin-auth.test.ts',
+  'admin-users.test.ts',
+  'admin-keys.test.ts',
+  'admin-clients.test.ts',
+  'admin-audit.test.ts',
+  'admin-health.test.ts',
+  'admin-metrics.test.ts',
+  'admin-ops.test.ts',
+  'admin-alerts.test.ts',
+  'admin-sessions.test.ts',
+  'admin-subscriptions.test.ts',
 
-  // Phase 5d: Admin dashboard tests (require admin user, separate cookie auth)
-  'admin-auth.test.ts',           // Admin login/logout/JWT/CSRF/lockout
-  'admin-users.test.ts',          // Admin user management
-  'admin-keys.test.ts',           // Admin API key management
-  'admin-clients.test.ts',        // Admin connected clients view
-  'admin-audit.test.ts',          // Admin audit log queries
-  'admin-health.test.ts',         // Admin system health endpoint
-  'admin-metrics.test.ts',        // In-app metrics + Prometheus
-  'admin-ops.test.ts',            // Operational tools + feature flags
-  'admin-alerts.test.ts',         // Alert subscriptions
-  'admin-sessions.test.ts',       // Headless session admin
-  'admin-subscriptions.test.ts',  // Stripe admin overview
-
-  // Phase 8: Cleanup (order matters: entities first, then restore scene, then end sessions, then auth)
-  'cleanup-entities.test.ts',    // Deletes all created entities
-  'scene-cleanup.test.ts',       // Restores original scene, deletes test scene
-  'end-sessions.test.ts',        // Must run last to cleanup sessions
-  'auth-cleanup.test.ts',        // Deletes throwaway auth test user
+  // Teardown. This order is load-bearing: entities, then the scene they sit
+  // on, then the sessions that reached them, then the account.
+  'cleanup-entities.test.ts',
+  'scene-cleanup.test.ts',       // Restores the original active scene
+  'end-sessions.test.ts',
+  'auth-cleanup.test.ts',
 ];
 
 class OrderedTestSequencer extends Sequencer {
   sort(tests: Array<Test>): Array<Test> {
-    // Sort tests based on their position in our ordered list
     const sorted = [...tests].sort((a, b) => {
       const aFilename = path.basename(a.path);
       const bFilename = path.basename(b.path);
@@ -95,7 +132,7 @@ class OrderedTestSequencer extends Sequencer {
       const aOrder = TEST_ORDER.indexOf(aFilename);
       const bOrder = TEST_ORDER.indexOf(bFilename);
       
-      // Unknown files go last
+      // An unregistered file sorts last.
       const aFinalOrder = aOrder === -1 ? Infinity : aOrder;
       const bFinalOrder = bOrder === -1 ? Infinity : bOrder;
       

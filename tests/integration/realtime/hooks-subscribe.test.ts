@@ -1,12 +1,10 @@
 /**
- * @file hooks-subscribe.test.ts
- * @description Hooks SSE / WebSocket Subscription Tests
+ * @description Foundry hook events over the WebSocket API.
  * @endpoints GET /hooks/subscribe, WS subscribe to "hooks" channel
- *
- * Tests subscribing to Foundry hook events via the WebSocket API.
  */
 
 import { describe, test, expect, afterAll, afterEach } from '@jest/globals';
+import { requirePrecondition } from '../../helpers/skips';
 import { makeRequest, replaceVariables } from '../../helpers/apiRequest';
 import { testVariables, setVariable } from '../../helpers/testVariables';
 import { forEachVersion } from '../../helpers/multiVersion';
@@ -14,7 +12,6 @@ import { WsTestClient } from '../../helpers/wsClient';
 import { captureWsExample, saveWsExamples } from '../../helpers/captureWsExample';
 import * as path from 'path';
 
-// Store captured examples for documentation
 const capturedExamples: any[] = [];
 
 const baseUrl = testVariables.baseUrl.replace(/^http/, 'ws');
@@ -72,60 +69,47 @@ describe('Hooks Subscribe', () => {
         }
       });
 
-      test('WS subscribe to hooks channel', async () => {
+      test('subscribe to hooks returns subscribed', async () => {
         const clientId = getClientId();
-        if (!clientId) {
-          console.log('  Skipping: no clientId available');
-          return;
-        }
+        requirePrecondition(clientId, 'a connected Foundry client for this version');
 
         const client = createClient();
         const connected = await client.connect(wsUrl, getApiKey(), clientId);
         expect(connected).toBeDefined();
         expect(connected.type).toBe('connected');
 
-        // Subscribe to hooks channel
         const request = { type: 'subscribe', channel: 'hooks' };
         const response = await client.sendAndWait(request);
 
-        // The server may support or reject 'hooks' as a channel
-        // Capture the result either way for documentation
         capturedExamples.push(
           captureWsExample('subscribe-hooks', 'Subscribe to hooks channel', { channel: 'hooks' }, response, wsUrl)
         );
 
-        // If supported, expect subscribed confirmation
-        if (response.type === 'subscribed') {
-          expect(response.channel).toBe('hooks');
-        } else {
-          // If not supported, it should return an error with a message
-          expect(response.type).toBe('error');
-          console.log(`  Hooks channel not supported: ${response.error}`);
-        }
+        // hooks is a supported channel on every relay (client_api.go), so
+        // anything but "subscribed" is a failure.
+        expect(response.type).toBe('subscribed');
+        expect(response.channel).toBe('hooks');
       }, 15000);
 
-      test('WS subscribe and receive a hook event', async () => {
+      test('POST /create delivers a createActor hook-event to the subscriber', async () => {
         const clientId = getClientId();
-        if (!clientId) {
-          console.log('  Skipping: no clientId available');
-          return;
-        }
+        requirePrecondition(clientId, 'a connected Foundry client for this version');
 
         const client = createClient();
         const connected = await client.connect(wsUrl, getApiKey(), clientId);
         expect(connected).toBeDefined();
 
-        // Subscribe to hooks — must succeed
+        // Here the subscription must succeed.
         const subResponse = await client.sendAndWait({ type: 'subscribe', channel: 'hooks' });
         expect(subResponse.type).toBe('subscribed');
         expect(subResponse.channel).toBe('hooks');
 
-        // Brief pause: the relay sends event-subscription-update to the Foundry module
-        // asynchronously. Give Foundry time to register its hook listeners before we
-        // fire the trigger.
+        // The relay sends event-subscription-update to the Foundry module
+        // asynchronously. This pause lets Foundry register its hook listeners
+        // before the trigger below.
         await new Promise(r => setTimeout(r, 300));
 
-        // Set up a listener for hook events BEFORE triggering the action
+        // Listen before the trigger: the event can arrive at once.
         const hookEventPromise = new Promise<any>((resolve, reject) => {
           const timeout = setTimeout(
             () => reject(new Error('Timed out waiting for hook-event after POST /create')),
@@ -139,8 +123,8 @@ describe('Hooks Subscribe', () => {
           });
         });
 
-        // Trigger a hook by creating an actor — fires createActor, which IS in FORWARDED_HOOKS.
-        // (createChatMessage is intentionally excluded from FORWARDED_HOOKS.)
+        // createActor is in FORWARDED_HOOKS, thus this create fires a hook event.
+        // (createChatMessage is not in FORWARDED_HOOKS.)
         setVariable('clientId', clientId);
         const createResponse = await makeRequest(replaceVariables({
           url: {
@@ -157,7 +141,6 @@ describe('Hooks Subscribe', () => {
         expect(createResponse.status).toBe(200);
         createdActorUuid = createResponse.data?.uuid ?? null;
 
-        // Wait for the hook-event — required, not optional.
         // The fanout sends { type: "hook-event", hook: "<name>", data: {...} }
         const hookEvent = await hookEventPromise;
         expect(hookEvent).toBeDefined();

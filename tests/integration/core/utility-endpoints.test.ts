@@ -1,7 +1,5 @@
 /**
- * @file utility-endpoints.test.ts
- * @generated Partially auto-generated from route docstrings
- * @description Utility and Canvas Interaction Endpoint Tests
+ * @description Token selection, player list, script execution and world info
  * @endpoints POST /select, GET /selected, POST /execute-js, GET /players, GET /world-info
  */
 
@@ -13,12 +11,10 @@ import { forEachVersion } from '../../helpers/multiVersion';
 import { setGlobalVariable, getGlobalVariable } from '../../helpers/globalVariables';
 import * as path from 'path';
 
-// Store captured examples for documentation
 const capturedExamples: any[] = [];
 
 describe('Utility', () => {
   afterAll(() => {
-    // Save captured examples for documentation
     const outputPath = path.join(__dirname, '../../../docs/examples/utility-examples.json');
     saveExamples(capturedExamples, outputPath);
     console.log(`\nSaved ${capturedExamples.length} examples to ${outputPath}`);
@@ -26,11 +22,9 @@ describe('Utility', () => {
 
   forEachVersion((version, getClientId) => {
     describe(`/select (v${version})`, () => {
-      test('POST /select', async () => {
-        // Set clientId for this version
+      test('selects all tokens and returns the selection with a count', async () => {
         setVariable('clientId', getClientId());
         
-        // Request configuration
         const requestConfig: ApiRequestConfig = {
           url: {
             raw: '{{baseUrl}}/select',
@@ -61,7 +55,6 @@ describe('Utility', () => {
         }
       };
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
@@ -69,7 +62,6 @@ describe('Utility', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data.success).toBe(true);
         expect(captured.response.data).toHaveProperty('selected');
@@ -80,11 +72,9 @@ describe('Utility', () => {
     });
 
     describe(`/selected (v${version})`, () => {
-      test('GET /selected', async () => {
-        // Set clientId for this version
+      test('lists the selected tokens with their token and actor uuids', async () => {
         setVariable('clientId', getClientId());
         
-        // Request configuration
         const requestConfig: ApiRequestConfig = {
           url: {
             raw: '{{baseUrl}}/selected',
@@ -108,7 +98,6 @@ describe('Utility', () => {
           ]
       };
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
@@ -116,7 +105,6 @@ describe('Utility', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data.success).toBe(true);
         expect(captured.response.data).toHaveProperty('selected');
@@ -125,14 +113,13 @@ describe('Utility', () => {
         expect(captured.response.data.selected[0]).toHaveProperty('tokenUuid');
         expect(captured.response.data.selected[0]).toHaveProperty('actorUuid');
 
-        // Set global variables for future tests
         setGlobalVariable(version, 'selectedTokenUuid', captured.response.data.selected[0].tokenUuid);
         setGlobalVariable(version, 'selectedActorUuid', captured.response.data.selected[0].actorUuid);
       });
     });
 
     describe(`/players (v${version})`, () => {
-      test('GET /players', async () => {
+      test('lists the users with id, name, role, isGM and active', async () => {
         setVariable('clientId', getClientId());
 
         const requestConfig: ApiRequestConfig = {
@@ -169,7 +156,6 @@ describe('Utility', () => {
         expect(captured.response.data.users).toBeInstanceOf(Array);
         expect(captured.response.data.users.length).toBeGreaterThan(0);
 
-        // Verify user structure
         const user = captured.response.data.users[0];
         expect(user).toHaveProperty('id');
         expect(user).toHaveProperty('name');
@@ -180,11 +166,9 @@ describe('Utility', () => {
     });
 
     describe(`/execute-js (v${version})`, () => {
-      test('POST /execute-js', async () => {
-        // Set clientId for this version
+      test('runs a script and returns its string result', async () => {
         setVariable('clientId', getClientId());
         
-        // Request configuration
         const requestConfig: ApiRequestConfig = {
           url: {
             raw: '{{baseUrl}}/execute-js',
@@ -214,7 +198,6 @@ describe('Utility', () => {
         }
       };
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
@@ -222,7 +205,6 @@ describe('Utility', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data.success).toBe(true);
         expect(captured.response.data).toHaveProperty('result');
@@ -234,7 +216,7 @@ describe('Utility', () => {
 
   forEachVersion((version, getClientId) => {
     describe(`GET /world-info (v${version})`, () => {
-      test('GET /world-info - get comprehensive world information', async () => {
+      test('returns the world, system, modules, users and active scene', async () => {
         setVariable('clientId', getClientId());
 
         const requestConfig: ApiRequestConfig = {
@@ -256,6 +238,15 @@ describe('Utility', () => {
         expect(data).toHaveProperty('world');
         expect(data.world).toHaveProperty('id');
         expect(data.world).toHaveProperty('title');
+
+        // The world that answers must be the world this version's session
+        // connected to. This catches a stale or cross-wired clientId that
+        // another version's world answers without a sign.
+        const expectedWorldId = getGlobalVariable(version, 'worldId');
+        if (expectedWorldId) {
+          expect(data.world.id).toBe(expectedWorldId);
+        }
+
         expect(data).toHaveProperty('system');
         expect(data.system).toHaveProperty('id');
         expect(data).toHaveProperty('foundryVersion');

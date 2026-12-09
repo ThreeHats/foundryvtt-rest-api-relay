@@ -1,32 +1,44 @@
 /**
- * @file admin-users.test.ts
- * @description Admin user management endpoints — list (search/filter/sort), detail,
- *   disable/enable, subscription/verified edits, rotate-key, password reset, delete.
+ * @description Admin user management endpoints: list (search/filter/sort), detail,
+ *   disable/enable, subscription/verified edits, revoke-keys, password reset, delete.
  * @endpoints GET /admin/api/users (search, role/status/verified/rotation/subscription
  *   filters, sortable columns), GET /admin/api/users/{id}, PATCH /admin/api/users/{id}
  *   (role, emailVerified, subscriptionStatus, maxHeadlessSessions),
  *   POST /admin/api/users/{id}/disable, POST /admin/api/users/{id}/enable,
- *   POST /admin/api/users/{id}/rotate-key, POST /admin/api/users/{id}/send-password-reset,
+ *   POST /admin/api/users/{id}/revoke-keys, POST /admin/api/users/{id}/send-password-reset,
  *   DELETE /admin/api/users/{id}
  *
  * Includes PII safety checks: list responses must NOT contain password, full apiKey,
  * stripeCustomerId, or verificationTokenHash.
  */
 
-import { describe, test, expect, beforeAll } from '@jest/globals';
+import { test, expect, beforeAll, afterAll } from '@jest/globals';
 import axios from 'axios';
+import WebSocket from 'ws';
 import { testVariables } from '../../helpers/testVariables';
-import { adminLogin, makeAdminRequest, AdminSession } from '../../helpers/adminAuth';
-
-const hasAdminCredentials = testVariables.adminEmail !== '' && testVariables.adminPassword !== '';
-const describeAdmin = hasAdminCredentials && process.env.TEST_SKIP_ADMIN !== 'true' ? describe : describe.skip;
+import { adminLogin, makeAdminRequest, AdminSession, describeAdmin } from '../../helpers/adminAuth';
+import { recordSkip, requirePrecondition } from '../../helpers/skips';
+import { registerAccount } from '../../helpers/sessionAuth';
 
 describeAdmin('Admin User Management', () => {
   let session: AdminSession;
   let throwawayUserId: number | null = null;
   let throwawayEmail = '';
-  let throwawayApiKey = '';
   let throwawaySessionToken = '';
+  let registrationDisabled = false;
+
+  // Records the skip of the current test when the relay refuses registration,
+  // and fails the test when there is no throwaway user for another reason.
+  function skipWithoutThrowawayUser(): boolean {
+    if (registrationDisabled) {
+      recordSkip('Admin User Management', expect.getState().currentTestName ?? '(unnamed test)',
+        'registration is disabled on this relay');
+      return true;
+    }
+    requirePrecondition(throwawayUserId, 'a throwaway user from the registration in beforeAll');
+    requirePrecondition(throwawaySessionToken, 'a session token from the registration in beforeAll');
+    return false;
+  }
 
   beforeAll(async () => {
     session = await adminLogin();
@@ -34,18 +46,25 @@ describeAdmin('Admin User Management', () => {
     // Create a throwaway test user via the public registration endpoint
     // (so we have a non-admin user to disable/enable/delete in tests).
     const email = `admin-test-${Date.now()}@example.com`;
-    const response = await axios.post(
-      `${testVariables.baseUrl}/auth/register`,
-      { email, password: 'TestPassword1' },
-      { validateStatus: () => true }
-    );
-    if (response.status === 201) {
-      throwawayUserId = response.data.id;
-      throwawayEmail = email;
-      throwawayApiKey = response.data.apiKey;
-      throwawaySessionToken = response.data.sessionToken;
-    } else {
-      console.log(`Could not create throwaway user (status ${response.status}). Some tests will be skipped.`);
+    const registered = await registerAccount(email, 'TestPassword1');
+    if (registered.disabled) {
+      registrationDisabled = true;
+      return;
+    }
+    expect(registered.status).toBe(201);
+    throwawayUserId = registered.data.id;
+    throwawayEmail = email;
+    throwawaySessionToken = registered.sessionToken;
+  });
+
+  afterAll(async () => {
+    // The last test deletes the user and nulls the id; this catches the case
+    // where the suite failed before it got there.
+    if (throwawayUserId) {
+      await makeAdminRequest(
+        { method: 'DELETE', path: `/admin/api/users/${throwawayUserId}` },
+        session
+      ).catch(() => {});
     }
   });
 
@@ -65,7 +84,6 @@ describeAdmin('Admin User Management', () => {
       expect(u).toHaveProperty('subscriptionStatus');
       expect(u).toHaveProperty('requestsToday');
 
-      // PII checks: must NOT contain password, apiKey, stripeCustomerId, verificationTokenHash
       expect(u).not.toHaveProperty('password');
       expect(u).not.toHaveProperty('apiKey');
       expect(u).not.toHaveProperty('stripeCustomerId');
@@ -82,7 +100,7 @@ describeAdmin('Admin User Management', () => {
   });
 
   test('GET /admin/api/users/{id} returns user detail', async () => {
-    if (!throwawayUserId) return;
+    if (skipWithoutThrowawayUser()) return;
     const response = await makeAdminRequest({ method: 'GET', path: `/admin/api/users/${throwawayUserId}` }, session);
     expect(response.status).toBe(200);
     expect(response.data).toHaveProperty('id', throwawayUserId);
@@ -91,7 +109,7 @@ describeAdmin('Admin User Management', () => {
   });
 
   test('POST /admin/api/users/{id}/disable disables user', async () => {
-    if (!throwawayUserId) return;
+    if (skipWithoutThrowawayUser()) return;
     const response = await makeAdminRequest(
       { method: 'POST', path: `/admin/api/users/${throwawayUserId}/disable` },
       session
@@ -101,7 +119,7 @@ describeAdmin('Admin User Management', () => {
   });
 
   test('disabled user session is rejected by user-data endpoint', async () => {
-    if (!throwawaySessionToken) return;
+    if (skipWithoutThrowawayUser()) return;
     const response = await axios.get(`${testVariables.baseUrl}/auth/user-data`, {
       headers: { 'Authorization': `Bearer ${throwawaySessionToken}` },
       validateStatus: () => true,
@@ -110,7 +128,7 @@ describeAdmin('Admin User Management', () => {
   });
 
   test('POST /admin/api/users/{id}/enable re-enables user', async () => {
-    if (!throwawayUserId) return;
+    if (skipWithoutThrowawayUser()) return;
     const response = await makeAdminRequest(
       { method: 'POST', path: `/admin/api/users/${throwawayUserId}/enable` },
       session
@@ -119,22 +137,95 @@ describeAdmin('Admin User Management', () => {
     expect(response.data).toHaveProperty('message', 'User enabled');
   });
 
-  test('POST /admin/api/users/{id}/rotate-key returns key prefix only (PII safe)', async () => {
-    if (!throwawayUserId) return;
-    const response = await makeAdminRequest(
-      { method: 'POST', path: `/admin/api/users/${throwawayUserId}/rotate-key` },
+  test('POST /admin/api/users/{id}/revoke-keys revokes keys and disconnects the world', async () => {
+    if (skipWithoutThrowawayUser()) return;
+    const auth = { headers: { Authorization: `Bearer ${throwawaySessionToken}` } };
+    // The auth middleware refuses the keys of an unverified account.
+    const verify = await makeAdminRequest(
+      { method: 'PATCH', path: `/admin/api/users/${throwawayUserId}`, body: { emailVerified: true } },
       session
     );
-    expect(response.status).toBe(200);
-    expect(response.data).toHaveProperty('keyPrefix');
-    // Should be truncated form, not full 64-char hex key
-    expect((response.data.keyPrefix as string).length).toBeLessThan(20);
+    expect(verify.status).toBe(200);
+
+    const keyRes = await axios.post(
+      `${testVariables.baseUrl}/auth/api-keys`,
+      { name: 'revoke test', scopes: ['world:info'] },
+      auth
+    );
+    expect(keyRes.status).toBe(201);
+    const scopedKey: string = keyRes.data.key;
+    const keyCheck = await axios.get(`${testVariables.baseUrl}/key`, {
+      headers: { 'x-api-key': scopedKey },
+      validateStatus: () => true,
+    });
+    expect(keyCheck.status).toBe(200);
+
+    const codeRes = await axios.post(`${testVariables.baseUrl}/auth/connection-tokens`, {}, auth);
+    expect(codeRes.status).toBe(201);
+    const pairRes = await axios.post(`${testVariables.baseUrl}/auth/pair`, {
+      code: codeRes.data.code,
+      worldId: 'test-admin-revoke',
+      worldTitle: 'Test Admin Revoke',
+    });
+    expect(pairRes.status).toBe(200);
+
+    const wsUrl = `${testVariables.baseUrl.replace(/^http/, 'ws')}/relay?id=${encodeURIComponent(pairRes.data.clientId)}` +
+      '&worldId=test-admin-revoke&worldTitle=Test%20Admin%20Revoke';
+    const ws = new WebSocket(wsUrl);
+    const closed = new Promise<number>((resolve) => ws.on('close', (code) => resolve(code)));
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error('Relay connection timed out')), 10000);
+        ws.on('open', () => ws.send(JSON.stringify({ type: 'auth', token: pairRes.data.token })));
+        ws.on('message', (raw: Buffer | string) => {
+          const data = JSON.parse(typeof raw === 'string' ? raw : raw.toString('utf8'));
+          if (data.type === 'auth-success') { clearTimeout(timeout); resolve(); }
+          else if (data.type === 'error') { clearTimeout(timeout); reject(new Error(`Relay auth error: ${data.message}`)); }
+        });
+        ws.on('error', (err) => { clearTimeout(timeout); reject(err); });
+      });
+
+      const response = await makeAdminRequest(
+        { method: 'POST', path: `/admin/api/users/${throwawayUserId}/revoke-keys` },
+        session
+      );
+      expect(response.status).toBe(200);
+      expect(response.data.deleted).toMatchObject({ scopedKeys: 1, connectionTokens: 1 });
+      expect(response.data.deleted.clientsDisconnected).toBeGreaterThanOrEqual(1);
+      expect(JSON.stringify(response.data)).not.toMatch(/[0-9a-f]{64}/);
+
+      const code = await Promise.race([
+        closed,
+        new Promise<number>((_, reject) => setTimeout(() => reject(new Error('world stayed connected')), 10000)),
+      ]);
+      expect(code).toBe(4002);
+
+      const after = await axios.get(`${testVariables.baseUrl}/key`, {
+        headers: { 'x-api-key': scopedKey },
+        validateStatus: () => true,
+      });
+      expect(after.status).toBe(401);
+
+      const sessionCheck = await axios.get(`${testVariables.baseUrl}/auth/user-data`, {
+        ...auth,
+        validateStatus: () => true,
+      });
+      expect(sessionCheck.status).toBe(401);
+    } finally {
+      ws.terminate();
+    }
   });
 
-  // --- Search / filter / sort (GET /admin/api/users query params) ---
+  test('POST /admin/api/users/{id}/revoke-keys 404s for an unknown user', async () => {
+    const response = await makeAdminRequest(
+      { method: 'POST', path: '/admin/api/users/999999999/revoke-keys' },
+      session
+    );
+    expect(response.status).toBe(404);
+  });
 
   test('GET /admin/api/users?search=<email> finds the user by email', async () => {
-    if (!throwawayUserId) return;
+    if (skipWithoutThrowawayUser()) return;
     const response = await makeAdminRequest(
       { method: 'GET', path: '/admin/api/users', query: { search: throwawayEmail } },
       session
@@ -149,7 +240,7 @@ describeAdmin('Admin User Management', () => {
   });
 
   test('GET /admin/api/users?search=<id> matches the numeric id', async () => {
-    if (!throwawayUserId) return;
+    if (skipWithoutThrowawayUser()) return;
     const response = await makeAdminRequest(
       { method: 'GET', path: '/admin/api/users', query: { search: String(throwawayUserId) } },
       session
@@ -189,10 +280,8 @@ describeAdmin('Admin User Management', () => {
     expect(Array.isArray(response.data.users)).toBe(true);
   });
 
-  // --- Inline edits via PATCH ---
-
   test('PATCH /admin/api/users/{id} updates subscriptionStatus', async () => {
-    if (!throwawayUserId) return;
+    if (skipWithoutThrowawayUser()) return;
     const response = await makeAdminRequest(
       { method: 'PATCH', path: `/admin/api/users/${throwawayUserId}`, body: { subscriptionStatus: 'active' } },
       session
@@ -202,7 +291,7 @@ describeAdmin('Admin User Management', () => {
   });
 
   test('PATCH /admin/api/users/{id} rejects an invalid subscriptionStatus', async () => {
-    if (!throwawayUserId) return;
+    if (skipWithoutThrowawayUser()) return;
     const response = await makeAdminRequest(
       { method: 'PATCH', path: `/admin/api/users/${throwawayUserId}`, body: { subscriptionStatus: 'not-a-real-status' } },
       session
@@ -211,7 +300,7 @@ describeAdmin('Admin User Management', () => {
   });
 
   test('PATCH /admin/api/users/{id} can set emailVerified', async () => {
-    if (!throwawayUserId) return;
+    if (skipWithoutThrowawayUser()) return;
     const response = await makeAdminRequest(
       { method: 'PATCH', path: `/admin/api/users/${throwawayUserId}`, body: { emailVerified: true } },
       session
@@ -220,10 +309,8 @@ describeAdmin('Admin User Management', () => {
     expect(response.data).toHaveProperty('emailVerified', true);
   });
 
-  // --- Admin-triggered password reset ---
-
   test('POST /admin/api/users/{id}/send-password-reset succeeds', async () => {
-    if (!throwawayUserId) return;
+    if (skipWithoutThrowawayUser()) return;
     const response = await makeAdminRequest(
       { method: 'POST', path: `/admin/api/users/${throwawayUserId}/send-password-reset` },
       session
@@ -241,7 +328,6 @@ describeAdmin('Admin User Management', () => {
   });
 
   test('admin cannot disable themselves', async () => {
-    // First fetch /me to get our admin ID
     const me = await makeAdminRequest({ method: 'GET', path: '/admin/auth/me' }, session);
     expect(me.status).toBe(200);
     const myId = me.data.id;
@@ -260,13 +346,12 @@ describeAdmin('Admin User Management', () => {
   });
 
   test('DELETE /admin/api/users/{id} removes the user', async () => {
-    if (!throwawayUserId) return;
+    if (skipWithoutThrowawayUser()) return;
     const response = await makeAdminRequest(
       { method: 'DELETE', path: `/admin/api/users/${throwawayUserId}` },
       session
     );
     expect(response.status).toBe(200);
-    // Confirm gone
     const check = await makeAdminRequest(
       { method: 'GET', path: `/admin/api/users/${throwawayUserId}` },
       session

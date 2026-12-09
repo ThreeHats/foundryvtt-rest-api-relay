@@ -1,0 +1,39 @@
+# Caddy for the proxy tests (docker-compose.proxy-test.yml).
+#
+# Each site is the Caddyfile of docs/md/installation.md with two changes: a
+# local name, and "tls internal", because a test host cannot get a certificate
+# from Let's Encrypt. Caddy then signs the certificates with its own CA, and
+# scripts/test-proxy.sh gives the root certificate of that CA to the tests.
+#
+# The last site has no "tls internal": it is the Caddyfile of the docs with only
+# a local name. Caddy gets its certificate through ACME, as it does from Let's
+# Encrypt. The ACME server is Pebble, the test server of Let's Encrypt, in the
+# same Docker network.
+
+{
+	# Only port 443 is open on the host, thus no redirect from port 80.
+	auto_https disable_redirects
+
+	# The ACME server for each site that has no "tls internal". Without these
+	# two lines, Caddy uses Let's Encrypt.
+	acme_ca https://pebble:14000/dir
+	acme_ca_root /etc/caddy/pebble.minica.pem
+}
+
+# The relay with TRUST_PROXY=true and FRONTEND_URL.
+caddy.proxytest.test {
+	tls internal
+	reverse_proxy relay:3010
+}
+
+# The relay with neither of the two.
+caddy-plain.proxytest.test {
+	tls internal
+	reverse_proxy relay-plain:3010
+}
+
+# The relay with TRUST_PROXY=true and FRONTEND_URL, with a certificate that
+# Caddy gets through ACME.
+caddy-acme.proxytest.test {
+	reverse_proxy relay:3010
+}

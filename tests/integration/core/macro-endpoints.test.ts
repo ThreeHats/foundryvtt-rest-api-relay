@@ -1,6 +1,4 @@
 /**
- * @file macro-endpoints.test.ts
- * @generated Partially auto-generated from route docstrings
  * @description Macro Endpoint Tests
  * @endpoints GET /macros, POST /macro/:uuid/execute
  */
@@ -13,12 +11,10 @@ import { forEachVersion } from '../../helpers/multiVersion';
 import { getEntityUuid } from '../../helpers/testEntities';
 import * as path from 'path';
 
-// Store captured examples for documentation
 const capturedExamples: any[] = [];
 
 describe('Macro', () => {
   afterAll(() => {
-    // Save captured examples for documentation
     const outputPath = path.join(__dirname, '../../../docs/examples/macro-examples.json');
     saveExamples(capturedExamples, outputPath);
     console.log(`\nSaved ${capturedExamples.length} examples to ${outputPath}`);
@@ -26,11 +22,9 @@ describe('Macro', () => {
 
   forEachVersion((version, getClientId) => {
     describe(`/macros (v${version})`, () => {
-      test('GET /macros', async () => {
-        // Set clientId for this version
+      test('lists macros with name, uuid and command', async () => {
         setVariable('clientId', getClientId());
         
-        // Request configuration
         const requestConfig: ApiRequestConfig = {
           url: {
             raw: '{{baseUrl}}/macros',
@@ -53,7 +47,6 @@ describe('Macro', () => {
           ]
       };
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
@@ -61,7 +54,6 @@ describe('Macro', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toBeTruthy();
         expect(captured.response.data.macros).toBeTruthy();
@@ -73,11 +65,9 @@ describe('Macro', () => {
     });
 
     describe(`/macro (v${version})`, () => {
-      test('POST /macro/:uuid/execute', async () => {
-        // Set clientId for this version
+      test('executes a macro with args and returns its result', async () => {
         setVariable('clientId', getClientId());
         
-        // Request configuration
         const macroUuid = getEntityUuid(version, 'Macro', 'primary');
         if (!macroUuid) {
           throw new Error(`Macro UUID not found for version ${version}`);
@@ -114,7 +104,6 @@ describe('Macro', () => {
           }
       };
 
-        // Capture this example for documentation (also makes the request)
         const captured = await captureExample(
           requestConfig,
           testVariables,
@@ -122,7 +111,6 @@ describe('Macro', () => {
         );
         capturedExamples.push(captured);
 
-        // Assertions
         expect(captured.response.status).toBe(200);
         expect(captured.response.data).toBeTruthy();
         expect(captured.response.data.result).toBeTruthy();
