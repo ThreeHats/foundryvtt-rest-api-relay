@@ -110,7 +110,8 @@ try {
 - `target offline; set autoStartIfOffline:true to start a headless session` - the target is offline, and `autoStartIfOffline` was false.
 - `target offline; auto-start not enabled for this clientId` - the target is offline, and `autoStartOnRemoteRequest` on the target is disabled.
 - `target offline; headless worker not available on this instance` - `autoStartIfOffline` was true, but the relay instance does not have headless support enabled.
-- `request timed out` - the target did not respond within `timeoutMs`.
+- `remote-request timed out after {timeoutMs}ms` - the module got no answer within `timeoutMs`.
+- `request timed out` - the relay got no answer from the target.
 - `too many remote requests in flight (limit 100); try again shortly` - the relay works on at most 100 remote requests of one source world at the same time. Wait for some of your calls to end, then send the call again.
 - `target not owned by source account` - the target clientId is not a world of your relay account.
 - `cannot send a remote request to the source world itself` - the target is the world that sent the request.

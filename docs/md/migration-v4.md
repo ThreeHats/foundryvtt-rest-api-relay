@@ -11,7 +11,7 @@ Relay 4.0.0 closes access paths that 3.x left open. Some of these changes break 
 ## Who needs to do what
 
 - **You have an app, a bot or a script that calls the hosted relay.** Do [the steps most apps need](#app-authors-the-steps-most-apps-need). Then read the conditions in [check these only if you use them](#app-authors-check-these-only-if-you-use-them), and do the steps that apply to your app.
-- **You are a GM and you only use apps of other people.** Update the Foundry module to 4.0.0 in each world. If a world does not connect after that, pair it again in the module settings.
+- **You are a GM and you only use apps of other people.** Update the Foundry module to 4.0.0 in each world. If a world does not connect after that, pair it again in the module settings. If the relay URL starts with `ws://` and the relay is on a public address, ask the relay owner for a `wss://` URL: module 4.0.0 does not connect to such a relay without TLS.
 - **You run your own relay with the default Docker setup (SQLite).** Do [the steps each setup needs](#self-hosters-the-steps-each-setup-needs). If you also write apps, do the steps for app authors.
 - **You operate a larger deployment (Postgres, Redis, billing, a reverse proxy, the admin panel).** Do the steps each setup needs, then go through all of [check these only if you use them](#self-hosters-check-these-only-if-you-use-them).
 
@@ -32,7 +32,7 @@ On this page, "a key that is limited to one Foundry user" is a scoped key that y
    - `dnd5e:read` or `dnd5e:write` in place of `dnd5e`. The relay still accepts `dnd5e` and gives the two new scopes for it.
    - `dnd5e:write` when your app calls a D&D 5e route that changes the game and its key comes from the default selection of the dashboard key form. It is not a default scope now. Only `/dnd5e/get-actor-details` and `/dnd5e/concentration` work with `dnd5e:read`.
 4. Do not parse `requestId`. Compare it as a full string with the value that the relay gave you.
-5. Tell the GMs who use your app to update the Foundry module to 4.0.0. A 3.4.1 module still connects, and each 3.4.1 route works with it. A route that is new in 4.0 answers `409` with the error `This route needs Foundry REST API module 4.0.0 or later. Update the module in this world.` Your app can show this text to the GM.
+5. Tell the GMs who use your app to update the Foundry module to 4.0.0. A 3.4.1 module still connects, and each 3.4.1 route works with it. A route that is new in 4.0 answers `409` with the error `This route needs Foundry REST API module 4.0.0 or later. Update the module in this world.` Your app can show this text to the GM. Module 4.0.0 also changes some actions: for example, the dnd5e `use-*` routes place a template only when you send `placeTemplate`, and the key then also needs `canvas:write`. Read "Migration to 4.0.0" in the [module CHANGELOG](https://github.com/ThreeHats/foundryvtt-rest-api/blob/main/CHANGELOG.md#migration-to-400).
 
 ### App authors: check these only if you use them
 
@@ -46,7 +46,7 @@ On this page, "a key that is limited to one Foundry user" is a scoped key that y
 8. Change the code that reads actor and scene events. On SSE, parse the `data` line and read the event fields from the top level of that JSON. On `/ws/api`, read `data` where you read `data.data`.
 9. If your app reads the chat stream, add listeners for `chat-update` and `chat-delete`. Before, each chat event had the name `chat-create`.
 10. If your app reads the hooks, actor or scene stream with a key that is limited to one Foundry user, use a key with no Foundry user for these streams. This applies to `/hooks/subscribe`, `/actor/subscribe` and `/scene/subscribe`, and to the `/ws/api` channels `hooks`, `actor-events` and `scene-events`.
-11. If your app reads the combat stream or the roll stream with a key that is limited to one Foundry user, update the module of the world to 4.0.0. With an older module, such a key gets no combat event and only the rolls of its own user. With module 4.0.0, it gets the combatants and the rolls that its user can see.
+11. If your app reads the combat stream or the roll stream with a key that is limited to one Foundry user, update the module of the world to 4.0.0. With an older module, such a key gets no combat event: the combat stream sends one `error` event that tells you to update the module. The roll stream gives only the rolls of its own user. With module 4.0.0, it gets the combatants and the rolls that its user can see.
 12. If your app sends `userId` to `GET /rolls/subscribe` or `whisperOnly` to `GET /chat/subscribe`, make sure that you want the filter. Release 3.4.1 ignored these two parameters. `userId` is the Foundry user ID, not the user name.
 
 **If your key is limited to one Foundry user:**
@@ -81,7 +81,7 @@ On this page, "a key that is limited to one Foundry user" is a scoped key that y
 
 Do the steps in this sequence. The configuration steps come before the first start of 4.0, because 4.0 does not reach Foundry without some of them.
 
-1. Make a backup of the database. A 3.4.1 SQLite database is one file. For a safe copy, stop the relay first. The update removes the plaintext of each scoped key, and you cannot undo it.
+1. Make a backup of the database. A 3.4.1 SQLite database is one file, `data/relay.db`. For a safe copy, stop the relay first. With the Postgres compose file, run `docker compose -f docker-compose.postgres.yml exec db pg_dump -U postgres foundryvtt_relay > backup.sql`. The update removes the plaintext of each scoped key, and you cannot undo it.
 2. Stop each 3.x instance that uses this database. Do not let a 3.x instance and a 4.0 instance use the same database at the same time, also not for the short time of a rolling update. The first 4.0 start changes the stored keys and scopes, and a 3.x instance does not read them correctly. Do not start 4.0 before you did the configuration steps that follow.
 3. Set `FOUNDRY_URL_ALLOWLIST` if headless Chrome must reach a Foundry on localhost, on a Tailscale address (`100.64.0.0/10`) or on a private IPv6 address (`fc00::/7`). Without it, `POST /session-handshake` gives 400 for such a URL, and auto-start fails. A Foundry on a LAN address (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) or on a public address needs no change.
    - A compose file from 3.x does not set the variable, and `docker compose pull` keeps your old file. Add `- FOUNDRY_URL_ALLOWLIST=*` to the `environment:` list of the relay service, or download the 4.0 compose file again.
@@ -89,8 +89,8 @@ Do the steps in this sequence. The configuration steps come before the first sta
    - To open less than `*`, give a list of hosts, addresses or CIDRs. See [Outbound Request Security](./configuration#outbound-request-security-ssrf).
 4. If the relay is behind a reverse proxy (nginx, Caddy, Traefik), set `TRUST_PROXY=true`. Without it, all users share one per-IP limit, for example 5 logins in 15 minutes for the whole relay, and `ADMIN_ALLOWED_IPS` compares the address of the proxy. The proxy must append the client address to `X-Forwarded-For` (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`). A proxy that sets only `X-Real-IP` is not sufficient.
 5. If you have no SMTP and you read the password reset link from the log, set `LOG_PASSWORD_RESET_LINK=true`. Without it, the link is no longer in the log. If your users must be able to reset a password by mail, set `SMTP_HOST` and the other variables in [Email](./configuration#email-password-reset--notifications). For a lost admin password with no SMTP, you can also set `ADMIN_PASSWORD_RESET` and `ADMIN_EMAIL`, start the relay, then remove the variable.
-6. Start 4.0. After this start, SQLite runs in WAL mode: it keeps a `-wal` file and a `-shm` file adjacent to the database file. A later backup must also copy these two files, or you must stop the relay first.
-7. Update the Foundry module to 4.0.0 in each world. A 3.4.1 module connects to relay 4.0, and its world needs no new pairing. But a module before 4.0.0 has these limits:
+6. Pull the 4.0 image and start it. See [Update the Docker image](./update-docker-image). After this start, SQLite runs in WAL mode: it keeps a `-wal` file and a `-shm` file adjacent to the database file. A later backup must also copy these two files, or you must stop the relay first.
+7. Update the Foundry module to 4.0.0 in each world. Before you do: if a world connects with `ws://` to a public name or a public address, put the relay behind HTTPS first. Module 4.0.0 does not connect to such a URL, and it does not pair. Set the `wss://` URL in the Connection dialog of the module, then pair the world again. `ws://` still works for localhost, a LAN address and a Tailscale address. A 3.4.1 module connects to relay 4.0, and its world needs no new pairing. But a module before 4.0.0 has these limits:
    - It cannot take an upload over 250 MB.
    - It does not filter blind rolls.
    - A key that is limited to one Foundry user gets only the rolls of that user.

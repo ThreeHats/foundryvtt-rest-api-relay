@@ -91,7 +91,7 @@ If you are the only user, one admin account is sufficient.
 
 ### The first admin account
 
-1. Add these lines to `.env`. The password must have 8 characters or more, with an uppercase letter, a lowercase letter and a number:
+1. Add these lines to `.env`. Use a password of 8 characters or more, with an uppercase letter, a lowercase letter and a number. The relay does not check this value at start, thus a weak password also works. Do not use one:
 
     ```bash
     ADMIN_EMAIL=you@example.com
@@ -224,6 +224,7 @@ If each person opens the admin panel through HTTPS, you can also set `ADMIN_SECU
         environment:
           - DB_TYPE=sqlite
           - APP_ENV=production
+          - PER_MINUTE_REQUEST_LIMIT=${PER_MINUTE_REQUEST_LIMIT:-${API_KEY_RATE_LIMIT:-0}}
           - FOUNDRY_URL_ALLOWLIST=${FOUNDRY_URL_ALLOWLIST:-*}
         volumes:
           - ./data:/app/data
@@ -460,8 +461,12 @@ docker compose -f docker-compose.local.yml up -d --force-recreate
     ```bash
     git clone https://github.com/ThreeHats/foundryvtt-rest-api-relay.git
     cd foundryvtt-rest-api-relay
+    pnpm run frontend:install
+    pnpm run frontend:build
     pnpm run local:sqlite
     ```
+
+    The two `frontend` commands build the dashboard. Without them the relay runs, but it has no dashboard and no admin panel.
 
     Or build the binary directly:
     ```bash
@@ -498,7 +503,7 @@ Read the relay log first: see [Read and limit the log](#read-and-limit-the-log).
 | The browser console shows a mixed content error | Foundry is on `https://` and the relay URL is `ws://`. Use a `wss://` relay |
 | The connection fails with `ws://localhost:3010` | The relay is not on the machine of your browser. Use the address of the relay host |
 | The **Pair** button opens a page that does not load | `FRONTEND_URL` has an address that your browser cannot reach, or the proxy does not pass the `Host` header. Set `FRONTEND_URL` to the address that you type in the browser. As an alternative, click **Enter Code** and use a code from the **Connections** page |
-| "Invalid pairing code" | The code is for a different relay or a different account, or it is older than 10 minutes. Make a new code on the dashboard of the relay that the module points at |
+| "Invalid pairing code", "Pairing code expired" or "Pairing code was already used" | The code is for a different relay or a different account, it is older than 10 minutes, or a world used it before. Make a new code on the dashboard of the relay that the module points at |
 | "The relay URL does not match the relay this browser paired with" | The relay URL changed after the pairing. Pair the world again |
 | The world asks for a new pairing after each pairing | The account is disabled, or its email is not verified. Look at the account in the admin panel |
 
@@ -511,7 +516,7 @@ Read the relay log first: see [Read and limit the log](#read-and-limit-the-log).
 | `401` with a key that is correct | The key is from a different relay or account, or the request does not send it in the `x-api-key` header |
 | `403` | The key does not have the scope of the route. Edit the key on the **API Keys** page |
 | `404` with "Invalid client ID" | No Gamemaster has the world open, or the `clientId` is wrong. A Gamemaster must have the world open in a paired browser, or set up [headless auto-start](./headless-sessions) |
-| `429` | A key sent more than `PER_MINUTE_REQUEST_LIMIT` requests in one minute (default: `300`). Set the variable to `0` to remove the limit |
+| `429` | A key sent more than `PER_MINUTE_REQUEST_LIMIT` requests in one minute (default: `300`; `docker-compose.local.yml` sets `0`, which is no limit). Set the variable to `0` to remove the limit |
 | `413` behind a proxy | The body limit of the proxy is too small. See [Notes for nginx](#notes-for-nginx) |
 | Behind nginx, a WebSocket connection gets `400` | The nginx configuration does not have the `Upgrade` and `Connection` lines. See [Notes for nginx](#notes-for-nginx) |
 | A headless session fails with `ERR_CONNECTION_REFUSED` for `http://localhost:30000` | In a container, `localhost` is the container. See [The Foundry URL](./headless-sessions#the-foundry-url) |

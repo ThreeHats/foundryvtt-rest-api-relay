@@ -81,7 +81,7 @@ Some operations require the user to be a GM regardless of document permissions:
 
 | Endpoint | Reason |
 |---|---|
-| `POST /execute-js` | Arbitrary JavaScript execution |
+| `POST /execute-js` | Arbitrary JavaScript execution. The necessary role is a module setting (default: Game Master) |
 | `POST /select`, `GET /selected` | Canvas token control |
 | `POST /start-encounter`, `POST /end-encounter` | Combat management |
 | `POST /next-turn`, `POST /next-round`, etc. | Combat navigation |
@@ -139,7 +139,7 @@ curl -X POST "https://your-api/execute-js?clientId=abc&userId=playerOne" \
   -H "x-api-key: YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"script": "return game.actors.size"}'
-# Error: "User 'PlayerOne' must be a GM to execute JavaScript"
+# Error: "User 'PlayerOne' does not have permission to execute code (requires role 4 or higher)"
 ```
 
 ### Backward compatibility (no userId)

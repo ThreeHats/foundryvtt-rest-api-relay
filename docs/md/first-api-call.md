@@ -12,7 +12,7 @@ This guide gets the list of your Foundry VTT worlds (clients).
 
 1. **You have a relay.** Use the public relay ([Use the Hosted Relay](./hosted-relay)) or your own ([Host Your Own Relay](./installation)).
 2. **Foundry VTT runs** with a world loaded, and a Gamemaster has the world open in a browser.
-3. **The `foundryvtt-rest-api` module is installed, enabled, and paired with the relay** through the Connection menu. See [Foundry Module Setup](./foundry-module). Pairing is per browser: the connection token lives in localStorage and never reaches other Foundry users.
+3. **The Foundry REST API module is installed, enabled, and paired with the relay** through the Connection menu. See [Foundry Module Setup](./foundry-module). Pairing is per browser: the connection token lives in localStorage and never reaches other Foundry users.
 4. **You have a scoped API key** for HTTP calls. Create one on the **API Keys** page of the dashboard with `clients:read` scope (and any other scopes you need).
 
 When the module connects successfully, the Foundry VTT console (F12) shows a log message. The world also appears in the **Connected Worlds** card of the dashboard.
@@ -41,7 +41,7 @@ curl -X GET http://localhost:3010/clients \
 
 ### Expected Response
 
-Each object in the `clients` array is one Foundry VTT world. An offline world omits the `instanceId`, `lastSeen`, and `connectedSince` fields.
+Each object in the `clients` array is one Foundry VTT world. An offline world omits `instanceId`. Its `lastSeen` and `connectedSince` are `0`.
 
 ```json
 {
@@ -72,6 +72,8 @@ Each object in the `clients` array is one Foundry VTT world. An offline world om
           "systemVersion": "5.0.4",
           "customName": "",
           "isOnline": false,
+          "lastSeen": 0,
+          "connectedSince": 0,
           "maxUploadSizeMB": 250
       }
   ]
@@ -86,8 +88,8 @@ Each object in the `clients` array is one Foundry VTT world. An offline world om
 | `clientId` | Unique client identifier used in API calls |
 | `isOnline` | Whether the client is currently connected |
 | `instanceId` | Relay instance handling the connection (omitted when offline) |
-| `lastSeen` | Unix timestamp (ms) of last activity (omitted when offline) |
-| `connectedSince` | Unix timestamp (ms) when client connected (omitted when offline) |
+| `lastSeen` | Unix timestamp (ms) of last activity (`0` when offline) |
+| `connectedSince` | Unix timestamp (ms) when client connected (`0` when offline) |
 | `worldId` | Foundry world ID |
 | `worldTitle` | Human-readable world name |
 | `foundryVersion` | Foundry VTT version (e.g., "13.348") |
@@ -105,16 +107,16 @@ The `clientId` identifies which connected Foundry world to interact with. Includ
 1. **Only one client is online.** The API selects it, whatever the key type.
 2. **Your scoped key is bound to specific clients.** The relay reads the allowed client list of the key. If one allowed client is online, the API selects it. If the key names exactly one client, every request goes to that client with no `clientId` at all.
 
-When multiple clients are connected and the key is not client-scoped, you must specify which one to use.
+When multiple clients are connected and the key is not client-scoped, you must specify which one to use. This call needs the `structure:read` scope, which is one of the default scopes.
 
 ```bash
 # Explicit clientId
 curl -X GET "http://localhost:3010/structure?clientId=fvtt_3a9f1c2e4b7d8e0f&types=Actor" \
-  -H "x-api-key: YOUR_API_KEY_HERE"
+  -H "x-api-key: YOUR_SCOPED_KEY_HERE"
 
 # Auto-resolved (one client online, or key is bound to one client)
 curl -X GET "http://localhost:3010/structure?types=Actor" \
-  -H "x-api-key: YOUR_API_KEY_HERE"
+  -H "x-api-key: YOUR_SCOPED_KEY_HERE"
 ```
 
 If you omit `clientId` when more than one unfiltered client is connected, the API returns a 400 error. The error lists the connected clients, so you can choose one.

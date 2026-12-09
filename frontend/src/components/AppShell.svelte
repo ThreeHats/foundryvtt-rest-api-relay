@@ -216,7 +216,7 @@
       <div class="sidebar-spacer"></div>
 
       <ul>
-        <li><a class="nav-link" href="https://github.com/JustAnotherIdea/foundryvtt-rest-api" target="_blank" rel="noopener">
+        <li><a class="nav-link" href="https://github.com/ThreeHats/foundryvtt-rest-api" target="_blank" rel="noopener">
           <i class="fa-solid fa-book-open icon"></i> Foundry Module
         </a></li>
         <li><a class="nav-link" href="/docs" target="_blank" rel="noopener">

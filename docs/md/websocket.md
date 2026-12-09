@@ -123,8 +123,7 @@ Subscribe to real-time events from Foundry:
 ```json
 {
   "type": "subscribe",
-  "channel": "chat-events",
-  "filters": { "speaker": "GM" }
+  "channel": "chat-events"
 }
 ```
 

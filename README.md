@@ -131,6 +131,8 @@ services:
     environment:
       - DB_TYPE=sqlite
       - APP_ENV=production
+      # 0 = no per-minute limit for each API key
+      - PER_MINUTE_REQUEST_LIMIT=${PER_MINUTE_REQUEST_LIMIT:-${API_KEY_RATE_LIMIT:-0}}
       # "*" lets headless Chrome reach a Foundry on localhost, a LAN
       # or Tailscale
       - FOUNDRY_URL_ALLOWLIST=${FOUNDRY_URL_ALLOWLIST:-*}
@@ -151,7 +153,7 @@ docker compose -f docker-compose.local.yml up -d
 
 ### Manual Installation
 
-**Prerequisites:** Go 1.26+. pnpm is optional and only runs the wrapper scripts, the docs, and the tests.
+**Prerequisites:** Go 1.26+, Node.js and pnpm. Run `pnpm run frontend:install` and `pnpm run frontend:build` one time before the first start. They build the dashboard.
 
 ```bash
 git clone https://github.com/ThreeHats/foundryvtt-rest-api-relay.git
@@ -187,10 +189,10 @@ Key environment variables (see [full configuration guide](https://foundryrestapi
 | `SMTP_USER` | none | SMTP auth username |
 | `SMTP_PASS` | none | SMTP auth password |
 | `SMTP_FROM` | `noreply@foundryvtt-relay.com` | From address for outgoing emails |
-| `SMTP_SECURE` | `false` | Use TLS for SMTP connection |
+| `SMTP_SECURE` | `false` | Has no effect. The relay uses STARTTLS when the mail server offers it. Use port `587`. Port `465` (implicit TLS) does not work |
 | `FRONTEND_URL` | `https://foundryrestapi.com` | Base URL for links in emails and Stripe redirects |
 
-> **Self-hosting tip:** Request limits default to `0` (unlimited) in the Docker image. You do not have to configure them. Set `PER_MINUTE_REQUEST_LIMIT=0` to also disable the per-minute burst limit. When `STRIPE_SECRET_KEY` is not set, the relay hides the subscription UI (plan badge, upgrade button).
+> **Self-hosting tip:** The Docker image has no monthly limit. `docker-compose.local.yml` also sets no per-minute limit. `docker-compose.postgres.yml` keeps the per-minute limit of 300 for each key. Set `PER_MINUTE_REQUEST_LIMIT=0` to remove it. When `STRIPE_SECRET_KEY` is not set, the relay hides the subscription UI (plan badge, upgrade button).
 
 ### Password Recovery
 

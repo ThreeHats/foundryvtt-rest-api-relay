@@ -48,7 +48,7 @@ The module uses **per-browser pairing**. Each GM pairs each device once. The con
    - Log in to the relay dashboard.
    - Open the **Connections** page and click **Generate Pairing Code**.
    - A 6-character code shows. It is not case-sensitive, and it expires in 10 minutes.
-   - Go back to Foundry, click **Enter Code**, and paste the code.
+   - Go back to Foundry and click **Enter Code**. Paste the code and click **Connect**.
 
 4. **Reload Foundry**. The module connects automatically on every subsequent load from this browser.
 
@@ -58,7 +58,7 @@ If a second GM joins the same world, the module detects a paired world. The `cli
 
 1. Probe the `/api/clients/:id/active` endpoint of the relay to see if another GM is currently connected.
 2. **If yes** (another GM holds the slot), the module shows a passive info notification and stays silent.
-3. **If no** (slot is free), the module opens the Connection dialog asking the GM to add their browser.
+3. **If no** (slot is free), the module shows a **REST API - Pair** prompt. Click **Pair** to open the Connection dialog.
 
 To pair the second browser, the account owner clicks **+ Add Browser** in the row of the world on the **Connections** page of the dashboard. The code is bound to the existing `clientId`. The second browser then pairs into the same world and does not create a new world entry.
 
@@ -71,13 +71,13 @@ Each GM can dismiss the pairing prompt independently. A click on **Don't Ask Aga
 The module settings (Game Settings → Configure Settings → Foundry REST API):
 
 - **Custom Client Name** (world setting): Optional human-readable name for this Foundry world in the world lists of the dashboard.
-- **Log Level** (world setting): Module log verbosity. `debug`, `info`, `warn`, `error`.
-- **Ping Interval** (world setting): WebSocket keepalive interval in seconds (default: `30`).
+- **Log Level** (world setting): Module log verbosity: Debug, Info, Warn or Error (default: Warn).
+- **Ping Interval (seconds)** (world setting): WebSocket keepalive interval in seconds (default: `30`).
 - **Max Reconnect Attempts** (world setting): Maximum auto-reconnect attempts after a disconnect (default: `20`).
-- **Reconnect Base Delay** (world setting): Initial delay before reconnect, doubles with each attempt (default: `1000`ms).
-- **Code Execution Permission Level** (world setting): Minimum Foundry user role required for `execute-js` (default: `4` = GM only).
+- **Reconnect Base Delay (ms)** (world setting): Initial delay before reconnect, doubles with each attempt (default: `1000`ms).
+- **Code Execution Permission Level** (world setting): Minimum Foundry user role required for `execute-js` (default: Game Master).
 - **Allow Execute JavaScript** (world setting): Enable the API to run arbitrary JavaScript via `POST /execute-js`. Disabled by default.
-- **Allow Macro Execution** (world setting): Enable the API to run macros via `POST /macro`. Disabled by default.
+- **Allow Macro Execution** (world setting): Enable the API to run macros via `POST /macro/{uuid}/execute`. Disabled by default.
 - **Allow Macro Creation/Editing** (world setting): Enable the API to create, update, or delete macros. Disabled by default. A malicious caller could plant code for later execution, so enable this only if you trust all API key holders.
 - **Notify on Execute JS** (world setting): Show an in-Foundry GM chat whisper whenever the API runs execute-js. Default on. Disable if a trusted integration calls this frequently and the notifications become noise. You control Discord and email notifications separately in the relay dashboard.
 - **Notify on Macro Execute** (world setting): Show an in-Foundry GM chat whisper whenever the API runs a macro. Default on. Same rationale as above.
@@ -87,26 +87,28 @@ These settings are **not in the regular UI**. The Connection menu manages them, 
 
 - **WebSocket Relay URL** (world, hidden): managed via the Connection menu.
 - **Client ID** (world, hidden): non-secret opaque ID set by the pairing flow.
-- **Paired Relay URL** (world, hidden): the relay URL from the pairing. The module uses it for URL pinning.
+- **Paired Relay URL** (world, hidden): the relay URL from the pairing.
+- **Token Relay URL** (CLIENT scope, hidden): the relay URL that this browser paired with. The module sends the token only to this URL.
 - **Connection Token** (CLIENT scope, browser localStorage, hidden): the secret. Per-device, never broadcast.
 
 ## URL pinning
 
-When you pair the world, the module records the relay URL it paired against. If the `wsRelayUrl` setting changes later (for example, from another module or the console), the module refuses to connect. It then prompts you to re-pair. This prevents a malicious script from silently redirecting your Foundry world to an attacker-controlled relay.
+When you pair the world, the module records the relay URL it paired against. If the `wsRelayUrl` setting changes later (for example, from another module or the console), the module does not connect and shows a warning. Pair again, or restore the previous URL. This prevents a malicious script from silently redirecting your Foundry world to an attacker-controlled relay.
 
 ## Sensitive setting change notifications
 
-The module hooks `updateSetting`. It fires a chat-whisper to all active GMs whenever one of these settings changes:
+The module hooks `createSetting` and `updateSetting`. It fires a chat-whisper to all active GMs whenever one of these settings changes:
 
-- `wsRelayUrl`
-- `allowExecuteJs`
-- `allowMacroExecute`
+- `wsRelayUrl`, `pairedRelayUrl`, `clientId`, `serverFingerprint`
+- `allowExecuteJs`, `allowMacroExecute`, `allowMacroWrite`
+- `codeExecutionPermission`
+- `notifyOnExecuteJs`, `notifyOnMacroExecute`
 
 The module also calls `notifyRelay()` on each change, which the relay dispatches to your configured destinations (Discord webhook or email).
 
 ## execute-js / macro-execute gating
 
-By default, `execute-js` (arbitrary JavaScript execution), `execute-macro` (running existing macros), and `allow-macro-write` (creating/editing macros) are all **disabled at the world level**. To enable them:
+By default the module refuses `POST /execute-js`, `POST /macro/{uuid}/execute`, and each create, update or delete of a macro. They are **disabled at the world level**. To enable them:
 
 1. Open Game Settings → Configure Settings → Foundry REST API.
 2. Toggle **Allow Execute JavaScript**, **Allow Macro Execution**, or **Allow Macro Creation/Editing**.
@@ -145,7 +147,7 @@ A computer that sleeps, or a change of network, can also break the connection wh
 
 ### What you see
 
-- Foundry shows `REST API: Disconnected from the relay` or `REST API: No connection to <relay>. Retrying.` When the module connects again, it shows `REST API: Connected to <relay>.`
+- Foundry shows `REST API: Disconnected from the relay (code <number>).` or `REST API: No connection to <relay>. Retrying.` When the module connects again, it shows `REST API: Connected to <relay>.`
 - The world changes between online and offline in the dashboard, and API requests for the world fail while it is offline.
 - A request that needs the canvas to draw, for example a scene image, can be slow or can end with a timeout.
 - After a tab discard, the world stays offline until you open the tab again.
@@ -196,7 +198,7 @@ Returns an array of matching entity objects. The index builds automatically on `
 
 #### `api.getWebSocketManager()`
 
-Returns the active `WebSocketManager` instance, or `null` if the module is not connected to the relay yet. Useful for registering custom message handlers or checking connection state.
+Returns the `WebSocketManager` of this browser, or `null` if this browser is not paired. Call `isConnected()` on it to see if the connection is open. Useful for registering custom message handlers or checking connection state.
 
 ```js
 const wsm = restApi.api.getWebSocketManager();

@@ -17,7 +17,7 @@ An on/off variable accepts `true`, `1`, `yes` and `on` for on, and `false`, `0`,
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `PORT` | `3010` | Port the server listens on |
-| `APP_ENV` | `development` | Environment mode. Set to `production` for live deployments. This enables SSL for PostgreSQL and makes the security defaults stricter |
+| `APP_ENV` | `development` | Environment mode. Set to `production` for live deployments. It makes admin sessions shorter and turns off `RETURN_RESET_TOKEN`. It does not change the database connection: for TLS to PostgreSQL, add `sslmode=require` to `DATABASE_URL` |
 | `DB_TYPE` | `sqlite` | Database backend: `sqlite` (default, self-hosted) or `postgres` (production/scaled) |
 | `DATABASE_URL` | none | PostgreSQL connection string. Required when `DB_TYPE=postgres`. Example: `postgresql://user:pass@host:5432/db` |
 | `LOG_LEVEL` | `info` | Zerolog log level: `debug`, `info`, `warn`, `error` |
@@ -179,7 +179,7 @@ A reset that an admin starts in the [admin panel](./admin-panel#send-a-password-
 | `SMTP_USER` | none | SMTP username |
 | `SMTP_PASS` | none | SMTP password |
 | `SMTP_FROM` | `noreply@foundryvtt-relay.com` | From address for outgoing emails |
-| `SMTP_SECURE` | `false` | Use TLS for SMTP connection |
+| `SMTP_SECURE` | `false` | Has no effect. The relay uses STARTTLS when the mail server offers it. Use port `587`. Port `465` (implicit TLS) does not work |
 
 ---
 
@@ -351,7 +351,7 @@ When both `ALGOLIA_APP_ID` and `ALGOLIA_SEARCH_API_KEY` are set, the docs site e
 
 ## Docker Configuration
 
-The repository has two compose files:
+The repository has two compose files for self-hosting:
 
 - **`docker-compose.local.yml`**: SQLite, no billing, unlimited requests. The recommended starting point for self-hosted setups.
 - **`docker-compose.postgres.yml`**: Postgres + optional Redis. For self-hosted setups that prefer Postgres or need horizontal scaling. The database password is `postgres` unless you set `POSTGRES_PASSWORD` in `.env` before the first start (see [Postgres Setup](./postgres-setup)).
@@ -371,6 +371,8 @@ services:
     environment:
       - DB_TYPE=sqlite
       - APP_ENV=production
+      # 0 = no per-minute limit for each API key
+      - PER_MINUTE_REQUEST_LIMIT=${PER_MINUTE_REQUEST_LIMIT:-${API_KEY_RATE_LIMIT:-0}}
       # "*" lets headless Chrome reach a Foundry on localhost, a LAN
       # or Tailscale
       - FOUNDRY_URL_ALLOWLIST=${FOUNDRY_URL_ALLOWLIST:-*}

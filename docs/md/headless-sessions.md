@@ -25,7 +25,7 @@ You can start a session in two ways:
 ## Set up auto-start
 
 1. Open the relay dashboard and log in.
-2. Open the **Foundry Credentials** page.
+2. Click **Credentials** in the menu. The **Foundry Credentials** page opens.
 3. Add a credential: a name, the Foundry URL, the name of the Gamemaster user and the password of that user.
 4. If the Foundry server has more than one world, put the world title or the world id in the **World** field.
 5. Open the **Connections** page and find the world.

@@ -37,6 +37,7 @@ The step numbers refer to [Steps for self-hosters](https://foundryrestapi.com/do
 - **Behind a reverse proxy, set `TRUST_PROXY=true`**. Without it, the relay sees only the address of the proxy, thus all users share one login limit. The proxy must add the client address to `X-Forwarded-For` (step 4).
 - **Without SMTP, the relay no longer writes the password reset link to the log**. Set `LOG_PASSWORD_RESET_LINK=true` to get the link in the log again. For a lost admin password, you can also use the new `ADMIN_PASSWORD_RESET` (step 5).
 - **SQLite now keeps two more files adjacent to the database file**. A backup must also copy the `-wal` and `-shm` files. As an alternative, stop the relay before the backup (step 6).
+- **Module 4.0.0 does not connect with `ws://` to a relay on a public address**. Put the relay behind HTTPS and set the `wss://` URL in the module before you update the module. Localhost, LAN and Tailscale addresses need no change (step 7).
 - **Update the Foundry module to 4.0.0 in each world**. A 3.4.1 module still connects, and each 3.4.1 route works with it. A route that is new in 4.0 answers `409` at once with a text that tells you to update the module. A world whose ID changed after it paired must pair again (steps 7 and 8).
 
 ### Other behavior changes (most users need no action)

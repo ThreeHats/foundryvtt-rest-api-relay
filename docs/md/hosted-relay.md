@@ -38,14 +38,14 @@ To run the relay on your own machine, see [Host Your Own Relay](./installation).
     5. Log in if the dashboard asks, then click **Approve Pairing**.
     6. Go back to Foundry and click **Reload**.
 
-    If the browser blocks the new tab, use the pairing code instead. See [First-time pairing](./foundry-module#first-time-pairing).
+    If the browser blocks the new tab, click the link to the approval page in the Foundry dialog. You can also use a pairing code. See [First-time pairing](./foundry-module#first-time-pairing).
 
 6. **Make sure that the world is connected.** On the relay dashboard, the **Connected Worlds** card shows your world.
 
 7. **Make a scoped API key.** A scoped key is an API key that can call only the parts of the API that you select.
     1. On the dashboard, open **API Keys**.
     2. Click **+ Create Scoped Key**.
-    3. Enter a name and select the scopes. For the first call, select `clients:read`.
+    3. Enter a name. The form selects the default read scopes. Keep them: the first call needs `clients:read`.
     4. Copy the key. The dashboard shows it one time only.
 
 8. **Send the first API call:**
@@ -77,7 +77,7 @@ If your app is for other people, it can ask each user for a key and the user app
 
 The relay sends each API call to the module in the browser of a Gamemaster. Thus the API works only while a Gamemaster has the world open in a paired browser.
 
-- When no Gamemaster has the world open, a request gets `404` with "Invalid client ID", and `GET /clients` shows the world with `"isOnline": false`.
+- When no Gamemaster has the world open, a request gets `404` with "Invalid client ID" (or "No connected Foundry clients found" when the request has no `clientId`), and `GET /clients` shows the world with `"isOnline": false`.
 - A player in the world is not sufficient. An Assistant Gamemaster is not sufficient.
 - Keep one Gamemaster browser tab open on the world while your app must work.
 
@@ -90,7 +90,7 @@ The public relay cannot open the world for you. A relay that you host can: it st
 | `GET /clients` gives `"total": 0` | The world is not paired with this account. Do step 5 again, and make sure that you approve the pairing with the account that owns the key |
 | The world shows `"isOnline": false` | No Gamemaster has the world open in a paired browser. See [When the world is offline](#when-the-world-is-offline) |
 | `401` | The key is wrong, or the request does not send it in the `x-api-key` header |
-| `403` | The key does not have the scope of the route. Edit the key on the **API Keys** page |
+| `403` | The key does not have the scope of the route, or the email address of the account is not verified. Read the message in the answer. Edit the key on the **API Keys** page, or verify the address |
 | `429` | A limit is reached. See [Limits and the paid plan](#limits-and-the-paid-plan) |
 | The world asks for a new pairing after each pairing | The email of the account is not verified. Do step 2 |
 | "REST API: Connected through another GM's browser." | A different Gamemaster holds the connection of this world. This is correct. See [Single connection per world](./foundry-module#single-connection-per-world) |

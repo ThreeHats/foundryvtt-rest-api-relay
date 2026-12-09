@@ -24,9 +24,9 @@ Scoped API keys are the credential for every HTTP integration with the relay: Di
 
 ### Integration-initiated request (preferred for third-party apps)
 
-If you build an integration for Foundry instances that belong to other people, use the key-request flow. Your integration requests a key with the scopes it needs. The user reviews and approves it in the dashboard. The relay then delivers the key back to your integration. Users never have to touch the dashboard to set up your integration.
+If you build an integration for Foundry instances that belong to other people, use the key-request flow. Your integration requests a key with the scopes it needs. The user reviews and approves it in the dashboard. Your integration polls the relay and gets the key. Users never have to touch the dashboard to set up your integration.
 
-See [Authentication & Security Model - Requesting a key from your integration](./authentication#requesting-a-key-from-your-integration-preferred) for the full flow. It covers device flow (poll-based) and web flow (callback redirect).
+See [Authentication & Security Model - Requesting a key from your integration](./authentication#requesting-a-key-from-your-integration-preferred) for the full flow. Your app makes a request, the user approves it, and your app polls for the key. There is no callback redirect.
 
 ### Via Dashboard
 
@@ -84,10 +84,10 @@ A scoped key does not store Foundry login credentials. To start a headless sessi
 
 Scoped keys have two layers of rate limiting:
 
-1. **User-level limits** - every request counts against the parent account monthly quota (`MONTHLY_REQUEST_LIMIT`) and per-minute burst limit (`PER_MINUTE_REQUEST_LIMIT`)
-2. **Per-key limits** - a key with `monthlyLimit` has its own monthly counter, which resets with the monthly usage reset
+1. **Account limit** - every request counts against the monthly quota of the parent account (`MONTHLY_REQUEST_LIMIT`)
+2. **Per-key limits** - each key has a per-minute burst limit (`PER_MINUTE_REQUEST_LIMIT`). A key with `monthlyLimit` also has its own monthly counter, which resets with the monthly usage reset
 
-Both limits must pass for a request to succeed.
+All limits must pass for a request to succeed.
 
 ## Managing Scoped Keys
 

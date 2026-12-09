@@ -123,7 +123,7 @@ To create an admin user, set two environment variables before you start the rela
 
 ```bash
 ADMIN_EMAIL=your@email.com
-ADMIN_PASSWORD=your-secure-password
+ADMIN_PASSWORD=ChangeThisPassword1
 ```
 
 At startup the relay creates this user with the `admin` role. If the email already exists, the relay promotes that user to `admin` instead. If you do not set these variables, the relay creates no admin user. [Admin Panel](./admin-panel) tells how to open and use the panel. Users can register at the website (e.g., `https://your-relay-server.com`) unless `DISABLE_REGISTRATION=true`.

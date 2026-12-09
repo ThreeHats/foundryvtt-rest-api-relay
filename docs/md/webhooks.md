@@ -8,7 +8,7 @@ sidebar_position: 8.5
 
 Outbound webhooks push events from your Foundry worlds to your own HTTP endpoint. You do not need a long-lived SSE connection. Register a URL once. The relay then POSTs a signed JSON payload whenever a subscribed event occurs on **any** world under your account.
 
-Webhooks fit integrations behind a job queue, a serverless function, or anything that cannot hold an [SSE subscription](./api/events.md) open. For low-latency streaming with filters, SSE/WebSocket subscriptions are a better fit.
+Webhooks fit integrations behind a job queue, a serverless function, or anything that cannot hold an [SSE subscription](./api/events.md) open. For low-latency streaming, use an SSE or WebSocket subscription. Only SSE has filters.
 
 ## Supported events
 
