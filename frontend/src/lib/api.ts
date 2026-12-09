@@ -1,10 +1,9 @@
 import { get } from 'svelte/store';
 import { sessionToken, clearUser } from './auth';
-import type { AuthResponse, UserData, ScopedKey, ConnectedClient, Player, ConnectionToken, KnownClient, KnownUser, Credential, NotificationSettings, ApiKeyNotificationSettings, KnownClientNotificationSettings, ConnectionLog, KeyRequestDetails, PairRequestDetails, RemoteRequestLog, ActivityEvent } from './types';
+import type { SubscriptionPrice } from './config';
+import type { AuthResponse, UserData, ScopedKey, ConnectedClient, Player, ConnectionToken, KnownClient, KnownUser, Credential, NotificationSettings, ApiKeyNotificationSettings, KnownClientNotificationSettings, ConnectionLog, KeyRequestDetails, PairRequestDetails, ActivityEvent } from './types';
 
-// Dashboard requests authenticate via Authorization: Bearer <session-token>.
-// The session token is minted by /auth/login (or /auth/register) and used
-// for everything else on the dashboard.
+// Every dashboard request carries the session token that /auth/login mints.
 function getHeaders(includeAuth = true): Record<string, string> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -14,6 +13,15 @@ function getHeaders(includeAuth = true): Record<string, string> {
     if (token) headers['Authorization'] = `Bearer ${token}`;
   }
   return headers;
+}
+
+// Stripe amounts are in the smallest currency unit. A zero-decimal currency such as JPY has no minor unit.
+export function formatPrice(price: SubscriptionPrice): string {
+  const currency = price.currency.toUpperCase();
+  const format = new Intl.NumberFormat(undefined, { style: 'currency', currency });
+  const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
+  const amount = format.format(price.amount / 10 ** digits);
+  return price.interval ? `${amount}/${price.interval}` : amount;
 }
 
 function authHeaders(): Record<string, string> {
@@ -87,11 +95,9 @@ export async function regenerateKey(email: string, password: string) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
   });
-  // Returns the new plaintext apiKey ONCE for the one-time modal. The
-  // backend also invalidates all dashboard sessions for this user, so the
-  // frontend MUST log out and prompt the user to log in again with their
-  // new credentials after closing the modal.
-  return handleResponse<{ apiKey: string }>(res);
+  // Returns no key. The call deletes every scoped key, connection token,
+  // key-bound webhook and dashboard session, thus the caller must sign the user out.
+  return handleResponse<{ success: boolean; message: string }>(res);
 }
 
 export async function forgotPassword(email: string) {
@@ -224,14 +230,12 @@ export async function fetchConnectionTokens() {
   return handleResponse<{ tokens: ConnectionToken[] }>(res);
 }
 
-// generatePairingCode mints a 6-char code that the Foundry module exchanges
-// for a connection token. Optional params:
-//   - clientId: bind the code to an existing known clientId (used for the
-//     "add this browser" flow when a second GM joins an already-paired world)
-//   - allowedTargetClients: clientIds the resulting connection token may
-//     invoke remote-request operations against (cross-world tunnel opt-in)
-//   - remoteScopes: scope strings the resulting token holds for those
-//     cross-world operations (e.g. "entity:write", "user:write")
+/**
+ * Mints a 6-character code that the Foundry module exchanges for a connection
+ * token. `clientId` binds the code to a world that is already paired, which is
+ * how a second GM adds a browser. The two remote fields opt the new token into
+ * the cross-world tunnel.
+ */
 export async function generatePairingCode(opts?: {
   clientId?: string;
   allowedTargetClients?: string[];
@@ -249,8 +253,7 @@ export async function generatePairingCode(opts?: {
   return handleResponse<{ code: string; expiresAt: string }>(res);
 }
 
-// updateConnectionTokenPermissions updates a connection token's name and/or IP allowlist.
-// Cross-world settings are now world-level; use updateKnownClientCrossWorldSettings instead.
+// Cross-world settings are world-level. Use updateKnownClientCrossWorldSettings.
 export async function updateConnectionTokenPermissions(id: number, data: { name?: string; allowedIps?: string }) {
   const res = await fetch(`/auth/connection-tokens/${id}`, {
     method: 'PATCH',
@@ -260,9 +263,7 @@ export async function updateConnectionTokenPermissions(id: number, data: { name?
   return handleResponse<{ success: boolean }>(res);
 }
 
-// updateKnownClientCrossWorldSettings sets the cross-world tunneling permissions
-// for a world (KnownClient). All browsers (connection tokens) for this world
-// inherit these settings — targets, scopes, and rate limit are world-level.
+// Every browser paired to this world inherits these targets, scopes and rate limit.
 export async function updateKnownClientCrossWorldSettings(id: number, data: {
   allowedTargetClients?: string[];
   remoteScopes?: string[];
@@ -313,9 +314,7 @@ export async function deleteKnownClient(id: number) {
   return handleResponse<{ message: string }>(res);
 }
 
-// setKnownClientAutoStart toggles whether the relay will spawn a headless
-// session for this clientId in response to incoming remote-request from a
-// sibling client (when this client is currently offline).
+// When on, an incoming remote-request for an offline world starts a headless session.
 export async function setKnownClientAutoStart(id: number, enabled: boolean) {
   const res = await fetch(`/auth/known-clients/${id}/auto-start`, {
     method: 'PATCH',
@@ -325,10 +324,11 @@ export async function setKnownClientAutoStart(id: number, enabled: boolean) {
   return handleResponse<{ success: boolean }>(res);
 }
 
-// setKnownClientCredential links a Credential to a KnownClient. The headless
-// auto-start path uses this credential to log into the target Foundry world.
-// Pass null to clear the link (auto-start will fall back to the user's first
-// credential if exactly one exists).
+/**
+ * The headless auto-start path logs in with this credential. null clears the
+ * link, and auto-start then uses the account's only credential, if it has
+ * exactly one.
+ */
 export async function setKnownClientCredential(id: number, credentialId: number | null) {
   const res = await fetch(`/auth/known-clients/${id}/credential`, {
     method: 'PATCH',
@@ -469,19 +469,6 @@ export async function fetchConnectionLogs(limit = 50, offset = 0) {
     headers: authHeaders(),
   });
   return handleResponse<{ logs: ConnectionLog[]; total: number }>(res);
-}
-
-// ==================== Remote Request Logs ====================
-//
-// Audit trail of cross-world remote-request operations. Each entry records
-// who (sourceTokenId/sourceClientId) called what (action) on which target,
-// from which IP, with success/failure.
-
-export async function fetchRemoteRequestLogs(limit = 50, offset = 0) {
-  const res = await fetch(`/auth/remote-request-logs?limit=${limit}&offset=${offset}`, {
-    headers: authHeaders(),
-  });
-  return handleResponse<{ logs: RemoteRequestLog[]; total: number }>(res);
 }
 
 // ==================== Activity Log ====================

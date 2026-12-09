@@ -12,7 +12,7 @@
       const r = await adminApi.getSubscriptions();
       statusCounts = r.statusCounts;
       subscribers = r.subscribers;
-    } catch (e: any) { error = e?.message ?? 'Failed'; }
+    } catch (e: any) { error = e?.message ?? 'The relay could not load the subscriptions.'; }
   }
   onMount(load);
 </script>

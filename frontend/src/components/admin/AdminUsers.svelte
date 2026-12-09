@@ -70,7 +70,7 @@
       total = r.total;
       selectedIds = new Set();
     } catch (e: any) {
-      error = e?.message ?? 'Failed to load';
+      error = e?.message ?? 'The relay could not load the users.';
     } finally {
       loading = false;
     }
@@ -78,7 +78,6 @@
 
   onMount(load);
 
-  // Reset to the first page and reload whenever a filter or sort changes.
   function applyFilters() {
     offset = 0;
     load();
@@ -116,7 +115,6 @@
   let modalMsg = $state('');
   let modalLabel = $state('Confirm');
   let modalDanger = $state(true);
-  let rotatedKeyPrefix = $state('');
 
   async function runModal() {
     modal.open = false;
@@ -124,19 +122,18 @@
     try {
       await modal.action();
     } catch (e: any) {
-      error = e?.message ?? 'Action failed';
+      error = e?.message ?? 'The action failed.';
     }
   }
 
-  // Wraps a per-row mutation: surfaces errors and reloads so the row reflects
-  // the authoritative server state (reverting the inline control on failure).
+  // Reloads after every mutation, so a failed change reverts to the server state.
   async function mutate(fn: () => Promise<unknown>) {
     error = '';
     notice = '';
     try {
       await fn();
     } catch (e: any) {
-      error = e?.message ?? 'Action failed';
+      error = e?.message ?? 'The action failed.';
     }
     await load();
   }
@@ -158,13 +155,17 @@
     mutate(() => (disabled ? adminApi.disableUser(u.id) : adminApi.enableUser(u.id)));
   }
 
-  function rotate(id: number) {
-    modalTitle = 'Rotate API key'; modalMsg = "Rotate this user's API key? Their current key will stop working immediately."; modalLabel = 'Rotate'; modalDanger = true;
-    modal = { open: true, action: async () => { const r = await adminApi.rotateUserKey(id); rotatedKeyPrefix = r.keyPrefix; await load(); } };
+  const REVOKE_EFFECT = 'Their scoped API keys, connection tokens and login sessions stop working at once, and their connected worlds disconnect. Each world must pair again. Stored Foundry credentials stay.';
+
+  function revokeKeys(id: number) {
+    modalTitle = 'Revoke all keys';
+    modalMsg = `Revoke all keys of this user? ${REVOKE_EFFECT}`;
+    modalLabel = 'Revoke all keys'; modalDanger = true;
+    modal = { open: true, action: async () => { const { deleted: d } = await adminApi.revokeUserKeys(id); notice = `Revoked ${d.scopedKeys} scoped keys, ${d.connectionTokens} connection tokens and ${d.sessions} sessions. Disconnected ${d.clientsDisconnected} worlds.`; await load(); } };
   }
   function flagRotation(id: number) {
     modalTitle = 'Force key rotation';
-    modalMsg = 'This user will need to log in to the dashboard and regenerate their relay key before their Foundry module can reconnect. Continue?';
+    modalMsg = 'The relay rejects every request from this user until they sign in and reset their credentials. Continue?';
     modalLabel = 'Force Rotation'; modalDanger = true;
     modal = { open: true, action: async () => { await adminApi.flagUserRotation(id); await load(); } };
   }
@@ -175,14 +176,14 @@
     modal = { open: true, action: async () => { const r = await adminApi.sendPasswordReset(u.id); notice = r.message; } };
   }
   function del(id: number) {
-    modalTitle = 'Delete user'; modalMsg = 'Permanently delete this user? This cannot be undone.'; modalLabel = 'Delete'; modalDanger = true;
+    modalTitle = 'Delete user'; modalMsg = 'Permanently delete this user? You cannot undo this.'; modalLabel = 'Delete'; modalDanger = true;
     modal = { open: true, action: async () => { await adminApi.deleteUser(id); await load(); } };
   }
 
   function bulkDelete() {
     const n = selectedIds.size;
     modalTitle = `Delete ${n} user${n === 1 ? '' : 's'}`;
-    modalMsg = `Permanently delete ${n} user account${n === 1 ? '' : 's'}? This cannot be undone.`;
+    modalMsg = `Permanently delete ${n} user account${n === 1 ? '' : 's'}? You cannot undo this.`;
     modalLabel = 'Delete all'; modalDanger = true;
     modal = {
       open: true,
@@ -193,15 +194,15 @@
     };
   }
 
-  function bulkRotate() {
+  function bulkRevoke() {
     const n = selectedIds.size;
-    modalTitle = `Rotate ${n} API key${n === 1 ? '' : 's'}`;
-    modalMsg = `Rotate API keys for ${n} user${n === 1 ? '' : 's'}? Their current keys will stop working immediately.`;
-    modalLabel = 'Rotate all'; modalDanger = true;
+    modalTitle = `Revoke all keys of ${n} user${n === 1 ? '' : 's'}`;
+    modalMsg = `Revoke all keys of ${n} user${n === 1 ? '' : 's'}? ${REVOKE_EFFECT}`;
+    modalLabel = 'Revoke all keys'; modalDanger = true;
     modal = {
       open: true,
       action: async () => {
-        await Promise.all([...selectedIds].map(id => adminApi.rotateUserKey(id)));
+        await Promise.all([...selectedIds].map(id => adminApi.revokeUserKeys(id)));
         await load();
       },
     };
@@ -212,9 +213,6 @@
 
 <div class="admin-page">
   <h1>Users</h1>
-  {#if rotatedKeyPrefix}
-    <div class="info-banner">New key prefix: <code>{rotatedKeyPrefix}</code> <button onclick={() => rotatedKeyPrefix = ''}>✕</button></div>
-  {/if}
   {#if notice}
     <div class="info-banner success">{notice} <button onclick={() => notice = ''}>✕</button></div>
   {/if}
@@ -253,7 +251,7 @@
   {#if selectedIds.size > 0}
     <div class="bulk-bar">
       <span>{selectedIds.size} selected</span>
-      <button onclick={bulkRotate}>Rotate Keys ({selectedIds.size})</button>
+      <button onclick={bulkRevoke}>Revoke All Keys ({selectedIds.size})</button>
       <button class="danger" onclick={bulkDelete}>Delete ({selectedIds.size})</button>
       <button onclick={() => selectedIds = new Set()}>Clear</button>
     </div>
@@ -291,7 +289,7 @@
                 <option value="false">No</option>
               </select>
             </td>
-            <td>{#if u.apiKeyRotationRequired}<span class="rotation-badge" title="User must regenerate their relay key">⚠ Required</span>{:else}—{/if}</td>
+            <td>{#if u.apiKeyRotationRequired}<span class="rotation-badge" title="This user must reset the credentials of the account">⚠ Required</span>{:else}—{/if}</td>
             <td>
               <select class="sub-select" value={u.subscriptionStatus} onchange={(e) => changeSubscription(u, e.currentTarget.value)}>
                 {#if !SUBSCRIPTION_STATUSES.includes(u.subscriptionStatus)}
@@ -304,7 +302,7 @@
             <td>{u.requestsThisMonth}</td>
             <td class="actions">
               <button onclick={() => sendReset(u)}>Send Reset</button>
-              <button onclick={() => rotate(u.id)}>Rotate Key</button>
+              <button onclick={() => revokeKeys(u.id)}>Revoke All Keys</button>
               {#if !u.apiKeyRotationRequired}
                 <button onclick={() => flagRotation(u.id)}>Flag Rotation</button>
               {/if}
@@ -320,9 +318,9 @@
   </div>
 
   <div class="pagination">
-    <button disabled={offset === 0} onclick={() => { offset = Math.max(0, offset - limit); load(); }}>‹ Prev</button>
+    <button disabled={offset === 0} onclick={() => { offset = Math.max(0, offset - limit); load(); }}>Previous</button>
     <span>{total === 0 ? 0 : offset + 1}–{Math.min(offset + limit, total)} of {total}</span>
-    <button disabled={offset + limit >= total} onclick={() => { offset += limit; load(); }}>Next ›</button>
+    <button disabled={offset + limit >= total} onclick={() => { offset += limit; load(); }}>Next</button>
   </div>
 </div>
 

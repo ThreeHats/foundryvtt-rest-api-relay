@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"errors"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -15,17 +17,17 @@ import (
 	appmw "github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/middleware"
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/model"
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/service"
+	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/ws"
 	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog/log"
 )
 
-// validSubscriptionStatuses are the statuses an admin may set manually.
 var validSubscriptionStatuses = map[string]bool{
 	"free": true, "active": true, "trialing": true, "past_due": true,
-	"canceled": true, "unpaid": true, "incomplete": true, "incomplete_expired": true,
+	"canceled": true, "unpaid": true, "paused": true, "incomplete": true, "incomplete_expired": true,
 }
 
-// parseTriBool maps "true"/"false" query values to a pointer; anything else is nil (no filter).
+// parseTriBool returns nil (no filter) for anything but "true"/"false".
 func parseTriBool(v string) *bool {
 	switch v {
 	case "true":
@@ -38,8 +40,8 @@ func parseTriBool(v string) *bool {
 	return nil
 }
 
-// adminUserView is the PII-safe view of a user returned by admin endpoints.
-// It deliberately omits password, full apiKey, stripe customer ID, and verification token hash.
+// adminUserView deliberately omits password, apiKey, Stripe customer ID and
+// verification token hash.
 type adminUserView struct {
 	ID                     int64  `json:"id"`
 	Email                  string `json:"email"`
@@ -49,7 +51,7 @@ type adminUserView struct {
 	SubscriptionStatus     string `json:"subscriptionStatus"`
 	RequestsToday          int    `json:"requestsToday"`
 	RequestsThisMonth      int    `json:"requestsThisMonth"`
-	MaxHeadlessSessions    int64  `json:"maxHeadlessSessions"`
+	MaxHeadlessSessions    *int64 `json:"maxHeadlessSessions"`
 	APIKeyRotationRequired bool   `json:"apiKeyRotationRequired"`
 	CreatedAt              string `json:"createdAt"`
 	UpdatedAt              string `json:"updatedAt"`
@@ -72,7 +74,8 @@ func newAdminUserView(u *model.User) adminUserView {
 		v.SubscriptionStatus = "free"
 	}
 	if u.MaxHeadlessSessions.Valid {
-		v.MaxHeadlessSessions = u.MaxHeadlessSessions.Int64
+		n := u.MaxHeadlessSessions.Int64
+		v.MaxHeadlessSessions = &n
 	}
 	if u.CreatedAt.Valid {
 		v.CreatedAt = u.CreatedAt.Time.Format("2006-01-02T15:04:05Z07:00")
@@ -83,12 +86,9 @@ func newAdminUserView(u *model.User) adminUserView {
 	return v
 }
 
-// AdminUsersRouter exposes admin endpoints for managing users.
-// Mounted under /admin/api/users (RequireAdmin already applied at parent).
-func AdminUsersRouter(db *database.DB, cfg *config.Config) chi.Router {
+func AdminUsersRouter(db *database.DB, cfg *config.Config, mgr *ws.ClientManager) chi.Router {
 	r := chi.NewRouter()
 
-	// GET /admin/api/users — paginated list with search, filter, and sort
 	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
 		offset, limit := parsePagination(r)
 		q := r.URL.Query()
@@ -118,7 +118,7 @@ func AdminUsersRouter(db *database.DB, cfg *config.Config) chi.Router {
 		for _, u := range users {
 			views = append(views, newAdminUserView(u))
 		}
-		helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+		helpers.WriteJSON(w, http.StatusOK, map[string]any{
 			"users":  views,
 			"total":  total,
 			"offset": offset,
@@ -126,7 +126,6 @@ func AdminUsersRouter(db *database.DB, cfg *config.Config) chi.Router {
 		})
 	})
 
-	// GET /admin/api/users/{id}
 	r.Get("/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id, ok := parseInt64Param(w, r, "id")
 		if !ok {
@@ -140,7 +139,6 @@ func AdminUsersRouter(db *database.DB, cfg *config.Config) chi.Router {
 		helpers.WriteJSON(w, http.StatusOK, newAdminUserView(user))
 	})
 
-	// PATCH /admin/api/users/{id} — update role / limits / max headless sessions
 	r.Patch("/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id, ok := parseInt64Param(w, r, "id")
 		if !ok {
@@ -156,51 +154,75 @@ func AdminUsersRouter(db *database.DB, cfg *config.Config) chi.Router {
 			helpers.WriteError(w, http.StatusNotFound, "User not found")
 			return
 		}
-		changed := false
+		// rowChanged tells that a column of the full-row write changed.
+		rowChanged := false
+		newStatus := ""
 		if v, ok := body["role"].(string); ok && v != "" {
 			if v != "user" && v != "admin" {
 				helpers.WriteError(w, http.StatusBadRequest, "role must be 'user' or 'admin'")
 				return
 			}
 			user.Role = v
-			changed = true
+			rowChanged = true
 		}
-		if v, ok := body["maxHeadlessSessions"].(float64); ok {
-			user.MaxHeadlessSessions = sql.NullInt64{Int64: int64(v), Valid: true}
-			changed = true
+		if raw, present := body["maxHeadlessSessions"]; present {
+			if raw == nil {
+				user.MaxHeadlessSessions = sql.NullInt64{}
+			} else {
+				v, ok := raw.(float64)
+				if !ok || v < 0 || v != math.Trunc(v) || v > math.MaxInt32 {
+					helpers.WriteError(w, http.StatusBadRequest, "maxHeadlessSessions must be null or an integer of 0 or more")
+					return
+				}
+				user.MaxHeadlessSessions = sql.NullInt64{Int64: int64(v), Valid: true}
+			}
+			rowChanged = true
 		}
 		if v, ok := body["emailVerified"].(bool); ok {
 			user.EmailVerified = v
-			changed = true
+			rowChanged = true
 		}
 		if v, ok := body["subscriptionStatus"].(string); ok && v != "" {
 			if !validSubscriptionStatuses[v] {
 				helpers.WriteError(w, http.StatusBadRequest, "Invalid subscription status")
 				return
 			}
-			user.SubscriptionStatus = sql.NullString{String: v, Valid: true}
-			changed = true
+			newStatus = v
 		}
-		if !changed {
+		if !rowChanged && newStatus == "" {
 			helpers.WriteError(w, http.StatusBadRequest, "No supported fields to update")
 			return
 		}
-		if err := db.UserStore().Update(r.Context(), user); err != nil {
-			log.Error().Err(err).Msg("admin users: update failed")
-			helpers.WriteError(w, http.StatusInternalServerError, "Failed to update user")
-			return
+		if rowChanged {
+			if err := db.UserStore().Update(r.Context(), user); err != nil {
+				log.Error().Err(err).Msg("admin users: update failed")
+				helpers.WriteError(w, http.StatusInternalServerError, "Failed to update user")
+				return
+			}
 		}
+		// Update does not write the subscription columns. The status has its
+		// own write, thus this request cannot put back an old subscription ID
+		// or period end that a Stripe event changed after the read.
+		if newStatus != "" {
+			if err := db.UserStore().SetSubscriptionStatus(r.Context(), id, newStatus); err != nil {
+				log.Error().Err(err).Msg("admin users: subscription status update failed")
+				helpers.WriteError(w, http.StatusInternalServerError, "Failed to update user")
+				return
+			}
+			user.SubscriptionStatus = sql.NullString{String: newStatus, Valid: true}
+		}
+		// The cached account carries role, emailVerified and the subscription
+		// status. A stale entry keeps the old values for the life of the cache.
+		appmw.InvalidateCachedAuthForUser(id)
 		auditAdmin(r, db, "user.update", "user", strconv.FormatInt(id, 10), "")
 		helpers.WriteJSON(w, http.StatusOK, newAdminUserView(user))
 	})
 
-	// POST /admin/api/users/{id}/disable
 	r.Post("/{id}/disable", func(w http.ResponseWriter, r *http.Request) {
 		id, ok := parseInt64Param(w, r, "id")
 		if !ok {
 			return
 		}
-		// Don't let admin disable themselves
 		if me := appmw.GetAdminUser(r); me != nil && me.ID == id {
 			helpers.WriteError(w, http.StatusBadRequest, "Cannot disable your own account")
 			return
@@ -210,11 +232,26 @@ func AdminUsersRouter(db *database.DB, cfg *config.Config) chi.Router {
 			return
 		}
 		appmw.InvalidateCachedAuthForUser(id)
+		// The dashboard session rows stay, thus an enable restores them. Every
+		// auth path refuses a disabled account with a 403.
+
+		// An admin cookie needs no DB row, thus a disable must deny the sessions.
+		if err := appmw.DenyAllAdminSessions(r.Context(), db, id, cfg.AdminSessionMaxHours); err != nil {
+			log.Warn().Err(err).Int64("userId", id).Msg("Failed to revoke the admin sessions of a disabled account")
+		}
+		// The cache gate covers the next HTTP call only. A live relay or /ws/api
+		// connection survives it, so close them here.
+		if mgr != nil {
+			if u, err := db.UserStore().FindByID(r.Context(), id); err == nil && u != nil && u.APIKeyHash.Valid {
+				if n := mgr.BroadcastDisconnectByAPIKey(r.Context(), u.APIKeyHash.String, "Account disabled"); n > 0 {
+					log.Info().Int("count", n).Int64("userId", id).Msg("Disconnected clients because an admin disabled the account")
+				}
+			}
+		}
 		auditAdmin(r, db, "user.disable", "user", strconv.FormatInt(id, 10), "")
 		helpers.WriteJSON(w, http.StatusOK, map[string]string{"message": "User disabled"})
 	})
 
-	// POST /admin/api/users/{id}/enable
 	r.Post("/{id}/enable", func(w http.ResponseWriter, r *http.Request) {
 		id, ok := parseInt64Param(w, r, "id")
 		if !ok {
@@ -224,11 +261,12 @@ func AdminUsersRouter(db *database.DB, cfg *config.Config) chi.Router {
 			helpers.WriteError(w, http.StatusInternalServerError, "Failed to enable user")
 			return
 		}
+		// A cached entry keeps the account disabled until the entry expires.
+		appmw.InvalidateCachedAuthForUser(id)
 		auditAdmin(r, db, "user.enable", "user", strconv.FormatInt(id, 10), "")
 		helpers.WriteJSON(w, http.StatusOK, map[string]string{"message": "User enabled"})
 	})
 
-	// POST /admin/api/users/{id}/force-rotation — flag user as requiring master key rotation
 	r.Post("/{id}/force-rotation", func(w http.ResponseWriter, r *http.Request) {
 		id, ok := parseInt64Param(w, r, "id")
 		if !ok {
@@ -249,43 +287,28 @@ func AdminUsersRouter(db *database.DB, cfg *config.Config) chi.Router {
 		helpers.WriteJSON(w, http.StatusOK, map[string]string{"message": "Rotation required flag set"})
 	})
 
-	// POST /admin/api/users/{id}/rotate-key
-	r.Post("/{id}/rotate-key", func(w http.ResponseWriter, r *http.Request) {
+	r.Post("/{id}/revoke-keys", func(w http.ResponseWriter, r *http.Request) {
 		id, ok := parseInt64Param(w, r, "id")
 		if !ok {
 			return
 		}
-		user, err := db.UserStore().FindByID(r.Context(), id)
-		if err != nil || user == nil {
+		res, err := revokeAllCredentials(r.Context(), db, cfg, mgr, id)
+		if errors.Is(err, errRevokeUserNotFound) {
 			helpers.WriteError(w, http.StatusNotFound, "User not found")
 			return
 		}
-		newKey, err := model.GenerateAPIKey()
 		if err != nil {
-			helpers.WriteError(w, http.StatusInternalServerError, "Failed to generate key")
+			log.Error().Err(err).Int64("userId", id).Msg("Credential revoke failed")
+			helpers.WriteError(w, http.StatusInternalServerError, "Failed to revoke keys")
 			return
 		}
-		user.APIKey = newKey
-		user.APIKeyRotationRequired = false
-		if err := db.UserStore().Update(r.Context(), user); err != nil {
-			helpers.WriteError(w, http.StatusInternalServerError, "Failed to rotate key")
-			return
-		}
-		auditAdmin(r, db, "user.rotate_key", "user", strconv.FormatInt(id, 10), "")
-		// Don't return the new key in the audit-log–only context.
-		// Admin can view it via /admin/api/users/{id} only if we add that — for safety,
-		// we return only the prefix here.
-		prefix := newKey
-		if len(prefix) > 8 {
-			prefix = prefix[:8] + "..."
-		}
-		helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
-			"message":   "API key rotated",
-			"keyPrefix": prefix,
+		auditAdmin(r, db, "user.revoke_keys", "user", strconv.FormatInt(id, 10), "")
+		helpers.WriteJSON(w, http.StatusOK, map[string]any{
+			"message": "All keys revoked",
+			"deleted": res,
 		})
 	})
 
-	// POST /admin/api/users/{id}/send-password-reset
 	r.Post("/{id}/send-password-reset", func(w http.ResponseWriter, r *http.Request) {
 		id, ok := parseInt64Param(w, r, "id")
 		if !ok {
@@ -315,29 +338,68 @@ func AdminUsersRouter(db *database.DB, cfg *config.Config) chi.Router {
 			helpers.WriteError(w, http.StatusInternalServerError, "Failed to create reset token")
 			return
 		}
-		service.SendPasswordResetEmail(cfg, user.Email, rawToken)
+		// The base of the link is FRONTEND_URL when the operator set it, else
+		// the host of this request. The default of cfg.FrontendURL is the
+		// public site, which is wrong for a self-hosted relay.
+		//
+		// The host of the request is safe here, and only here, because of the
+		// guards on this route:
+		//   - RequireAdmin: the caller has an admin session. The session cookie
+		//     is HttpOnly and SameSite=Strict, thus a page of a different site
+		//     cannot send it. The cookie has the Secure flag on HTTPS or with
+		//     ADMIN_SECURE_COOKIES.
+		//   - CSRF: a POST needs the X-CSRF-Token header of that session.
+		//   - ADMIN_ALLOWED_IPS, when the operator set it, limits the source
+		//     addresses of /admin.
+		// A browser sets Host from the address that the admin opened, and a
+		// page cannot change it. Thus a bad host needs a caller who already
+		// has the admin session, and that caller can set a password directly.
+		// The forgot-password route has none of these guards and keeps
+		// cfg.FrontendURL.
+		//
+		// A wrong link is possible, but it is not a leak: an admin who opened
+		// the panel through localhost or the internal port sends a link that
+		// the user cannot open. The answer gives linkBase to show that.
+		linkBase := requestHTTPBase(r)
+		service.SendPasswordResetEmail(cfg, linkBase, user.Email, rawToken)
 		auditAdmin(r, db, "user.send_password_reset", "user", strconv.FormatInt(id, 10), "")
-		helpers.WriteJSON(w, http.StatusOK, map[string]string{"message": "Password reset email sent"})
+		helpers.WriteJSON(w, http.StatusOK, map[string]string{
+			"message":  "Password reset email sent",
+			"linkBase": linkBase,
+		})
 	})
 
-	// DELETE /admin/api/users/{id}
 	r.Delete("/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id, ok := parseInt64Param(w, r, "id")
 		if !ok {
 			return
 		}
-		// Don't let admin delete themselves
 		if me := appmw.GetAdminUser(r); me != nil && me.ID == id {
 			helpers.WriteError(w, http.StatusBadRequest, "Cannot delete your own account")
 			return
 		}
-		if _, err := db.ApiKeyStore().DeleteAllByUser(r.Context(), id); err != nil {
-			log.Warn().Err(err).Msg("admin users: failed to delete user's API keys")
-		}
-		if err := db.UserStore().Delete(r.Context(), id); err != nil {
+		ctx := r.Context()
+		// The same clean-up as 'Revoke all keys': scoped keys and their
+		// connections and streams, connection tokens, key-bound webhooks,
+		// sessions, admin sessions, and the live worlds of the account.
+		if _, err := revokeAllCredentials(ctx, db, cfg, mgr, id); err != nil {
+			if errors.Is(err, errRevokeUserNotFound) {
+				helpers.WriteError(w, http.StatusNotFound, "User not found")
+				return
+			}
+			log.Error().Err(err).Int64("userId", id).Msg("admin users: failed to revoke the credentials of the user")
 			helpers.WriteError(w, http.StatusInternalServerError, "Failed to delete user")
 			return
 		}
+		// The same delete as DELETE /auth/account: the Users row and every row
+		// of the account, in one transaction.
+		if err := deleteAccountData(ctx, db, id); err != nil {
+			appmw.InvalidateCachedAuthForUser(id)
+			log.Error().Err(err).Int64("userId", id).Msg("admin users: failed to delete the user")
+			helpers.WriteError(w, http.StatusInternalServerError, "Failed to delete user")
+			return
+		}
+		appmw.InvalidateCachedAuthForUser(id)
 		auditAdmin(r, db, "user.delete", "user", strconv.FormatInt(id, 10), "")
 		helpers.WriteJSON(w, http.StatusOK, map[string]string{"message": "User deleted"})
 	})
@@ -345,8 +407,7 @@ func AdminUsersRouter(db *database.DB, cfg *config.Config) chi.Router {
 	return r
 }
 
-// auditAdmin writes an audit log entry for an admin action.
-// Best-effort: failures are logged but do not block the response.
+// auditAdmin is best-effort: a failure logs but does not block the response.
 func auditAdmin(r *http.Request, db *database.DB, action, targetType, targetID, details string) {
 	admin := appmw.GetAdminUser(r)
 	if admin == nil {
@@ -369,7 +430,6 @@ func auditAdmin(r *http.Request, db *database.DB, action, targetType, targetID, 
 	}
 }
 
-// parsePagination extracts offset/limit from query params with safe defaults.
 func parsePagination(r *http.Request) (offset, limit int) {
 	limit = 50
 	if v := r.URL.Query().Get("limit"); v != "" {
@@ -385,7 +445,6 @@ func parsePagination(r *http.Request) (offset, limit int) {
 	return offset, limit
 }
 
-// parseInt64Param extracts a numeric chi URL param.
 func parseInt64Param(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
 	raw := chi.URLParam(r, name)
 	id, err := strconv.ParseInt(raw, 10, 64)

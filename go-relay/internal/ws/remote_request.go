@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"sync"
 	"time"
 
@@ -13,40 +14,50 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// HeadlessAutoStarter is the contract the remote-request handler needs from
-// the headless worker. Defined here as an interface to avoid pulling the full
-// worker package into the ws package (and the import cycle that would
-// create). The server wires the actual *worker.HeadlessManager when
-// RegisterRemoteRequestHandler is called.
+// HeadlessAutoStarter is an interface here to avoid an import cycle with the
+// worker package. The server wires the real *worker.HeadlessManager.
 type HeadlessAutoStarter interface {
-	// AutoStartForKnownClient launches a headless session for the given
-	// userId + clientId pair, using the relay's stored Foundry credentials,
-	// and blocks until the resulting client is connected (or times out).
-	// Returns the connected clientId on success.
+	// Blocks until the new client connects or the attempt times out.
 	AutoStartForKnownClient(ctx context.Context, userID int64, clientID string) (string, error)
 }
 
-// rateBucket tracks per-token remote-request counts for hourly rate limiting.
 type rateBucket struct {
 	count       int
 	windowStart time.Time
 }
 
 var (
-	rateBuckets   = make(map[int64]*rateBucket) // tokenID → bucket
-	rateBucketsMu sync.Mutex
+	rateBuckets        = make(map[int64]*rateBucket) // KnownClient row ID → bucket
+	rateBucketsMu      sync.Mutex
+	rateBucketsSweptAt time.Time
 )
 
-// checkRemoteRequestRate returns true if the request is allowed, false if the
-// rate limit has been exceeded. Increments the counter on success.
-func checkRemoteRequestRate(tokenID int64, limitPerHour int) bool {
+// pruneRateBucketsLocked is the only cleanup of this map, so a deleted
+// KnownClient's bucket expires within the hour and the next sweep drops it.
+// Call with rateBucketsMu held.
+func pruneRateBucketsLocked(now time.Time) {
+	for id, b := range rateBuckets {
+		if now.Sub(b.windowStart) > time.Hour {
+			delete(rateBuckets, id)
+		}
+	}
+	rateBucketsSweptAt = now
+}
+
+// checkRemoteRequestRate counts the request when it passes, and sweeps expired
+// buckets at most once every 10 minutes.
+func checkRemoteRequestRate(worldID int64, limitPerHour int) bool {
 	rateBucketsMu.Lock()
 	defer rateBucketsMu.Unlock()
 
-	bucket, ok := rateBuckets[tokenID]
-	if !ok || time.Since(bucket.windowStart) > time.Hour {
-		// New window
-		rateBuckets[tokenID] = &rateBucket{count: 1, windowStart: time.Now()}
+	now := time.Now()
+	if now.Sub(rateBucketsSweptAt) > 10*time.Minute {
+		pruneRateBucketsLocked(now)
+	}
+
+	bucket, ok := rateBuckets[worldID]
+	if !ok || now.Sub(bucket.windowStart) > time.Hour {
+		rateBuckets[worldID] = &rateBucket{count: 1, windowStart: now}
 		return true
 	}
 	if bucket.count >= limitPerHour {
@@ -56,30 +67,36 @@ func checkRemoteRequestRate(tokenID int64, limitPerHour int) bool {
 	return true
 }
 
-// RemoteRequestBatcherInterface is the subset of service.RemoteRequestBatcher
-// the handler needs. Defined here as an interface to avoid importing the
-// service package (and the cycle that would create).
+// An interface, not the concrete type, to avoid an import cycle with service.
 type RemoteRequestBatcherInterface interface {
 	Add(userID int64, sourceTokenID int64, targetClientID, action, tokenName string, success bool)
 }
 
-// RemoteRequestConfig wires the remote-request handler with its dependencies.
 type RemoteRequestConfig struct {
 	Manager  *ClientManager
 	Pending  *PendingRequests
 	DB       *database.DB
 	Headless HeadlessAutoStarter           // may be nil if headless is disabled
-	Batcher  RemoteRequestBatcherInterface // may be nil; falls back to no notification
-	// ForwardToInstance proxies an action to a client on a different relay instance.
-	// Nil on single-instance deployments or when Redis is unavailable.
-	ForwardToInstance func(ctx context.Context, instanceID, targetClientID, action string, payload map[string]interface{}) (map[string]interface{}, error)
+	Batcher  RemoteRequestBatcherInterface // it can be nil, and the handler then sends no notification
+	// Nil on a single instance, or when Redis is unavailable. sourceAccount is
+	// the account of the source socket. The peer compares it with the account
+	// of the target socket, which only the peer can see.
+	ForwardToInstance func(ctx context.Context, instanceID, sourceAccount, targetClientID, action string, payload map[string]any) (map[string]any, error)
+}
+
+// SameAccount tells if the socket that holds a client ID now belongs to
+// sourceAccount. A KnownClient row does not prove that: a client ID is not
+// unique to one account, thus the row and the live socket can have different
+// owners. An empty account matches nothing.
+func SameAccount(sourceAccount string, target *Client) bool {
+	return sourceAccount != "" && target != nil && target.APIKey() == sourceAccount
 }
 
 // RegisterRemoteRequestHandler installs the WS message handler for the
 // `remote-request` action. This is the cross-world tunnel: a connected
 // Foundry module (source) asks the relay to invoke an action on another
-// Foundry module (target) owned by the same account, gated by the source
-// connection token's allowedTargetClients + remoteScopes.
+// Foundry module (target) of the same account. The allowedTargetClients and
+// the remoteScopes of the source connection token gate the action.
 //
 // @ws-type    remote-request
 // @ws-result  remote-response
@@ -87,14 +104,16 @@ type RemoteRequestConfig struct {
 // @ws-description The source connection token must list the target in allowedTargetClients
 // @ws-description and hold the required scope in remoteScopes. Configure these in the
 // @ws-description dashboard → Connections → Edit browser.
-// @ws-note    Foundry module connection token required; API key clients are rejected
+// @ws-description The relay works on at most 100 requests of one source world at the same time.
+// @ws-description It refuses each request above that limit with an error.
+// @ws-note    A Foundry module connection token is mandatory. The relay refuses an API key client
 // @ws-send targetClientId     {string}  required  Client ID of the target world (must be in allowedTargetClients)
 // @ws-send action             {string}  required  Action to invoke on the target (e.g. create-user, entity, search)
-// @ws-send payload            {object}  optional  Action payload forwarded verbatim to the target module
+// @ws-send payload            {object}  optional  Action payload for the target module. The relay removes the userId and the _scopes that the caller sent, then adds the granted remoteScopes of the source world as _scopes
 // @ws-send autoStartIfOffline {boolean} optional  Start a headless session if the target is offline (requires autoStartOnRemoteRequest enabled for that world)
 // @ws-recv success            {boolean} required  Whether the action succeeded
 // @ws-recv data               {object}  optional  Response data from the target module (present on success)
-// @ws-recv error              {string}  optional  Error message if the action failed or was rejected
+// @ws-recv error              {string}  optional  Error message for an action that failed, or that the relay refused
 //
 // Wire format:
 //
@@ -117,26 +136,122 @@ type RemoteRequestConfig struct {
 //	}
 func RegisterRemoteRequestHandler(cfg RemoteRequestConfig) {
 	if cfg.Manager == nil || cfg.Pending == nil || cfg.DB == nil {
-		log.Warn().Msg("RegisterRemoteRequestHandler called with incomplete config; skipping")
+		log.Warn().Msg("RegisterRemoteRequestHandler got an incomplete config. Skipping")
 		return
 	}
 
-	cfg.Manager.OnMessageType("remote-request", func(sourceClient *Client, data map[string]interface{}) {
-		go handleRemoteRequest(cfg, sourceClient, data)
+	cfg.Manager.OnMessageType("remote-request", func(sourceClient *Client, data map[string]any) {
+		dispatchRemoteRequest(cfg, sourceClient, data)
 	})
 
 	log.Info().Msg("Registered remote-request handler")
 }
 
-func handleRemoteRequest(cfg RemoteRequestConfig, source *Client, data map[string]interface{}) {
+// maxRemoteRequestsInFlight is the number of remote-requests of one source
+// world that the relay works on at the same time. Each one holds a goroutine
+// and a pending entry for up to two minutes, and the hourly limit of a world
+// is off by default. The value is the same as the limit of one /ws/api
+// connection.
+const maxRemoteRequestsInFlight = 100
+
+var (
+	remoteInFlightMu sync.Mutex
+	remoteInFlight   = make(map[string]int) // account + NUL + source client ID -> requests in flight
+)
+
+// acquireRemoteRequestSlot takes one in-flight slot of the source world. ok is
+// false when the world is at maxRemoteRequestsInFlight. Call release one time
+// when the request ends.
+func acquireRemoteRequestSlot(source *Client) (release func(), ok bool) {
+	key := source.APIKey() + "\x00" + source.ID()
+	remoteInFlightMu.Lock()
+	defer remoteInFlightMu.Unlock()
+	if remoteInFlight[key] >= maxRemoteRequestsInFlight {
+		return nil, false
+	}
+	remoteInFlight[key]++
+	return func() {
+		remoteInFlightMu.Lock()
+		defer remoteInFlightMu.Unlock()
+		if remoteInFlight[key] <= 1 {
+			delete(remoteInFlight, key)
+			return
+		}
+		remoteInFlight[key]--
+	}, true
+}
+
+// maxRemoteFailureLogRows is the number of log rows that one source world can
+// write in one minute for requests that failed. A request that the relay
+// refuses ends in some milliseconds, thus the in-flight limit does not slow a
+// flood of them, and each one would write a row.
+const maxRemoteFailureLogRows = 60
+
+var (
+	remoteFailureLogMu sync.Mutex
+	remoteFailureLog   = make(map[string]*rateBucket) // account + NUL + source client ID -> rows in this minute
+)
+
+// allowRemoteFailureLogRow counts one log row of a failed request of the
+// source world. It gives false when the world is at maxRemoteFailureLogRows
+// for this minute.
+func allowRemoteFailureLogRow(source *Client, now time.Time) bool {
+	key := source.APIKey() + "\x00" + source.ID()
+	remoteFailureLogMu.Lock()
+	defer remoteFailureLogMu.Unlock()
+	bucket, ok := remoteFailureLog[key]
+	if !ok || now.Sub(bucket.windowStart) > time.Minute {
+		// The only cleanup of the map. A world that stops leaves one entry until
+		// the map is large.
+		if len(remoteFailureLog) > 1024 {
+			for k, b := range remoteFailureLog {
+				if now.Sub(b.windowStart) > time.Minute {
+					delete(remoteFailureLog, k)
+				}
+			}
+		}
+		remoteFailureLog[key] = &rateBucket{count: 1, windowStart: now}
+		return true
+	}
+	if bucket.count >= maxRemoteFailureLogRows {
+		return false
+	}
+	bucket.count++
+	return true
+}
+
+// dispatchRemoteRequest starts the work on one remote-request frame. It runs
+// in the read loop of the source, thus it must not block. A frame above the
+// in-flight limit gets a refusal and no log row: a flood must not cost a
+// goroutine or a database write for each frame. A refusal under that limit
+// writes a row only while allowRemoteFailureLogRow permits it.
+func dispatchRemoteRequest(cfg RemoteRequestConfig, source *Client, data map[string]any) {
+	release, ok := acquireRemoteRequestSlot(source)
+	if !ok {
+		requestID, _ := data["requestId"].(string)
+		source.Send(map[string]any{
+			"type":      "remote-response",
+			"requestId": requestID,
+			"success":   false,
+			"error":     fmt.Sprintf("too many remote requests in flight (limit %d); try again shortly", maxRemoteRequestsInFlight),
+		})
+		return
+	}
+	go func() {
+		defer release()
+		handleRemoteRequest(cfg, source, data)
+	}()
+}
+
+func handleRemoteRequest(cfg RemoteRequestConfig, source *Client, data map[string]any) {
 	sourceRequestID, _ := data["requestId"].(string)
 	targetClientID, _ := data["targetClientId"].(string)
 	action, _ := data["action"].(string)
-	payload, _ := data["payload"].(map[string]interface{})
+	payload, _ := data["payload"].(map[string]any)
 	autoStart, _ := data["autoStartIfOffline"].(bool)
 
-	respond := func(success bool, errMsg string, result map[string]interface{}) {
-		out := map[string]interface{}{
+	respond := func(success bool, errMsg string, result map[string]any) {
+		out := map[string]any{
 			"type":      "remote-response",
 			"requestId": sourceRequestID,
 			"success":   success,
@@ -159,8 +274,7 @@ func handleRemoteRequest(cfg RemoteRequestConfig, source *Client, data map[strin
 	if ip := source.IPAddress(); ip != "" {
 		logEntry.SourceIP = sql.NullString{String: ip, Valid: true}
 	}
-	// tokenName is populated later (after we look up the source token).
-	// We capture it here so finishLog can include it in the batched notification.
+	// Filled in after the source token is read; finishLog needs it.
 	var tokenName string
 
 	finishLog := func(success bool, errMsg string) {
@@ -171,9 +285,10 @@ func handleRemoteRequest(cfg RemoteRequestConfig, source *Client, data map[strin
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 
-		// Only persist if the user hasn't opted out of cross-world request logging.
-		// If settings are nil (never configured), default to logging = on.
-		if logEntry.UserID != 0 {
+		// Unconfigured settings default to logging on.
+		if !success && !allowRemoteFailureLogRow(source, time.Now()) {
+			// No row: the world wrote its rows of failed requests for this minute.
+		} else if logEntry.UserID != 0 {
 			settings, _ := cfg.DB.NotificationSettingsStore().FindByUser(ctx, logEntry.UserID)
 			if settings == nil || settings.LogCrossWorldRequests {
 				_ = cfg.DB.RemoteRequestLogStore().Create(ctx, logEntry)
@@ -182,8 +297,6 @@ func handleRemoteRequest(cfg RemoteRequestConfig, source *Client, data map[strin
 			_ = cfg.DB.RemoteRequestLogStore().Create(ctx, logEntry)
 		}
 
-		// Feed into the notification batcher (5-minute window). The batcher
-		// accumulates events and sends ONE summary notification instead of N.
 		if cfg.Batcher != nil && logEntry.UserID != 0 {
 			cfg.Batcher.Add(logEntry.UserID, logEntry.SourceTokenID, targetClientID, action, tokenName, success)
 		}
@@ -195,7 +308,6 @@ func handleRemoteRequest(cfg RemoteRequestConfig, source *Client, data map[strin
 		return
 	}
 
-	// Look up the source's connection token to get the user ID and token name.
 	sourceTokenID := source.ConnectionTokenID()
 	if sourceTokenID == 0 {
 		respond(false, "remote-request requires a connection-token-authenticated source", nil)
@@ -213,8 +325,16 @@ func handleRemoteRequest(cfg RemoteRequestConfig, source *Client, data map[strin
 	logEntry.UserID = sourceToken.UserID
 	tokenName = sourceToken.Name
 
-	// Look up the source world's KnownClient to read cross-world permissions.
-	// Permissions are world-level, not per-token, so we read from KnownClient.
+	// The tunnel reads its whole authorization from the claimed clientId, thus
+	// a token paired to one world must not act as another. An empty ClientID is
+	// a headless or a pre-pairing token and stays permitted.
+	if sourceToken.ClientID != "" && sourceToken.ClientID != source.ID() {
+		respond(false, "connection token is not paired with this client ID", nil)
+		finishLog(false, "token/clientId mismatch")
+		return
+	}
+
+	// Cross-world permissions are world-level, so they live on KnownClient.
 	sourceKC, kcErr := cfg.DB.KnownClientStore().FindByClientID(ctx, sourceToken.UserID, source.ID())
 	if kcErr != nil || sourceKC == nil {
 		respond(false, "source world not registered", nil)
@@ -222,22 +342,20 @@ func handleRemoteRequest(cfg RemoteRequestConfig, source *Client, data map[strin
 		return
 	}
 
-	// A world can never remote-request itself (a wildcard "*" allow-list would
-	// otherwise let CanTarget match the source's own clientId).
+	// A world never targets itself: a wildcard "*" allow-list would otherwise
+	// let CanTarget match the source's own clientId.
 	if targetClientID == source.ID() {
 		respond(false, "cannot send a remote request to the source world itself", nil)
 		finishLog(false, "self-target rejected")
 		return
 	}
 
-	// Permission check 1: target must be in allowedTargetClients.
 	if !sourceKC.CanTarget(targetClientID) {
 		respond(false, fmt.Sprintf("target %q not in allowed clients for this world", targetClientID), nil)
 		finishLog(false, "target not in allow list")
 		return
 	}
 
-	// Permission check 2: action's required scope must be in remoteScopes.
 	requiredScope, known := model.ScopeForAction(action)
 	if !known {
 		respond(false, fmt.Sprintf("action %q is not exposed via remote-request", action), nil)
@@ -250,7 +368,19 @@ func handleRemoteRequest(cfg RemoteRequestConfig, source *Client, data map[strin
 		return
 	}
 
-	// Rate limit check: per-world remote-request rate limiting.
+	// The fourth dispatcher applies the same parameter registry as HTTP,
+	// POST /batch and /ws/api. Without it the resource caps and the script
+	// blocklist hold on three transports out of four.
+	if payload == nil {
+		payload = map[string]any{}
+	}
+	if denied := model.ValidateActionParams(action, payload, sourceKC.GetRemoteScopes()); denied != "" {
+		respond(false, denied, nil)
+		finishLog(false, denied)
+		return
+	}
+	model.NormalizeActionParams(action, payload)
+
 	if sourceKC.RemoteRequestsPerHour > 0 {
 		if !checkRemoteRequestRate(sourceKC.ID, sourceKC.RemoteRequestsPerHour) {
 			respond(false, fmt.Sprintf("remote-request rate limit exceeded (%d/hour)", sourceKC.RemoteRequestsPerHour), nil)
@@ -259,9 +389,8 @@ func handleRemoteRequest(cfg RemoteRequestConfig, source *Client, data map[strin
 		}
 	}
 
-	// Permission check 3: target must belong to the same account.
-	// Re-fetch the source token here to catch any revocation that happened
-	// between the initial fetch and this point (e.g., token deleted via dashboard).
+	// The target must belong to the same account. Re-fetch the source token to
+	// catch a revocation since the first read.
 	freshToken, ftErr := cfg.DB.ConnectionTokenStore().FindByID(ctx, sourceTokenID)
 	if ftErr != nil || freshToken == nil {
 		respond(false, "source token not found or revoked", nil)
@@ -275,10 +404,15 @@ func handleRemoteRequest(cfg RemoteRequestConfig, source *Client, data map[strin
 		return
 	}
 
-	// Find or auto-start the target client.
+	// The tunnel runs on the target world's GM connection, so the caller's own
+	// authority markers must go: strip _scopes and userId, then stamp the source
+	// world's remoteScopes. The target module enforces these exactly as it does a
+	// scoped API key's _scopes (see handler/helpers/route.go, handler/batch.go).
+	delete(payload, "userId")
+	model.StampScopes(payload, sourceKC.GetRemoteScopes())
+
 	target := cfg.Manager.GetClient(targetClientID)
 	if target == nil {
-		// Check if the target is online on a different relay instance.
 		if remoteInstance := cfg.Manager.GetClientRemoteInstance(ctx, targetClientID); remoteInstance != "" && cfg.ForwardToInstance != nil {
 			log.Info().
 				Str("sourceClient", source.ID()).
@@ -286,7 +420,7 @@ func handleRemoteRequest(cfg RemoteRequestConfig, source *Client, data map[strin
 				Str("remoteInstance", remoteInstance).
 				Msg("Forwarding remote-request to peer instance")
 			fwdCtx, fwdCancel := context.WithTimeout(context.Background(), 60*time.Second)
-			result, err := cfg.ForwardToInstance(fwdCtx, remoteInstance, targetClientID, action, payload)
+			result, err := cfg.ForwardToInstance(fwdCtx, remoteInstance, source.APIKey(), targetClientID, action, payload)
 			fwdCancel()
 			if err != nil {
 				respond(false, fmt.Sprintf("cross-instance forward failed: %s", err), nil)
@@ -334,7 +468,6 @@ func handleRemoteRequest(cfg RemoteRequestConfig, source *Client, data map[strin
 			return
 		}
 
-		// Re-fetch the now-connected client.
 		target = cfg.Manager.GetClient(targetClientID)
 		if target == nil {
 			respond(false, "auto-start succeeded but target still not connected", nil)
@@ -343,25 +476,43 @@ func handleRemoteRequest(cfg RemoteRequestConfig, source *Client, data map[strin
 		}
 	}
 
-	// Forward the action message to the target. Generate a fresh internal
-	// requestId so the source's id never clashes with anything else.
-	relayRequestID := fmt.Sprintf("rr_%d_%s", time.Now().UnixNano(), action)
+	// The KnownClient check above reads the database. This check reads the
+	// socket that gets the request.
+	if !SameAccount(source.APIKey(), target) {
+		log.Warn().
+			Str("sourceClient", source.ID()).
+			Str("targetClient", targetClientID).
+			Int64("userId", sourceToken.UserID).
+			Msg("Remote-request refused: the connected target belongs to a different account")
+		respond(false, "target not owned by source account", nil)
+		finishLog(false, "target connected for a different account")
+		return
+	}
+
+	if target.NeedsNewerModule(action) {
+		respond(false, ModuleTooOldMessage, nil)
+		finishLog(false, "target module too old")
+		return
+	}
+
+	// A fresh relay-internal requestId, so the source's id cannot collide.
+	relayRequestID := NewRequestID(action)
 
 	responseCh := make(chan *WSResponse, 1)
-	cfg.Pending.Store(relayRequestID, &PendingRequest{
+	if !cfg.Pending.Store(relayRequestID, &PendingRequest{
 		ResponseCh: responseCh,
 		Type:       action,
 		ClientID:   target.ID(),
 		Timestamp:  time.Now(),
 		MaxAge:     90 * time.Second,
-	})
-
-	// Build the action message: just the payload + type + requestId. Anything
-	// in the source's `payload` map is forwarded verbatim to the target.
-	msg := make(map[string]interface{}, len(payload)+2)
-	for k, v := range payload {
-		msg[k] = v
+	}) {
+		respond(false, "internal error: request ID collision", nil)
+		finishLog(false, "request ID collision")
+		return
 	}
+
+	msg := make(map[string]any, len(payload)+2)
+	maps.Copy(msg, payload)
 	msg["type"] = action
 	msg["requestId"] = relayRequestID
 
@@ -372,7 +523,6 @@ func handleRemoteRequest(cfg RemoteRequestConfig, source *Client, data map[strin
 		return
 	}
 
-	// Wait for the target's *-result message to land in our channel.
 	select {
 	case resp := <-responseCh:
 		if resp == nil {
@@ -380,8 +530,7 @@ func handleRemoteRequest(cfg RemoteRequestConfig, source *Client, data map[strin
 			finishLog(false, "no response")
 			return
 		}
-		// Parse the raw response if present (cheaper than re-marshaling).
-		var result map[string]interface{}
+		var result map[string]any
 		if resp.RawData != nil {
 			if err := json.Unmarshal(resp.RawData, &result); err != nil {
 				respond(false, fmt.Sprintf("failed to parse target response: %s", err), nil)
@@ -398,8 +547,7 @@ func handleRemoteRequest(cfg RemoteRequestConfig, source *Client, data map[strin
 			return
 		}
 
-		// Strip the relay-internal requestId from the response so the
-		// source can correlate against its own.
+		// Strip the relay-internal requestId so the source can match its own.
 		delete(result, "requestId")
 		respond(true, "", result)
 		finishLog(true, "")

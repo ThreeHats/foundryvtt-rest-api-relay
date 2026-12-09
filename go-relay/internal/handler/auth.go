@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	crypto_rand "crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -8,8 +9,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
-	"os"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -55,8 +57,24 @@ func validatePassword(password string) (bool, string) {
 	return true, ""
 }
 
-func parseBody(r *http.Request) (map[string]interface{}, error) {
-	var body map[string]interface{}
+// sourceIP returns the host part of RemoteAddr. RemoteAddr is "host:port", thus
+// a key built from it whole is new for every connection, and no counter that
+// uses it can ever reach its threshold.
+func sourceIP(r *http.Request) string {
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host
+	}
+	return r.RemoteAddr
+}
+
+// sourceKey gives the key under which a counter counts the source of a
+// request: the address for IPv4, the /64 network for IPv6.
+func sourceKey(r *http.Request) string {
+	return middleware.IPLimitKey(sourceIP(r))
+}
+
+func parseBody(r *http.Request) (map[string]any, error) {
+	var body map[string]any
 	if r.Body != nil {
 		data, err := io.ReadAll(r.Body)
 		if err != nil {
@@ -71,14 +89,45 @@ func parseBody(r *http.Request) (map[string]interface{}, error) {
 	return body, nil
 }
 
-func bodyStr(body map[string]interface{}, key string) string {
+func bodyStr(body map[string]any, key string) string {
 	v, _ := body[key].(string)
 	return v
 }
 
-// lookupUserByAuth authenticates a request using a Bearer session token
-// (Authorization: Bearer <token>). Returns nil and writes a 401 if no valid
-// Bearer token is present.
+// parseEndpointPatterns validates each pattern and joins them for storage. An
+// absent, null or empty field yields an invalid NullString: no restriction.
+func parseEndpointPatterns(body map[string]any, field string) (sql.NullString, string) {
+	raw, exists := body[field]
+	if !exists || raw == nil {
+		return sql.NullString{}, ""
+	}
+	arr, ok := raw.([]any)
+	if !ok {
+		return sql.NullString{}, fmt.Sprintf("%s must be an array of endpoint path patterns", field)
+	}
+	patterns := make([]string, 0, len(arr))
+	for _, v := range arr {
+		s, ok := v.(string)
+		if !ok {
+			return sql.NullString{}, fmt.Sprintf("%s entries must be strings", field)
+		}
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		if msg := model.ValidateEndpointPattern(s); msg != "" {
+			return sql.NullString{}, fmt.Sprintf("%s: %s", field, msg)
+		}
+		patterns = append(patterns, s)
+	}
+	if len(patterns) == 0 {
+		return sql.NullString{}, ""
+	}
+	return sql.NullString{String: strings.Join(patterns, ","), Valid: true}, ""
+}
+
+// lookupUserByAuth writes a 401 and returns nil without a valid Bearer token.
+// A disabled account gets a 403.
 func lookupUserByAuth(w http.ResponseWriter, r *http.Request, db *database.DB) *model.User {
 	ctx := r.Context()
 
@@ -95,6 +144,10 @@ func lookupUserByAuth(w http.ResponseWriter, r *http.Request, db *database.DB) *
 			helpers.WriteError(w, http.StatusUnauthorized, "User not found")
 			return nil
 		}
+		if user.Disabled {
+			helpers.WriteError(w, http.StatusForbidden, "Account disabled")
+			return nil
+		}
 		return user
 	}
 
@@ -102,13 +155,30 @@ func lookupUserByAuth(w http.ResponseWriter, r *http.Request, db *database.DB) *
 	return nil
 }
 
-// AuthRouter creates the auth route group.
+// cleanUpDeletedKey ends what a deleted scoped key leaves behind: its cached
+// auth entry, its WebSocket connections and event streams, and its webhooks.
+// Call it after the key row is gone. It does not stop when the caller closes
+// the connection: no key can delete these webhooks later.
+func cleanUpDeletedKey(ctx context.Context, db *database.DB, userID, keyID int64, closeReason string) {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	// Without this the deleted key authenticates until its entry expires.
+	middleware.InvalidateCachedAuthForUser(userID)
+	ws.CloseClientAPIConnectionsForScopedKey(keyID, 4002, closeReason)
+	if n, err := db.WebhookStore().DeleteByApiKey(cleanupCtx, keyID); err != nil {
+		log.Warn().Err(err).Int64("keyId", keyID).Msg("Failed to delete the webhooks of a deleted API key")
+	} else if n > 0 {
+		log.Info().Int64("deleted", n).Int64("keyId", keyID).Msg("Deleted the webhooks of a deleted API key")
+	}
+}
+
 func AuthRouter(db *database.DB, cfg *config.Config, manager *ws.ClientManager) chi.Router {
 	r := chi.NewRouter()
 
-	// POST /auth/register
 	r.With(middleware.AuthRateLimiter.Middleware).Post("/register", func(w http.ResponseWriter, r *http.Request) {
-		if cfg.DisableRegistration {
+		// DISABLE_REGISTRATION is the permanent setting. The switch on the Ops
+		// tab of the admin panel does the same until the relay starts again.
+		if cfg.DisableRegistration || FeatureFlags.Get("disable_registration") {
 			helpers.WriteError(w, http.StatusForbidden, "Registration is disabled on this server")
 			return
 		}
@@ -164,7 +234,6 @@ func AuthRouter(db *database.DB, cfg *config.Config, manager *ws.ClientManager) 
 			SubscriptionStatus: sql.NullString{String: "free", Valid: true},
 		}
 
-		// If SMTP is configured, require email verification
 		var rawVerifyToken string
 		if cfg.SMTPHost != "" {
 			user.EmailVerified = false
@@ -193,26 +262,23 @@ func AuthRouter(db *database.DB, cfg *config.Config, manager *ws.ClientManager) 
 			Type:     alerts.TypeNewUserRegistration,
 			Severity: "info",
 			Message:  "New user registered",
-			Details:  map[string]interface{}{"userId": user.ID},
+			Details:  map[string]any{"userId": user.ID},
 		})
-		if alerts.Track("reg_ip:"+r.RemoteAddr, 3, 1*time.Hour, 4*time.Hour) {
+		if ip := sourceIP(r); alerts.Track("reg_ip:"+sourceKey(r), 3, 1*time.Hour, 4*time.Hour) {
 			alerts.Fire(alerts.Event{
 				Type:     alerts.TypeRegistrationSpike,
 				Severity: "warning",
 				Message:  "3+ new accounts registered from the same IP within 1 hour",
-				Details:  map[string]interface{}{"ip": r.RemoteAddr},
+				Details:  map[string]any{"ip": ip},
 			})
 		}
 
-		// Send verification email if SMTP is configured
 		if cfg.SMTPHost != "" && rawVerifyToken != "" {
 			service.SendVerificationEmail(cfg, email, rawVerifyToken)
 		}
 
-		// Mint a 30-day session token so the frontend is logged in
-		// immediately after registration. The plaintext apiKey is also
-		// returned EXACTLY ONCE here — the frontend MUST display it in the
-		// one-time modal and never store it.
+		// This response carries no master key: the plaintext never leaves the
+		// relay. The account calls the API with a scoped key it creates later.
 		rawSessionToken, sessionHash, err := model.GenerateSessionToken()
 		if err != nil {
 			log.Error().Err(err).Msg("Failed to generate session token on register")
@@ -232,7 +298,7 @@ func AuthRouter(db *database.DB, cfg *config.Config, manager *ws.ClientManager) 
 		}
 		_ = db.SessionStore().Create(ctx, session)
 
-		resp := map[string]interface{}{
+		resp := map[string]any{
 			"id":                 user.ID,
 			"email":              user.Email,
 			"emailVerified":      user.EmailVerified,
@@ -241,13 +307,11 @@ func AuthRouter(db *database.DB, cfg *config.Config, manager *ws.ClientManager) 
 			"sessionToken":       rawSessionToken,
 			"sessionExpiresAt":   session.ExpiresAt,
 		}
-		if rawVerifyToken != "" {
-			resp["verificationToken"] = rawVerifyToken
-		}
+		// The verification token is NOT returned: the whole point of verification is
+		// that only the mailbox holder can present it.
 		helpers.WriteJSON(w, http.StatusCreated, resp)
 	})
 
-	// GET /auth/verify
 	r.Get("/verify", func(w http.ResponseWriter, r *http.Request) {
 		writeVerifyPage := func(status int, title, heading, body string, isError bool) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -323,7 +387,6 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 		writeVerifyPage(http.StatusOK, "Email Verified", "Email Verified!", "Your email address has been verified. You can now use your account.", false)
 	})
 
-	// POST /auth/resend-verification
 	r.With(middleware.AuthRateLimiter.Middleware).Post("/resend-verification", func(w http.ResponseWriter, r *http.Request) {
 		header := r.Header.Get("Authorization")
 		const prefix = "Bearer "
@@ -356,7 +419,6 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 			return
 		}
 
-		// Generate new verification token
 		tokenBytes := make([]byte, 32)
 		if _, err := crypto_rand.Read(tokenBytes); err != nil {
 			log.Error().Err(err).Msg("Failed to generate verification token")
@@ -383,7 +445,6 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 		helpers.WriteJSON(w, http.StatusOK, map[string]string{"message": "Verification email sent"})
 	})
 
-	// POST /auth/login
 	r.With(middleware.AuthRateLimiter.Middleware).Post("/login", func(w http.ResponseWriter, r *http.Request) {
 		body, err := parseBody(r)
 		if err != nil {
@@ -401,34 +462,35 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 		ctx := r.Context()
 		user, err := db.UserStore().FindByEmail(ctx, email)
 		if err != nil || user == nil {
-			if alerts.Track("failed_auth:"+r.RemoteAddr, 5, 10*time.Minute, 30*time.Minute) {
+			ip := sourceIP(r)
+			if alerts.Track("failed_auth:"+sourceKey(r), 5, 10*time.Minute, 30*time.Minute) {
 				alerts.Fire(alerts.Event{
 					Type:     alerts.TypeFailedAuthSpike,
 					Severity: "critical",
 					Message:  "5+ failed login attempts from the same IP in 10 minutes",
-					Details:  map[string]interface{}{"ip": r.RemoteAddr},
+					Details:  map[string]any{"ip": ip},
 				})
 			}
-			log.Warn().Str("ip", r.RemoteAddr).Msg("Login failed: invalid credentials")
+			log.Warn().Str("ip", ip).Msg("Login failed: invalid credentials")
 			helpers.WriteError(w, http.StatusUnauthorized, "Invalid credentials")
 			return
 		}
 
 		if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(password)); err != nil {
-			if alerts.Track("failed_auth:"+r.RemoteAddr, 5, 10*time.Minute, 30*time.Minute) {
+			ip := sourceIP(r)
+			if alerts.Track("failed_auth:"+sourceKey(r), 5, 10*time.Minute, 30*time.Minute) {
 				alerts.Fire(alerts.Event{
 					Type:     alerts.TypeFailedAuthSpike,
 					Severity: "critical",
 					Message:  "5+ failed login attempts from the same IP in 10 minutes",
-					Details:  map[string]interface{}{"ip": r.RemoteAddr},
+					Details:  map[string]any{"ip": ip},
 				})
 			}
-			log.Warn().Str("ip", r.RemoteAddr).Msg("Login failed: invalid credentials")
+			log.Warn().Str("ip", ip).Msg("Login failed: invalid credentials")
 			helpers.WriteError(w, http.StatusUnauthorized, "Invalid credentials")
 			return
 		}
 
-		// Mint a 30-day session token for dashboard auth.
 		rawSessionToken, sessionHash, err := model.GenerateSessionToken()
 		if err != nil {
 			log.Error().Err(err).Msg("Failed to generate session token")
@@ -454,10 +516,8 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 
 		log.Info().Int64("userId", user.ID).Str("ip", r.RemoteAddr).Msg("Login successful")
 
-		// The master API key is intentionally NOT returned. The dashboard
-		// authenticates via the sessionToken below. Users see the master key
-		// exactly once at registration / regeneration via the one-time modal.
-		helpers.WriteJSONUnsanitized(w, http.StatusOK, map[string]interface{}{
+		// The response holds no account key: the dashboard uses the session token.
+		helpers.WriteJSON(w, http.StatusOK, map[string]any{
 			"id":                     user.ID,
 			"email":                  user.Email,
 			"emailVerified":          user.EmailVerified,
@@ -470,8 +530,6 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 		})
 	})
 
-	// POST /auth/logout — invalidates the current session token.
-	// Requires Authorization: Bearer <session-token>.
 	r.Post("/logout", func(w http.ResponseWriter, r *http.Request) {
 		header := r.Header.Get("Authorization")
 		const prefix = "Bearer "
@@ -494,10 +552,9 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 			helpers.WriteError(w, http.StatusInternalServerError, "Logout failed")
 			return
 		}
-		helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{"success": true})
+		helpers.WriteJSON(w, http.StatusOK, map[string]any{"success": true})
 	})
 
-	// POST /auth/regenerate-key
 	r.With(middleware.AuthRateLimiter.Middleware).Post("/regenerate-key", func(w http.ResponseWriter, r *http.Request) {
 		body, err := parseBody(r)
 		if err != nil {
@@ -524,67 +581,23 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 			return
 		}
 
-		newKey, err := model.GenerateAPIKey()
+		res, err := revokeAllCredentials(ctx, db, cfg, manager, user.ID)
 		if err != nil {
-			log.Error().Err(err).Msg("Failed to generate API key")
-			helpers.WriteError(w, http.StatusInternalServerError, "Internal server error")
-			return
-		}
-
-		// Capture the OLD account identifier (apiKeyHash) BEFORE update so we
-		// can disconnect any live WebSocket clients that were authenticated
-		// under it. The plaintext old key isn't recoverable from the DB
-		// (we never stored it), but the hash is — and clients are registered
-		// under the hash in ClientManager.
-		oldIdentifier := user.APIKeyHash.String
-
-		user.APIKey = newKey // transient field; Update() hashes it into APIKeyHash
-		// Clear the rotation-required flag now that the key has been rotated
-		user.APIKeyRotationRequired = false
-		if err := db.UserStore().Update(ctx, user); err != nil {
+			log.Error().Err(err).Int64("userId", user.ID).Msg("Credential revoke failed")
 			helpers.WriteError(w, http.StatusInternalServerError, "Failed to regenerate API key")
 			return
 		}
 
-		// Invalidate ALL auth cache entries for this user. We don't know
-		// every plaintext value the cache might be keyed under, so a user-id
-		// scan is the only safe way to clear the cache after rotation.
-		middleware.InvalidateCachedAuthForUser(user.ID)
-
-		// Invalidate ALL dashboard sessions for this user — rotation is a
-		// panic button, every browser the user is logged into on every
-		// device should be kicked out.
-		_, _ = db.SessionStore().DeleteAllByUser(ctx, user.ID)
-
-		deleted, _ := db.ApiKeyStore().DeleteAllByUser(ctx, user.ID)
-		if deleted > 0 {
-			log.Info().Int64("deleted", deleted).Int64("userId", user.ID).Msg("Deleted scoped keys due to master key regeneration")
-		}
-
-		// Nuke all connection tokens: rotation is a panic button and must
-		// invalidate every credential the user owns, including anything stored
-		// in Foundry user flags. Users will need to re-pair.
-		tokensDeleted, err := db.ConnectionTokenStore().DeleteAllByUser(ctx, user.ID)
-		if err != nil {
-			log.Warn().Err(err).Int64("userId", user.ID).Msg("Failed to delete connection tokens during key regeneration")
-		} else if tokensDeleted > 0 {
-			log.Info().Int64("deleted", tokensDeleted).Int64("userId", user.ID).Msg("Deleted connection tokens due to master key regeneration")
-		}
-
-		// Force-disconnect every live WebSocket client registered under the
-		// old account identifier. This broadcasts via Redis pub/sub so
-		// sessions on any instance are killed, not just this one.
-		if manager != nil && oldIdentifier != "" {
-			n := manager.BroadcastDisconnectByAPIKey(ctx, oldIdentifier, "Master API key regenerated")
-			if n > 0 {
-				log.Info().Int("count", n).Int64("userId", user.ID).Msg("Disconnected clients due to master key regeneration")
-			}
-		}
-
-		helpers.WriteJSONUnsanitized(w, http.StatusOK, map[string]string{"apiKey": newKey})
+		// The new master key is NEVER returned: no route accepts a master key, thus
+		// its plaintext would be a credential for nothing. The destruction IS the
+		// result of this call, so the response counts what it deleted.
+		helpers.WriteJSON(w, http.StatusOK, map[string]any{
+			"success": true,
+			"message": "The relay deleted every credential of this account: scoped API keys, connection tokens, key-bound webhooks and login sessions. Create a new scoped API key, then pair the Foundry module again.",
+			"deleted": res,
+		})
 	})
 
-	// GET /auth/user-data
 	r.Get("/user-data", func(w http.ResponseWriter, r *http.Request) {
 		header := r.Header.Get("Authorization")
 		const prefix = "Bearer "
@@ -615,7 +628,7 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 			return
 		}
 
-		helpers.WriteJSONUnsanitized(w, http.StatusOK, map[string]interface{}{
+		helpers.WriteJSON(w, http.StatusOK, map[string]any{
 			"id":                     user.ID,
 			"email":                  user.Email,
 			"emailVerified":          user.EmailVerified,
@@ -623,14 +636,14 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 			"role":                   user.Role,
 			"requestsThisMonth":      user.RequestsThisMonth,
 			"subscriptionStatus":     user.GetSubscriptionStatus(),
-			"limits": map[string]interface{}{
+			"lastUsedAt":             user.LastUsedAt,
+			"limits": map[string]any{
 				"monthlyLimit":     cfg.MonthlyRequestLimit,
 				"unlimitedMonthly": user.GetSubscriptionStatus() == "active",
 			},
 		})
 	})
 
-	// POST /auth/forgot-password
 	r.With(middleware.PasswordResetRateLimiter.Middleware).Post("/forgot-password", func(w http.ResponseWriter, r *http.Request) {
 		body, err := parseBody(r)
 		if err != nil {
@@ -670,26 +683,35 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 		}
 		db.PasswordResetTokenStore().Create(ctx, token)
 
-		if alerts.Track("pwd_reset:"+r.RemoteAddr, 5, 10*time.Minute, 1*time.Hour) {
+		if ip := sourceIP(r); alerts.Track("pwd_reset:"+sourceKey(r), 5, 10*time.Minute, 1*time.Hour) {
 			alerts.Fire(alerts.Event{
 				Type:     alerts.TypePasswordResetFlood,
 				Severity: "warning",
 				Message:  "5+ password reset requests from the same IP in 10 minutes",
-				Details:  map[string]interface{}{"ip": r.RemoteAddr},
+				Details:  map[string]any{"ip": ip},
 			})
 		}
 
-		service.SendPasswordResetEmail(cfg, email, rawToken)
+		// The base of the link is the configured value, never the Host header.
+		// This route has no authentication: a caller who sets Host would send
+		// the reset token of another person to a host of the caller.
+		service.SendPasswordResetEmail(cfg, cfg.FrontendURL, email, rawToken)
 
 		resp := map[string]string{"message": genericMsg}
-		if os.Getenv("RETURN_RESET_TOKEN") == "true" && !cfg.IsProduction() {
-			resp["token"] = rawToken
-			log.Warn().Msg("RETURN_RESET_TOKEN is enabled — this is a dev-only feature and must not be used in production")
+		// The token in the answer lets any caller take any account. An allow
+		// list of two values keeps it off for each other APP_ENV, a typing
+		// error included.
+		if config.EnvBool("RETURN_RESET_TOKEN", false) {
+			if cfg.Env == "development" || cfg.Env == "test" {
+				resp["token"] = rawToken
+				log.Warn().Msg("RETURN_RESET_TOKEN is enabled. This feature is for development and tests only")
+			} else {
+				log.Warn().Str("appEnv", cfg.Env).Msg("RETURN_RESET_TOKEN is ignored. It works only when APP_ENV is development or test")
+			}
 		}
 		helpers.WriteJSON(w, http.StatusOK, resp)
 	})
 
-	// POST /auth/reset-password
 	r.With(middleware.PasswordResetRateLimiter.Middleware).Post("/reset-password", func(w http.ResponseWriter, r *http.Request) {
 		body, err := parseBody(r)
 		if err != nil {
@@ -748,11 +770,22 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 			return
 		}
 
+		// A reset is the answer to a suspected compromise, thus every session dies.
+		if n, err := db.SessionStore().DeleteAllByUser(ctx, user.ID); err != nil {
+			log.Warn().Err(err).Int64("userId", user.ID).Msg("Failed to delete sessions after password reset")
+		} else if n > 0 {
+			log.Info().Int64("deleted", n).Int64("userId", user.ID).Msg("Deleted sessions after password reset")
+		}
+		middleware.InvalidateCachedAuthForUser(user.ID)
+		// An admin cookie outlives the password, thus the admin sessions die too.
+		if err := middleware.DenyAllAdminSessions(ctx, db, user.ID, cfg.AdminSessionMaxHours); err != nil {
+			log.Warn().Err(err).Int64("userId", user.ID).Msg("Failed to revoke the admin sessions after a password reset")
+		}
+
 		log.Info().Int64("userId", user.ID).Msg("Password reset successfully")
 		helpers.WriteJSON(w, http.StatusOK, map[string]string{"message": "Password has been reset successfully"})
 	})
 
-	// GET /auth/validate-reset-token/:token
 	r.Get("/validate-reset-token/{token}", func(w http.ResponseWriter, r *http.Request) {
 		rawToken := chi.URLParam(r, "token")
 		if rawToken == "" {
@@ -773,7 +806,6 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 		helpers.WriteJSON(w, http.StatusOK, map[string]bool{"valid": true})
 	})
 
-	// POST /auth/change-password
 	r.With(middleware.AccountManagementRateLimiter.Middleware).Post("/change-password", func(w http.ResponseWriter, r *http.Request) {
 		user := lookupUserByAuth(w, r, db)
 		if user == nil {
@@ -805,21 +837,48 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 			return
 		}
 
-		hash, _ := bcrypt.GenerateFromPassword([]byte(newPassword), bcryptCost)
+		hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcryptCost)
+		if err != nil {
+			log.Error().Err(err).Msg("Failed to hash new password")
+			helpers.WriteError(w, http.StatusInternalServerError, "Failed to change password")
+			return
+		}
 		user.Password = string(hash)
-		db.UserStore().Update(ctx, user)
+		// The new password must reach the database first. A failed write after the
+		// sessions go signs the user out and keeps the old password.
+		if err := db.UserStore().Update(ctx, user); err != nil {
+			log.Error().Err(err).Int64("userId", user.ID).Msg("Failed to store the new password")
+			helpers.WriteError(w, http.StatusInternalServerError, "Failed to change password")
+			return
+		}
+
+		// Every other session dies. The caller keeps its own, thus the browser stays
+		// signed in.
+		keepHash := ""
+		if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, "Bearer ") {
+			keepHash = model.HashSessionToken(strings.TrimPrefix(auth, "Bearer "))
+		}
+		if n, err := db.SessionStore().DeleteAllByUserExcept(ctx, user.ID, keepHash); err != nil {
+			log.Warn().Err(err).Int64("userId", user.ID).Msg("Failed to delete sessions after password change")
+		} else if n > 0 {
+			log.Info().Int64("deleted", n).Int64("userId", user.ID).Msg("Deleted the other sessions after password change")
+		}
+		middleware.InvalidateCachedAuthForUser(user.ID)
+		// An admin cookie outlives the password, thus the admin sessions die too.
+		if err := middleware.DenyAllAdminSessions(ctx, db, user.ID, cfg.AdminSessionMaxHours); err != nil {
+			log.Warn().Err(err).Int64("userId", user.ID).Msg("Failed to revoke the admin sessions after a password change")
+		}
 
 		alerts.Fire(alerts.Event{
 			Type:     alerts.TypeAccountPasswordChange,
 			Severity: "info",
 			Message:  "User changed their account password",
-			Details:  map[string]interface{}{"userId": user.ID},
+			Details:  map[string]any{"userId": user.ID},
 		})
 
 		helpers.WriteJSON(w, http.StatusOK, map[string]string{"message": "Password changed successfully"})
 	})
 
-	// GET /auth/export-data
 	r.With(middleware.AccountManagementRateLimiter.Middleware).Get("/export-data", func(w http.ResponseWriter, r *http.Request) {
 		user := lookupUserByAuth(w, r, db)
 		if user == nil {
@@ -829,44 +888,43 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 		ctx := r.Context()
 
 		keys, _ := db.ApiKeyStore().FindAllByUser(ctx, user.ID)
-		var scopedKeysExport []map[string]interface{}
+		var scopedKeysExport []map[string]any
 		for _, k := range keys {
-			scopedKeysExport = append(scopedKeysExport, map[string]interface{}{
-				"id":                    k.ID,
-				"name":                  k.Name,
-				"scopedClientId":        k.ScopedClientID.String,
-				"scopedUserId":          k.ScopedUserID.String,
-				"monthlyLimit":          k.MonthlyLimit.Int64,
-				"expiresAt":             k.ExpiresAt,
-				"enabled":               k.Enabled,
-				"createdAt":             k.CreatedAt,
+			scopedKeysExport = append(scopedKeysExport, map[string]any{
+				"id":             k.ID,
+				"name":           k.Name,
+				"scopedClientId": k.ScopedClientID.String,
+				"scopedUserId":   k.ScopedUserID.String,
+				"monthlyLimit":   k.MonthlyLimitOrZero(),
+				"expiresAt":      k.ExpiresAt,
+				"enabled":        k.Enabled,
+				"createdAt":      k.CreatedAt,
 			})
 		}
 		if scopedKeysExport == nil {
-			scopedKeysExport = []map[string]interface{}{}
+			scopedKeysExport = []map[string]any{}
 		}
 
-		helpers.WriteJSONUnsanitized(w, http.StatusOK, map[string]interface{}{
+		helpers.WriteJSON(w, http.StatusOK, map[string]any{
 			"exportDate": time.Now().UTC().Format(time.RFC3339),
-			"user": map[string]interface{}{
+			"user": map[string]any{
 				"id": user.ID, "email": user.Email,
 				"createdAt": user.CreatedAt, "updatedAt": user.UpdatedAt,
 			},
-			"subscription": map[string]interface{}{
+			"subscription": map[string]any{
 				"status":           user.GetSubscriptionStatus(),
 				"stripeCustomerId": user.StripeCustomerID.String,
 				"subscriptionId":   user.SubscriptionID.String,
 			},
-			"usage": map[string]interface{}{
+			"usage": map[string]any{
 				"requestsThisMonth": user.RequestsThisMonth,
 				"requestsToday":     user.RequestsToday,
 			},
-			"apiAccess":  map[string]interface{}{"hasMasterKey": user.APIKeyHash.Valid},
+			"apiAccess":  map[string]any{"hasMasterKey": user.APIKeyHash.Valid},
 			"scopedKeys": scopedKeysExport,
 		})
 	})
 
-	// DELETE /auth/account
 	r.With(middleware.AccountManagementRateLimiter.Middleware).Delete("/account", func(w http.ResponseWriter, r *http.Request) {
 		user := lookupUserByAuth(w, r, db)
 		if user == nil {
@@ -904,7 +962,6 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 			return
 		}
 
-		// Cancel active Stripe subscription
 		if user.SubscriptionStatus.Valid && user.SubscriptionStatus.String == "active" &&
 			user.SubscriptionID.Valid && user.SubscriptionID.String != "" {
 			stripe.Key = cfg.StripeSecretKey
@@ -916,32 +973,25 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 			}
 		}
 
-		// Capture the account identifier (apiKeyHash) BEFORE the deletion tx
-		// so we can force-disconnect every live WebSocket registered under
-		// it. The plaintext master key isn't recoverable from the DB.
+		// Keep the apiKeyHash before the delete: it is the only handle on the live
+		// WebSockets registered under it. The key ids close the connections and
+		// streams of each scoped key.
 		masterIdentifier := user.APIKeyHash.String
+		keys, _ := db.ApiKeyStore().FindAllByUser(ctx, user.ID)
 
-		if err := db.WithTx(ctx, func(tx *sqlx.Tx) error {
-			if _, err := db.TxApiKeyStore(tx).DeleteAllByUser(ctx, user.ID); err != nil {
-				return err
-			}
-			if err := db.TxPasswordResetTokenStore(tx).InvalidateForUser(ctx, user.ID); err != nil {
-				return err
-			}
-			return db.TxUserStore(tx).Delete(ctx, user.ID)
-		}); err != nil {
+		// One transaction deletes the Users row and every row of the account.
+		if err := deleteAccountData(ctx, db, user.ID); err != nil {
 			log.Error().Err(err).Int64("userId", user.ID).Msg("Failed to delete account")
 			helpers.WriteError(w, http.StatusInternalServerError, "Failed to delete account")
 			return
 		}
 
-		// Best-effort cleanup of secondary state. These run outside the tx
-		// because a partial failure here (e.g., Redis down) shouldn't block
-		// account deletion — the user is already gone from the Users table.
-		if _, err := db.ConnectionTokenStore().DeleteAllByUser(ctx, user.ID); err != nil {
-			log.Warn().Err(err).Int64("userId", user.ID).Msg("Failed to delete connection tokens during account deletion")
-		}
+		// Outside the transaction: the user is already gone from Users, so a Redis
+		// outage here must not block the deletion.
 		middleware.InvalidateCachedAuthForUser(user.ID)
+		for _, k := range keys {
+			ws.CloseClientAPIConnectionsForScopedKey(k.ID, 4002, "Account deleted")
+		}
 
 		if manager != nil && masterIdentifier != "" {
 			n := manager.BroadcastDisconnectByAPIKey(ctx, masterIdentifier, "Account deleted")
@@ -951,32 +1001,25 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 		}
 
 		log.Info().Int64("userId", user.ID).Msg("Account deleted")
-		helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+		helpers.WriteJSON(w, http.StatusOK, map[string]any{
 			"success": true,
 			"message": "Account successfully deleted",
 		})
 	})
 
-	// Connection token routes
 	RegisterConnectionTokenRoutes(r, db, cfg, manager)
 
-	// Credential vault, known clients, notification settings, per-key notification settings
 	RegisterCredentialRoutes(r, db, cfg, manager)
 
-	// Activity log (merged: connection + cross-world + module events)
 	r.Mount("/activity", ActivityRouter(db))
 
-	// Key request routes
 	RegisterKeyRequestRoutes(r, db, cfg)
 
-	// World pair request routes (device-flow pairing)
 	RegisterPairRequestRoutes(r, db, cfg, manager)
 
-	// Scoped API Key CRUD — requires dashboard session (not API key)
 	r.Route("/api-keys", func(r chi.Router) {
 		r.Use(middleware.SessionOnlyMiddleware(db))
 
-		// POST /auth/api-keys
 		r.Post("/", func(w http.ResponseWriter, r *http.Request) {
 			reqCtx := helpers.GetRequestContext(r)
 			user, ok := reqCtx.User.(*model.User)
@@ -1003,10 +1046,9 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 				return
 			}
 
-			// Parse scopes — default to safe read-only set if not specified
 			var scopes []string
 			if scopesRaw, exists := body["scopes"]; exists {
-				if arr, ok := scopesRaw.([]interface{}); ok {
+				if arr, ok := scopesRaw.([]any); ok {
 					for _, s := range arr {
 						if str, ok := s.(string); ok {
 							scopes = append(scopes, str)
@@ -1018,16 +1060,16 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 				helpers.WriteError(w, http.StatusBadRequest, "At least one scope is required")
 				return
 			}
-			if invalid := model.ValidateScopes(scopes); invalid != "" {
+			scopes, invalid := model.ValidateAndNormalizeScopes(scopes)
+			if invalid != "" {
 				helpers.WriteError(w, http.StatusBadRequest, "Invalid scope: "+invalid)
 				return
 			}
 			scopesStr := model.ScopesString(scopes)
 
-			// Parse scopedClientIds (multi-client)
 			scopedClientIDs := sql.NullString{}
 			if idsRaw, exists := body["scopedClientIds"]; exists {
-				if arr, ok := idsRaw.([]interface{}); ok {
+				if arr, ok := idsRaw.([]any); ok {
 					ids := make([]string, 0, len(arr))
 					for _, s := range arr {
 						if str, ok := s.(string); ok && str != "" {
@@ -1040,10 +1082,9 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 				}
 			}
 
-			// Parse scopedUserIds (per-client user map)
 			scopedUserIDs := sql.NullString{}
 			if raw, exists := body["scopedUserIds"]; exists && raw != nil {
-				if m, ok := raw.(map[string]interface{}); ok && len(m) > 0 {
+				if m, ok := raw.(map[string]any); ok && len(m) > 0 {
 					clean := make(map[string]string, len(m))
 					for k, v := range m {
 						if s, ok := v.(string); ok && s != "" {
@@ -1058,27 +1099,46 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 				}
 			}
 
-			key := &model.ApiKey{
-				UserID:          user.ID,
-				Key:             keyStr,
-				Name:            name,
-				ScopedClientID:  sql.NullString{String: bodyStr(body, "scopedClientId"), Valid: bodyStr(body, "scopedClientId") != ""},
-				ScopedClientIDs: scopedClientIDs,
-				ScopedUserID:    sql.NullString{String: bodyStr(body, "scopedUserId"), Valid: bodyStr(body, "scopedUserId") != ""},
-				ScopedUserIDs:   scopedUserIDs,
-				Scopes:          scopesStr,
-				Enabled:         true,
+			endpointAllowlist, errMsg := parseEndpointPatterns(body, "endpointAllowlist")
+			if errMsg != "" {
+				helpers.WriteError(w, http.StatusBadRequest, errMsg)
+				return
+			}
+			endpointDenylist, errMsg := parseEndpointPatterns(body, "endpointDenylist")
+			if errMsg != "" {
+				helpers.WriteError(w, http.StatusBadRequest, errMsg)
+				return
 			}
 
-			if dl := bodyStr(body, "monthlyLimit"); dl != "" {
-				if v, err := strconv.ParseInt(dl, 10, 64); err == nil {
-					key.MonthlyLimit = sql.NullInt64{Int64: v, Valid: true}
-				}
+			key := &model.ApiKey{
+				UserID:            user.ID,
+				Key:               keyStr,
+				Name:              name,
+				ScopedClientID:    sql.NullString{String: bodyStr(body, "scopedClientId"), Valid: bodyStr(body, "scopedClientId") != ""},
+				ScopedClientIDs:   scopedClientIDs,
+				ScopedUserID:      sql.NullString{String: bodyStr(body, "scopedUserId"), Valid: bodyStr(body, "scopedUserId") != ""},
+				ScopedUserIDs:     scopedUserIDs,
+				EndpointAllowlist: endpointAllowlist,
+				EndpointDenylist:  endpointDenylist,
+				Scopes:            scopesStr,
+				Enabled:           true,
 			}
-			if ea := bodyStr(body, "expiresAt"); ea != "" {
-				if t, err := time.Parse(time.RFC3339, ea); err == nil {
-					key.ExpiresAt = &model.SQLiteTime{Time: t, Valid: true}
-				}
+
+			monthlyLimit, err := parseMonthlyLimit(body["monthlyLimit"])
+			if err != nil {
+				helpers.WriteError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			key.MonthlyLimit = monthlyLimit
+			exp, err := parseNewExpiresAt(bodyStr(body, "expiresAt"))
+			if err != nil {
+				helpers.WriteError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			key.ExpiresAt = exp
+			if key.HasUserBoundWebhookScope() {
+				helpers.WriteError(w, http.StatusBadRequest, model.WebhooksManageUserBoundError)
+				return
 			}
 
 			if err := db.ApiKeyStore().Create(r.Context(), key); err != nil {
@@ -1087,24 +1147,24 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 				return
 			}
 
-			// Return full key (only shown on creation)
-			helpers.WriteJSONUnsanitized(w, http.StatusCreated, map[string]interface{}{
-				"id":                    key.ID,
-				"key":                   key.Key,
-				"name":                  key.Name,
-				"scopes":                key.GetScopes(),
-				"scopedClientId":        key.ScopedClientID.String,
-				"scopedClientIds":       key.GetScopedClientIDs(),
-				"scopedUserId":          key.ScopedUserID.String,
-				"scopedUserIds":         key.GetScopedUserIDs(),
-				"monthlyLimit":          key.MonthlyLimit.Int64,
-				"expiresAt":             key.ExpiresAt,
-				"enabled":               true,
-				"createdAt":             key.CreatedAt,
+			helpers.WriteJSON(w, http.StatusCreated, map[string]any{
+				"id":                key.ID,
+				"key":               key.Key,
+				"name":              key.Name,
+				"scopes":            key.GetScopes(),
+				"scopedClientId":    key.ScopedClientID.String,
+				"scopedClientIds":   key.GetScopedClientIDs(),
+				"scopedUserId":      key.ScopedUserID.String,
+				"scopedUserIds":     key.GetScopedUserIDs(),
+				"endpointAllowlist": key.GetEndpointAllowlist(),
+				"endpointDenylist":  key.GetEndpointDenylist(),
+				"monthlyLimit":      key.MonthlyLimitOrZero(),
+				"expiresAt":         key.ExpiresAt,
+				"enabled":           true,
+				"createdAt":         key.CreatedAt,
 			})
 		})
 
-		// GET /auth/api-keys
 		r.Get("/", func(w http.ResponseWriter, r *http.Request) {
 			reqCtx := helpers.GetRequestContext(r)
 			user, ok := reqCtx.User.(*model.User)
@@ -1119,38 +1179,41 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 				return
 			}
 
-			var result []map[string]interface{}
+			var result []map[string]any
 			for _, k := range keys {
-				masked := "..."
-				if len(k.Key) >= 8 {
-					masked = k.Key[:8] + "..."
+				masked := k.KeyPrefix
+				if masked == "" {
+					masked = model.APIKeyPrefix(k.Key)
 				}
-				result = append(result, map[string]interface{}{
-					"id":                    k.ID,
-					"key":                   masked,
-					"name":                  k.Name,
-					"scopes":                k.GetScopes(),
-					"scopedClientId":        k.ScopedClientID.String,
-					"scopedClientIds":       k.GetScopedClientIDs(),
-					"scopedUserId":          k.ScopedUserID.String,
-					"scopedUserIds":         k.GetScopedUserIDs(),
-					"monthlyLimit":          k.MonthlyLimit.Int64,
-					"requestsThisMonth":     k.RequestsThisMonth,
-					"expiresAt":             k.ExpiresAt,
-					"isExpired":             k.IsExpired(),
-					"enabled":               k.Enabled,
-					"createdAt":             k.CreatedAt,
-					"updatedAt":             k.UpdatedAt,
+				masked += "..."
+				result = append(result, map[string]any{
+					"id":                k.ID,
+					"key":               masked,
+					"name":              k.Name,
+					"scopes":            k.GetScopes(),
+					"scopedClientId":    k.ScopedClientID.String,
+					"scopedClientIds":   k.GetScopedClientIDs(),
+					"scopedUserId":      k.ScopedUserID.String,
+					"scopedUserIds":     k.GetScopedUserIDs(),
+					"endpointAllowlist": k.GetEndpointAllowlist(),
+					"endpointDenylist":  k.GetEndpointDenylist(),
+					"monthlyLimit":      k.MonthlyLimitOrZero(),
+					"requestsThisMonth": k.RequestsThisMonth,
+					"expiresAt":         k.ExpiresAt,
+					"isExpired":         k.IsExpired(),
+					"enabled":           k.Enabled,
+					"lastUsedAt":        k.LastUsedAt,
+					"createdAt":         k.CreatedAt,
+					"updatedAt":         k.UpdatedAt,
 				})
 			}
 			if result == nil {
-				result = []map[string]interface{}{}
+				result = []map[string]any{}
 			}
 
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{"keys": result})
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{"keys": result})
 		})
 
-		// PATCH /auth/api-keys/{id}
 		r.Patch("/{id}", func(w http.ResponseWriter, r *http.Request) {
 			reqCtx := helpers.GetRequestContext(r)
 			user, ok := reqCtx.User.(*model.User)
@@ -1178,12 +1241,13 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 				return
 			}
 
+			before := *key
 			if name := bodyStr(body, "name"); name != "" {
 				key.Name = name
 			}
 			if scopesRaw, exists := body["scopes"]; exists {
 				var patchScopes []string
-				if arr, ok := scopesRaw.([]interface{}); ok {
+				if arr, ok := scopesRaw.([]any); ok {
 					for _, s := range arr {
 						if str, ok := s.(string); ok {
 							patchScopes = append(patchScopes, str)
@@ -1194,7 +1258,8 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 					helpers.WriteError(w, http.StatusBadRequest, "At least one scope is required")
 					return
 				}
-				if invalid := model.ValidateScopes(patchScopes); invalid != "" {
+				patchScopes, invalid := model.ValidateAndNormalizeScopes(patchScopes)
+				if invalid != "" {
 					helpers.WriteError(w, http.StatusBadRequest, "Invalid scope: "+invalid)
 					return
 				}
@@ -1203,7 +1268,7 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 			if idsRaw, exists := body["scopedClientIds"]; exists {
 				if idsRaw == nil {
 					key.ScopedClientIDs = sql.NullString{}
-				} else if arr, ok := idsRaw.([]interface{}); ok {
+				} else if arr, ok := idsRaw.([]any); ok {
 					ids := make([]string, 0, len(arr))
 					for _, s := range arr {
 						if str, ok := s.(string); ok && str != "" {
@@ -1234,7 +1299,7 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 			if v, exists := body["scopedUserIds"]; exists {
 				if v == nil {
 					key.ScopedUserIDs = sql.NullString{}
-				} else if m, ok := v.(map[string]interface{}); ok {
+				} else if m, ok := v.(map[string]any); ok {
 					clean := make(map[string]string, len(m))
 					for k, val := range m {
 						if s, ok := val.(string); ok && s != "" {
@@ -1250,20 +1315,48 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 					}
 				}
 			}
-			if v, exists := body["monthlyLimit"]; exists {
-				if v == nil {
-					key.MonthlyLimit = sql.NullInt64{}
-				} else if f, ok := v.(float64); ok {
-					key.MonthlyLimit = sql.NullInt64{Int64: int64(f), Valid: true}
+			if _, exists := body["endpointAllowlist"]; exists {
+				parsed, errMsg := parseEndpointPatterns(body, "endpointAllowlist")
+				if errMsg != "" {
+					helpers.WriteError(w, http.StatusBadRequest, errMsg)
+					return
 				}
+				key.EndpointAllowlist = parsed
+			}
+			if _, exists := body["endpointDenylist"]; exists {
+				parsed, errMsg := parseEndpointPatterns(body, "endpointDenylist")
+				if errMsg != "" {
+					helpers.WriteError(w, http.StatusBadRequest, errMsg)
+					return
+				}
+				key.EndpointDenylist = parsed
+			}
+			if v, exists := body["monthlyLimit"]; exists {
+				monthlyLimit, err := parseMonthlyLimit(v)
+				if err != nil {
+					helpers.WriteError(w, http.StatusBadRequest, err.Error())
+					return
+				}
+				key.MonthlyLimit = monthlyLimit
 			}
 			if v, exists := body["expiresAt"]; exists {
 				if v == nil {
 					key.ExpiresAt = nil
 				} else if s, ok := v.(string); ok {
-					if t, err := time.Parse(time.RFC3339, s); err == nil {
-						key.ExpiresAt = &model.SQLiteTime{Time: t, Valid: true}
+					exp, err := parseExpiresAt(s)
+					if err != nil {
+						helpers.WriteError(w, http.StatusBadRequest, err.Error())
+						return
 					}
+					// A past time would stop a live key, which is the work of
+					// "enabled". A key that is expired already keeps a past
+					// time: the dashboard sends the stored time back with each
+					// edit.
+					if exp != nil && !exp.Time.After(time.Now()) && !key.IsExpired() {
+						helpers.WriteError(w, http.StatusBadRequest, "expiresAt must be a time in the future. To stop the key now, set enabled to false")
+						return
+					}
+					key.ExpiresAt = exp
 				}
 			}
 			if v, exists := body["enabled"]; exists {
@@ -1271,23 +1364,37 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 					key.Enabled = b
 				}
 			}
+			if key.Enabled && key.HasUserBoundWebhookScope() {
+				helpers.WriteError(w, http.StatusBadRequest, model.WebhooksManageUserBoundError)
+				return
+			}
 			if err := db.ApiKeyStore().Update(ctx, key); err != nil {
 				helpers.WriteError(w, http.StatusInternalServerError, "Failed to update API key")
 				return
 			}
+			// So policy changes apply now, not after the cache TTL.
+			middleware.InvalidateCachedAuthForUser(user.ID)
+			// A /ws/api session snapshots the policy at connect time. Close it, so
+			// the client reconnects and reads the new one. A change of the name
+			// only is not a change of the policy, and the connections stay.
+			before.Name = key.Name
+			if !reflect.DeepEqual(before, *key) {
+				ws.CloseClientAPIConnectionsForScopedKey(keyID, 4002, "API key permissions changed")
+			}
 
 			log.Info().Int64("keyId", keyID).Int64("userId", user.ID).Msg("Updated scoped API key")
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{
 				"id": key.ID, "name": key.Name,
 				"scopes": key.GetScopes(), "scopedClientIds": key.GetScopedClientIDs(),
 				"scopedClientId": key.ScopedClientID.String, "scopedUserId": key.ScopedUserID.String,
-				"scopedUserIds": key.GetScopedUserIDs(),
-				"monthlyLimit": key.MonthlyLimit.Int64, "expiresAt": key.ExpiresAt,
+				"scopedUserIds":     key.GetScopedUserIDs(),
+				"endpointAllowlist": key.GetEndpointAllowlist(),
+				"endpointDenylist":  key.GetEndpointDenylist(),
+				"monthlyLimit":      key.MonthlyLimitOrZero(), "expiresAt": key.ExpiresAt,
 				"enabled": key.Enabled, "updatedAt": key.UpdatedAt,
 			})
 		})
 
-		// DELETE /auth/api-keys/{id}
 		r.Delete("/{id}", func(w http.ResponseWriter, r *http.Request) {
 			reqCtx := helpers.GetRequestContext(r)
 			keyID, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
@@ -1314,10 +1421,11 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 				return
 			}
 
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{"success": true, "message": "API key deleted"})
+			cleanUpDeletedKey(ctx, db, user.ID, keyID, "API key deleted")
+
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{"success": true, "message": "API key deleted"})
 		})
 
-		// POST /auth/api-keys/{id}/regenerate
 		r.Post("/{id}/regenerate", func(w http.ResponseWriter, r *http.Request) {
 			reqCtx := helpers.GetRequestContext(r)
 			user, ok := reqCtx.User.(*model.User)
@@ -1345,8 +1453,12 @@ a{display:inline-block;margin-top:16px;padding:10px 24px;background:%s;color:#ff
 				return
 			}
 
+			// Otherwise the old key authenticates until its entry expires.
+			middleware.InvalidateCachedAuthForUser(user.ID)
+			ws.CloseClientAPIConnectionsForScopedKey(keyID, 4002, "API key rotated")
+
 			log.Info().Int64("keyId", keyID).Int64("userId", user.ID).Msg("Regenerated scoped API key")
-			helpers.WriteJSONUnsanitized(w, http.StatusOK, map[string]interface{}{"key": newKey})
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{"key": newKey})
 		})
 	})
 

@@ -2,15 +2,9 @@ package middleware
 
 import "net/http"
 
-// AdminCSP applies a strict Content-Security-Policy and related security headers
-// to admin dashboard responses.
-//
-// Notes:
-// - 'unsafe-inline' is included for style-src because Svelte components emit
-//   scoped <style> blocks at build time. If a future build uses CSS extraction
-//   and a nonce, that can be tightened.
-// - 'self' is the only allowed origin for scripts/connections — no CDN, no inline scripts.
-// - 'frame-ancestors none' prevents the admin pages being embedded in an iframe.
+// AdminCSP applies the strict CSP and security headers for admin responses.
+// style-src keeps 'unsafe-inline' because Svelte emits a scoped <style> block at
+// build time; CSS extraction with a nonce would let that go.
 func AdminCSP(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy",

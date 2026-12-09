@@ -8,7 +8,6 @@ import (
 	"time"
 )
 
-// Credential represents stored Foundry VTT credentials for a user.
 type Credential struct {
 	ID                       int64  `db:"id" json:"id"`
 	UserID                   int64  `db:"userId" json:"userId"`
@@ -18,15 +17,15 @@ type Credential struct {
 	EncryptedFoundryPassword string `db:"encryptedFoundryPassword" json:"-"`
 	PasswordIV               string `db:"passwordIv" json:"-"`
 	PasswordAuthTag          string `db:"passwordAuthTag" json:"-"`
-	// World is the optional default world to launch for headless auto-start,
-	// matched case-insensitively against a world's title or id on Foundry's setup
-	// screen. Empty falls back to the world the known client last connected as.
+	// World is the optional default world to launch for headless auto-start.
+	// The relay matches it against the title or the id of a world on the Foundry
+	// setup screen, and it ignores the letter case. An empty value falls back to
+	// the world that the known client used at its last connection.
 	World     string     `db:"world" json:"world"`
 	CreatedAt SQLiteTime `db:"createdAt" json:"createdAt"`
 	UpdatedAt SQLiteTime `db:"updatedAt" json:"updatedAt"`
 }
 
-// CredentialStore defines operations on stored Foundry credentials.
 type CredentialStore interface {
 	FindByID(ctx context.Context, id int64) (*Credential, error)
 	FindAllByUser(ctx context.Context, userID int64) ([]*Credential, error)
@@ -35,7 +34,6 @@ type CredentialStore interface {
 	Delete(ctx context.Context, id int64) error
 }
 
-// SQLCredentialStore implements CredentialStore with sqlx.
 type SQLCredentialStore struct {
 	DB     DBTX
 	DBType string
@@ -52,10 +50,10 @@ func (s *SQLCredentialStore) col(name string) string {
 	return Col(s.DBType, name)
 }
 
-// errCorruptCredential is returned when a credential record is missing
-// one or more required encryption fields (IV or auth tag). This indicates
-// database corruption or a partial write.
-var errCorruptCredential = errors.New("credential record is missing required encryption fields")
+// errCorruptCredential reports that a credential record does not have one or
+// more of the mandatory encryption fields (IV or auth tag). This points to a
+// corrupt database or a partial write.
+var errCorruptCredential = errors.New("credential record does not have the required encryption fields")
 
 func (s *SQLCredentialStore) FindByID(ctx context.Context, id int64) (*Credential, error) {
 	var c Credential

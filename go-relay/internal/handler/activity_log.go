@@ -14,7 +14,6 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// ActivityRouter mounts GET /auth/activity for the authenticated user.
 func ActivityRouter(db *database.DB) chi.Router {
 	r := chi.NewRouter()
 	r.Use(middleware.SessionOnlyMiddleware(db))
@@ -35,7 +34,7 @@ func ActivityRouter(db *database.DB) chi.Router {
 			return
 		}
 
-		helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+		helpers.WriteJSON(w, http.StatusOK, map[string]any{
 			"events": events,
 			"total":  total,
 			"offset": offset,
@@ -97,14 +96,12 @@ func parseActivityParams(r *http.Request, userID int64) (model.ActivityFilters, 
 	return filters, limit, offset
 }
 
-// mergeActivityLogs fetches from all three sources (unless filtered), merges,
-// sorts by time descending, then slices [offset:offset+limit].
 func mergeActivityLogs(ctx context.Context, db *database.DB, filters model.ActivityFilters, limit, offset int) ([]model.ActivityEvent, int64, error) {
 	var all []model.ActivityEvent
 	var totalConn, totalRR, totalME int64
 
 	fetchFilters := filters
-	fetchFilters.Offset = 0 // fetch top (offset+limit) from each source; slice after merge
+	fetchFilters.Offset = 0 // fetch the top (offset+limit) from each source, then slice after the merge
 
 	if filters.Type == "" || filters.Type == "connection" {
 		connLogs, total, err := db.ConnectionLogStore().FindFiltered(ctx, fetchFilters)
@@ -181,12 +178,10 @@ func mergeActivityLogs(ctx context.Context, db *database.DB, filters model.Activ
 		}
 	}
 
-	// Sort all events by CreatedAt descending
 	sort.Slice(all, func(i, j int) bool {
 		return all[i].CreatedAt.After(all[j].CreatedAt)
 	})
 
-	// Apply offset/limit slice
 	total := totalConn + totalRR + totalME
 	if offset >= len(all) {
 		return []model.ActivityEvent{}, total, nil

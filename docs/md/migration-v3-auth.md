@@ -15,15 +15,15 @@ Version 3 introduces scoped API keys and a device-flow key request system. This 
 | Key distribution | Copy/paste from dashboard | Device-flow: app requests, user approves in browser |
 | Header | `x-api-key: <master-key>` | `x-api-key: <scoped-key>` (same header) |
 
-The `x-api-key` header is unchanged — only the key value and how you obtain it are different.
+The `x-api-key` header does not change. Only the key value and the way you get it are different.
 
 ---
 
 ## The New Key Request Flow
 
-Instead of asking users to manually copy a key from the dashboard, your app initiates a device-flow request and the user approves it in their browser. This is similar to OAuth device authorization.
+Your app starts a device-flow request, and the user approves it in their browser. Users no longer copy a key from the dashboard by hand. This flow is similar to OAuth device authorization.
 
-### Step 1 — Create a key request
+### Step 1: Create a key request
 
 ```http
 POST https://foundryrestapi.com/auth/key-request
@@ -41,8 +41,8 @@ Content-Type: application/json
 **Response:**
 ```json
 {
-  "code": "abc123",
-  "approvalUrl": "https://foundryrestapi.com/approve/abc123",
+  "code": "abc12345",
+  "approvalUrl": "https://foundryrestapi.com/approve/abc12345",
   "expiresIn": 600,
   "expiresAt": "2026-01-01T12:10:00Z"
 }
@@ -53,27 +53,27 @@ Content-Type: application/json
 - The request expires in **10 minutes**.
 - No authentication is required for this endpoint.
 
-### Step 2 — Open the approval URL
+### Step 2: Open the approval URL
 
-Open `approvalUrl` in the user's browser. The user will be prompted to log in to their relay account (if not already) and then approve or deny the request. They can adjust the scopes and client bindings before approving.
+Open `approvalUrl` in the browser of the user. The relay asks the user to log in to their relay account, if they are not logged in already. The user then approves or denies the request. They can adjust the scopes and client bindings before approval.
 
-### Step 3 — Poll for the result
+### Step 3: Poll for the result
 
-Poll `GET /auth/key-request/{code}/status` every 3–5 seconds until the status changes.
+Poll `GET /auth/key-request/{code}/status` every 3 to 5 seconds until the status changes.
 
 ```http
-GET https://foundryrestapi.com/auth/key-request/abc123/status
+GET https://foundryrestapi.com/auth/key-request/abc12345/status
 ```
 
 **Possible responses:**
 
 | Status | Meaning |
 |--------|---------|
-| `pending` | User hasn't acted yet — keep polling |
-| `approved` | User approved — response includes `apiKey` and `scopes` |
+| `pending` | User did not act yet. Keep polling |
+| `approved` | User approved. The response includes `apiKey` and `scopes` |
 | `denied` | User denied the request |
 | `expired` | Request timed out (10 min) |
-| `exchanged` | Key was already retrieved — don't poll again |
+| `exchanged` | Key already retrieved. Do not poll again |
 
 **Approved response:**
 ```json
@@ -85,9 +85,9 @@ GET https://foundryrestapi.com/auth/key-request/abc123/status
 }
 ```
 
-Store the `apiKey` securely. It will not be returned again.
+Store the `apiKey` securely. The relay does not return it again.
 
-### Step 4 — Use the key
+### Step 4: Use the key
 
 Pass the scoped key in the `x-api-key` header, exactly as before:
 
@@ -105,7 +105,7 @@ Request only the scopes your app actually needs.
 | Scope | What it allows |
 |-------|----------------|
 | `entity:read` | Read actors, items, and other entities |
-| `entity:write` | Create, update, delete entities |
+| `entity:write` | Create, update, delete entities. Does not cover `User` or `Setting` documents. See the note below |
 | `roll:read` | Read recent roll results |
 | `roll:execute` | Execute rolls |
 | `chat:read` | Read chat messages |
@@ -127,18 +127,38 @@ Request only the scopes your app actually needs.
 | `file:write` | Upload files to Foundry |
 | `playlist:control` | Control playlists and sounds |
 | `world:info` | Read world/system metadata |
+| `world:control` | Set and advance world time, pause and resume the game |
 | `clients:read` | List connected Foundry clients |
-| `sheet:read` | Read and screenshot character sheets |
-| `events:subscribe` | Subscribe to roll/chat SSE streams |
+| `sheet:read` | Screenshot a character sheet (read-only) |
+| `sheet:interact` | Drive a live character sheet with clicks and keystrokes |
+| `events:subscribe` | Subscribe to live event streams over SSE or WebSocket |
+| `webhooks:manage` | Create, change, and delete webhooks |
 | `session:manage` | Manage headless browser sessions |
-| `search` | Search entities via QuickInsert |
+| `search` | Search entities |
 | `structure:read` | Read folder/compendium structure |
 | `structure:write` | Modify folder structure |
-| `dnd5e` | D&D 5e system-specific endpoints |
+| `dnd5e:read` | Read D&D 5e actor details and concentration |
+| `dnd5e:write` | D&D 5e endpoints that change the game |
+| `player:interact` | Ask players questions, collect answers, and show images or handouts on their screens |
+| `environment:export` | Export the full environment: versions, manifests, and every world setting |
 | `execute-js` | Execute arbitrary JavaScript in Foundry |
 
+:::note The old `dnd5e` scope
+Release 4.0.0 replaced the `dnd5e` scope with `dnd5e:read` and `dnd5e:write`. The relay still accepts the old name. See [Migrating to 4.0.0](./migration-v4#keys-and-scopes).
+:::
+
+:::note Privileged documents
+`entity:write` does not cover every document type. A `User` document write also needs `user:write`, and a `Setting` document write also needs `world:control`. To write either type, a key bound to a Foundry user must also be a GM, whatever scopes it holds.
+
+These two types carry privilege, not game data. A `User` write can change a role. A `Setting` write can change the safety controls of the module, such as **Allow Execute JavaScript**. If an existing integration writes world settings or user records with only `entity:write`, add the second scope to its key.
+:::
+
 :::caution
-`execute-js` grants full arbitrary code execution inside Foundry. Only request it if absolutely necessary, and users should understand what they are approving.
+`execute-js` grants full arbitrary code execution inside Foundry. Only request it if absolutely necessary. Make sure users understand what they approve.
+:::
+
+:::caution
+`environment:export` returns every persisted world setting, including third-party module configuration. It is not in the default scope set. Request it only if you need to reproduce the environment.
 :::
 
 ---
@@ -197,38 +217,14 @@ def request_api_key():
 
 ---
 
-## Web App Flow (Callback URL)
+## Web Apps
 
-If your app runs in a browser or has a server that can receive a redirect, pass a `callbackUrl` in the initial request. After the user approves, the relay will redirect to:
+A web app uses the flow above. Open the `approvalUrl` in a new tab or a popup, and poll `GET /auth/key-request/{code}/status` until the status is `approved`.
 
-```
-https://your-app.com/callback?code=<exchange_code>
-```
-
-Exchange the code for the API key:
-
-```http
-POST https://foundryrestapi.com/auth/key-request/exchange
-Content-Type: application/json
-
-{
-  "code": "<exchange_code>"
-}
-```
-
-**Response:**
-```json
-{
-  "apiKey": "abc123...64hexchars",
-  "scopes": ["entity:read"],
-  "clientIds": []
-}
-```
-
-The exchange code is single-use.
+The relay does not redirect the user to a `callbackUrl` after the approval. The request accepts the field, but the dashboard does not use it, thus your app does not get an exchange code. Poll the status route.
 
 ---
 
 ## Self-Hosted Relays
 
-Everything above applies equally to self-hosted relays. Replace `foundryrestapi.com` with your relay's URL. Users approve requests against their own account on that relay.
+Everything above applies equally to self-hosted relays. Replace `foundryrestapi.com` with the URL of your relay. Users approve requests against their own account on that relay.

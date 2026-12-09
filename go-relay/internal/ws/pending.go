@@ -9,7 +9,6 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// PendingRequestTypes lists all valid message types for the WS protocol.
 var PendingRequestTypes = map[string]bool{
 	"search": true, "entity": true, "structure": true, "contents": true,
 	"create": true, "update": true, "delete": true,
@@ -23,9 +22,9 @@ var PendingRequestTypes = map[string]bool{
 	"file-system": true, "upload-file": true, "download-file": true,
 	"get-actor-details": true, "modify-item-charges": true,
 	"use-ability": true, "use-feature": true, "use-spell": true, "use-item": true,
-	"modify-experience": true, "add-item": true, "remove-item": true,
+	"modify-experience": true, "add-item": true, "add-resource": true,
 	"get-folder": true, "create-folder": true, "delete-folder": true,
-	"players": true,
+	"players":   true,
 	"get-scene": true, "create-scene": true, "update-scene": true,
 	"delete-scene": true, "switch-scene": true,
 	"get-canvas-documents": true, "create-canvas-document": true,
@@ -35,27 +34,51 @@ var PendingRequestTypes = map[string]bool{
 	"ability-save": true, "ability-check": true, "death-save": true,
 	"get-effects": true, "add-effect": true, "remove-effect": true,
 	"get-status-effects": true,
-	"sheet-screenshot": true,
-	"move-token": true, "measure-distance": true,
+	"sheet-screenshot":   true,
+	"move-token":         true, "measure-distance": true,
 	"get-playlists": true, "playlist-play": true, "playlist-stop": true,
 	"playlist-next": true, "playlist-volume": true, "play-sound": true, "stop-sound": true,
-	"world-info": true,
-	"get-concentration": true, "break-concentration": true, "concentration-save": true,
+	"world-info":         true,
+	"environment-export": true,
+	"get-concentration":  true, "break-concentration": true, "concentration-save": true,
 	"equip-item": true, "attune-item": true, "transfer-currency": true,
 	"modify-currency": true, "prepare-spell": true,
 	"scene-screenshot": true, "scene-raw-image": true,
 	"get-users": true, "get-user": true, "create-user": true,
 	"update-user": true, "delete-user": true,
+	"tables": true, "get-table": true, "roll-table": true, "create-table": true,
+	"update-table": true, "delete-table": true, "get-table-results": true, "reset-table": true,
+	"advance-time": true, "set-time": true,
+	"get-time": true, "set-time-date": true,
+	"advance-time-to": true,
+	"pause-game":      true, "resume-game": true,
+	"get-targets": true, "set-targets": true, "clear-targets": true,
+	"update-initiative": true, "reroll-initiative": true,
+	"list-compendiums": true, "get-compendium-document": true,
+	"get-ownership": true, "set-ownership": true, "clear-ownership": true,
+	"filter-documents":    true,
+	"set-door-state":      true,
+	"export-chat":         true,
+	"roll-request-create": true, "roll-request-status": true,
+	"rebuild-compendium-index": true, "get-compendium-index": true,
+	"actor-summary": true,
+	"trigger-ping":  true, "reset-fog": true, "fog-reveal": true, "fog-hide": true,
+	"journal-pages-get": true, "journal-page-get": true,
+	"journal-page-create": true, "journal-page-update": true,
+	"journal-page-delete": true, "journal-pages-reorder": true,
+	"player-prompt-create": true, "player-prompt-status": true,
+	"show-image": true, "spawn-token": true, "modify-hp": true,
+	"apply-patch": true,
 }
 
-// WSResponse is the response received from a Foundry client via WebSocket.
 type WSResponse struct {
 	StatusCode int
-	Data       map[string]interface{}
+	Data       map[string]any
 	RawData    []byte // For binary responses (files, screenshots)
+	// Expired is true when CleanupStale made the response, not the module.
+	Expired bool
 }
 
-// PendingRequest tracks an in-flight request waiting for a WS response.
 type PendingRequest struct {
 	ResponseCh chan *WSResponse
 	Type       string
@@ -64,51 +87,70 @@ type PendingRequest struct {
 	Path       string
 	Query      string
 	Filter     string
-	Format     string // "json", "html", "binary"
+	Format     string // set by the route: see entity.go, sheet.go, scene_image.go
 	ActiveTab  *int
 	DarkMode   bool
 	InitScale  *float64
 	Timestamp  time.Time
 	MaxAge     time.Duration // 0 = use the global cleanup default
 
-	// For HTTP responses
 	Writer  http.ResponseWriter
 	Flusher http.Flusher
 
-	// For WS callback responses
-	WSCallback func(statusCode int, data interface{})
+	WSCallback func(statusCode int, data any)
 }
 
-// PendingRequests is a thread-safe map of request ID to pending request.
 type PendingRequests struct {
 	mu       sync.RWMutex
 	requests map[string]*PendingRequest
+	onStore  func(clientID string)
 }
 
-// NewPendingRequests creates a new PendingRequests tracker.
+// SetOnStore sets a function that Store calls with the client ID of each
+// request it accepts. The headless manager uses it to see API traffic.
+func (p *PendingRequests) SetOnStore(fn func(clientID string)) {
+	p.mu.Lock()
+	p.onStore = fn
+	p.mu.Unlock()
+}
+
 func NewPendingRequests() *PendingRequests {
 	return &PendingRequests{
 		requests: make(map[string]*PendingRequest),
 	}
 }
 
-// Store adds a pending request.
-func (p *PendingRequests) Store(id string, req *PendingRequest) {
+// Store refuses a duplicate id rather than overwriting: that would 408 the first
+// caller despite Foundry answering, and could hand it the second caller's
+// response. IDs come from NewRequestID, so a duplicate means an ID-generation bug.
+func (p *PendingRequests) Store(id string, req *PendingRequest) bool {
 	p.mu.Lock()
+	if _, exists := p.requests[id]; exists {
+		p.mu.Unlock()
+		log.Error().
+			Str("requestId", id).
+			Str("type", req.Type).
+			Str("clientId", req.ClientID).
+			Msg("Duplicate pending requestId; rejecting store to avoid cross-wiring responses")
+		return false
+	}
 	p.requests[id] = req
 	count := len(p.requests)
+	onStore := p.onStore
 	p.mu.Unlock()
 	metrics.WSPendingRequests.Set(float64(count))
+	if onStore != nil && req.ClientID != "" {
+		onStore(req.ClientID)
+	}
+	return true
 }
 
-// Count returns the number of pending requests currently tracked.
 func (p *PendingRequests) Count() int {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	return len(p.requests)
 }
 
-// Load retrieves a pending request.
 func (p *PendingRequests) Load(id string) (*PendingRequest, bool) {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
@@ -116,7 +158,6 @@ func (p *PendingRequests) Load(id string) (*PendingRequest, bool) {
 	return req, ok
 }
 
-// Delete removes a pending request.
 func (p *PendingRequests) Delete(id string) {
 	p.mu.Lock()
 	delete(p.requests, id)
@@ -125,8 +166,7 @@ func (p *PendingRequests) Delete(id string) {
 	metrics.WSPendingRequests.Set(float64(count))
 }
 
-// Resolve sends a response to a pending request and removes it.
-func (p *PendingRequests) Resolve(id string, statusCode int, data map[string]interface{}) {
+func (p *PendingRequests) Resolve(id string, statusCode int, data map[string]any) {
 	p.mu.Lock()
 	req, ok := p.requests[id]
 	if ok {
@@ -152,7 +192,6 @@ func (p *PendingRequests) Resolve(id string, statusCode int, data map[string]int
 	}
 }
 
-// ResolveRaw sends raw bytes to a pending request (for binary responses).
 func (p *PendingRequests) ResolveRaw(id string, statusCode int, raw []byte) {
 	p.mu.Lock()
 	req, ok := p.requests[id]
@@ -172,10 +211,9 @@ func (p *PendingRequests) ResolveRaw(id string, statusCode int, raw []byte) {
 	}
 }
 
-// CleanupStale removes pending requests older than the given duration,
-// sending each a 408 timeout response so waiting handlers exit cleanly.
-// We never close ResponseCh — closing is not needed (goroutines use select
-// with ctx.Done) and avoids any theoretical panic if a send races the close.
+// CleanupStale 408s each expired request so its handler exits cleanly.
+// ResponseCh is never closed: receivers select on ctx.Done anyway, and closing
+// could panic a racing send.
 func (p *PendingRequests) CleanupStale(maxAge time.Duration) {
 	p.mu.Lock()
 	now := time.Now()
@@ -195,16 +233,15 @@ func (p *PendingRequests) CleanupStale(maxAge time.Duration) {
 
 	metrics.WSPendingRequests.Set(float64(count))
 
-	// Send timeout responses outside the lock so slow receivers don't block cleanup.
+	// Outside the lock, so a slow receiver cannot block the cleanup.
 	for _, req := range stale {
 		select {
-		case req.ResponseCh <- &WSResponse{StatusCode: 408, Data: map[string]interface{}{"error": "request timeout"}}:
+		case req.ResponseCh <- &WSResponse{StatusCode: 408, Data: map[string]any{"error": "request timeout"}, Expired: true}:
 		default:
 		}
 	}
 }
 
-// StartCleanupLoop periodically removes stale pending requests.
 func (p *PendingRequests) StartCleanupLoop(ctx interface{ Done() <-chan struct{} }, interval, maxAge time.Duration) {
 	go func() {
 		ticker := time.NewTicker(interval)
@@ -219,4 +256,3 @@ func (p *PendingRequests) StartCleanupLoop(ctx interface{ Done() <-chan struct{}
 		}
 	}()
 }
-

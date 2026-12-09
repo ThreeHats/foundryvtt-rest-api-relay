@@ -2,15 +2,13 @@ package model
 
 import "strings"
 
-// Col converts a snake_case column name to a quoted camelCase column name for
-// use in SQL queries. Sequelize creates camelCase columns in both SQLite and
-// PostgreSQL, so any snake_case name passed here is converted algorithmically.
+// Col converts a snake_case column name to the quoted camelCase name Sequelize
+// created. An all-lowercase name with no underscore is identical in both
+// conventions and comes back unchanged.
 //
-// All-lowercase names with no underscores (id, email, status, etc.) are
-// returned as-is — they are identical in both conventions. CamelCase names
-// MUST be quoted: Postgres case-folds unquoted identifiers to lowercase and
-// the column is not found, while SQLite's case-insensitive identifiers mask
-// the bug locally (this silently broke key-request approval on Postgres).
+// The quotation marks are MANDATORY: Postgres folds an unquoted identifier to
+// lowercase and then cannot find the column, while SQLite's case-insensitive
+// identifiers hide the bug locally.
 func Col(dbType, name string) string {
 	if !strings.Contains(name, "_") {
 		if name == strings.ToLower(name) {
@@ -28,8 +26,8 @@ func Col(dbType, name string) string {
 	return `"` + result + `"`
 }
 
-// NormalizeColumnName strips underscores and lowercases for sqlx mapper matching.
-// This allows db:"api_key" tags to match both "api_key" (Go-created) and "apiKey" (Sequelize-created) columns.
+// NormalizeColumnName lets a db:"api_key" tag match both the Go "api_key" column
+// and the Sequelize "apiKey" one.
 func NormalizeColumnName(s string) string {
 	return strings.ToLower(strings.ReplaceAll(s, "_", ""))
 }

@@ -8,7 +8,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       <a href="/" class="back-link">&larr; Back to Home</a>
 
       <h1>Privacy Policy</h1>
-      <p><strong>Effective Date:</strong> December 13, 2025</p>
+      <p><strong>Effective Date:</strong> December 9, 2026</p>
 
       <h2>1. Introduction</h2>
       <p>
@@ -22,6 +22,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         <li><strong>API Usage Data:</strong> API key, request counts, and usage statistics</li>
         <li><strong>Payment Information:</strong> Processed securely through Stripe (we do not store credit card details)</li>
         <li><strong>Technical Data:</strong> IP address, browser type, and access logs for security and service optimization</li>
+        <li><strong>Foundry Connection Data:</strong> World name, game system, Foundry version, names of Foundry users, and logs of connections and API calls</li>
+        <li><strong>Stored Credentials:</strong> Foundry URL, user name, and password (encrypted), if you save them for a headless session</li>
+        <li><strong>Notification Settings:</strong> Email addresses and webhook URLs that you give us for notifications</li>
       </ul>
 
       <h2>3. How We Use Your Information</h2>
@@ -66,12 +69,12 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         We retain your data for as long as your account is active or as needed to provide services. When you delete your account, we will delete your personal information within 30 days, except where we are required to retain it for legal purposes.
       </p>
       <p>
-        Security and access logs (including IP addresses) are automatically purged after 90 days. Deleting your account also removes all associated security and access logs.
+        Security and access logs (including IP addresses) are automatically purged after 90 days. The log of API calls has no time limit. It keeps only the newest 50,000 entries. Deleting your account also removes all associated security and access logs.
       </p>
 
       <h2>8. Cookies and Tracking</h2>
       <p>
-        We use session cookies to maintain user authentication. We do not use third-party tracking or advertising cookies.
+        We keep a session token in the local storage of your browser to maintain user authentication. We do not use third-party tracking or advertising cookies.
       </p>
 
       <h2>9. Children's Privacy</h2>
@@ -89,6 +92,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         For questions about this Privacy Policy or to exercise your rights, please contact us:
       </p>
       <ul>
+        <li><strong>Email:</strong> <a href="mailto:support@threehats.co">support@threehats.co</a></li>
         <li><strong>GitHub:</strong> <a href="https://github.com/JustAnotherIdea/foundryvtt-rest-api/issues" target="_blank" rel="noopener">Report an Issue</a></li>
         <li><strong>Discord:</strong> <a href="https://discord.gg/U634xNGRAC" target="_blank" rel="noopener">Join our Discord</a></li>
       </ul>

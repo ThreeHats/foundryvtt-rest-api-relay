@@ -4,38 +4,38 @@ title: Update Docker Image
 sidebar_position: 13
 ---
 
-# Maintenance and Updates of the Docker Image
+# Maintenance and updates of the docker image
 
-## 1. Stop the running container
+:::warning Update from 3.x to 4.0.0
+Before the first update to 4.0.0, do the steps in [Migrating to 4.0.0](./migration-v4#steps-for-self-hosters). Make a backup of the database first: the first 4.0 start changes it, and you cannot undo the change. `docker compose pull` keeps your old compose file, which has no `FOUNDRY_URL_ALLOWLIST` line.
+:::
 
-```bash
-docker compose -f docker-compose.local.yml down
-```
+## 1. Stop the docker image
 
-(If you're using the Postgres setup, replace `docker-compose.local.yml` with `docker-compose.postgres.yml`.)
+`docker compose -f docker-compose.local.yml down`
 
-## 2. Pull the latest image
+(If you use the Postgres setup, replace `docker-compose.local.yml` with `docker-compose.postgres.yml` in every command.)
 
-```bash
-docker compose -f docker-compose.local.yml pull
-```
+## 2. Docker image update
 
-## 3. Optional: remove old images
+Pull the latest image:
+`docker compose -f docker-compose.local.yml pull`
 
-List all pulled images:
-```bash
-docker images -a
-```
+## 3. Optional remove docker images
 
-Remove an old image by ID:
-```bash
-docker rmi [image_ID]
-```
+List all docker images so far pulled:
+`docker images -a`
 
-Keeping the previous version around is a good idea — you can roll back by tagging or re-pulling a specific version if the update causes issues.
+Remove pulled images with the image id:
+`docker rmi [image_ID]`
 
-## 4. Restart with the latest image
+- Probably the best idea is to keep allways two versions. The latest one you pulled and the version   
+which you have been running on. That way you can allways easily revert to the last working version.
+You can differentiate by the timestamp you pulled your images
 
-```bash
-docker compose -f docker-compose.local.yml up -d
-```
+## 4. Restart the docker image
+
+Start the latest image DETACHED
+`docker compose -f docker-compose.local.yml up -d`
+
+To read the log after the restart, see [Read and limit the log](./installation#read-and-limit-the-log).

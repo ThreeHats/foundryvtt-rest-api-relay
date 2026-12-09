@@ -25,13 +25,13 @@
 
   let onlineCount = $derived(knownClients.filter(c => c.isOnline).length);
 
+  const origin = typeof window === 'undefined' ? '' : window.location.origin;
+
   onMount(async () => {
-    // Fetch fresh data in background
     const result = await fetchUserData();
     if (result.ok) {
       updateUser(result.data);
 
-      // Also fetch subscription status (only needed when billing is enabled)
       if (get(billingEnabled)) {
         const subResult = await fetchSubscriptionStatus();
         if (subResult.ok) {
@@ -43,14 +43,12 @@
       }
     }
 
-    // Fetch known clients
     const clientsResult = await fetchKnownClients();
     clientsLoading = false;
     if (clientsResult.ok) {
       knownClients = clientsResult.data.clients || [];
     }
 
-    // Fetch scoped keys
     const keysResult = await fetchScopedKeys();
     keysLoading = false;
     if (keysResult.ok) {
@@ -73,7 +71,6 @@
   </div>
 </div>
 
-<!-- Connected Worlds -->
 <div class="card">
   <div class="card-header">
     <h3 class="card-title">Connected Worlds</h3>
@@ -83,9 +80,9 @@
   </div>
 
   {#if clientsLoading}
-    <p class="text-muted" style="font-size: 0.85rem;">Loading...</p>
+    <p class="text-muted" style="font-size: 0.85rem;">Loading…</p>
   {:else if knownClients.length === 0}
-    <p class="text-muted" style="font-size: 0.85rem;">No connected worlds yet.</p>
+    <p class="text-muted" style="font-size: 0.85rem;">No worlds paired yet. Pair one on the Connections page.</p>
   {:else}
     <p class="text-muted mb-1" style="font-size: 0.8rem;">{onlineCount} online, {knownClients.length} total</p>
     <div class="client-list">
@@ -109,7 +106,6 @@
   {/if}
 </div>
 
-<!-- API Keys -->
 <div class="card">
   <div class="card-header">
     <h3 class="card-title">API Keys</h3>
@@ -119,7 +115,7 @@
   </div>
 
   {#if keysLoading}
-    <p class="text-muted" style="font-size: 0.85rem;">Loading...</p>
+    <p class="text-muted" style="font-size: 0.85rem;">Loading…</p>
   {:else}
     <p class="text-muted" style="font-size: 0.85rem;">
       {scopedKeys.length} scoped key{scopedKeys.length !== 1 ? 's' : ''}
@@ -132,8 +128,8 @@
             {#if key.isExpired}
               <span class="badge badge-expired">expired</span>
             {/if}
-            {#if key.dailyLimit}
-              <span class="text-muted" style="font-size: 0.8rem;">{key.requestsToday}/{key.dailyLimit} today</span>
+            {#if key.monthlyLimit}
+              <span class="text-muted" style="font-size: 0.8rem;">{key.requestsThisMonth}/{key.monthlyLimit} this month</span>
             {/if}
           </div>
         {/each}
@@ -143,8 +139,8 @@
 </div>
 
 <div class="card">
-  <h3 class="card-title mb-1">Using Your API Key</h3>
-  <pre><code>curl -X GET https://foundryrestapi.com/clients \
+  <h3 class="card-title mb-1">Use a Scoped Key</h3>
+  <pre><code>curl -X GET {origin}/clients \
   -H "x-api-key: YOUR_API_KEY"</code></pre>
 </div>
 

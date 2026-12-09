@@ -13,38 +13,45 @@ import (
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/config"
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/cron"
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/database"
+	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/handler"
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/metrics"
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/middleware"
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/server"
+	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/ws"
 	"github.com/joho/godotenv"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
 
-const version = "3.4.1"
+var version = "dev"
 
 func main() {
-	// Load .env file (silent fail if not found)
-	godotenv.Load()      // .env in current directory
+	godotenv.Load()          // .env in current directory
 	godotenv.Load("../.env") // .env in parent (worktree root)
 
-	// Graceful shutdown context — created early so background goroutines can respect it
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 
-	// Re-initialize rate limiters now that .env is loaded
+	// Re-initialize now that .env is loaded.
 	middleware.InitRateLimiters(ctx)
 	middleware.InitAdminRateLimiters(ctx)
-	middleware.InitAdminLockout()
+	middleware.InitAdminSlowDown(ctx)
 
-	// Load configuration
 	cfg := config.Load()
 
-	// Setup logging before EnsureSecrets so startup warnings are formatted correctly.
+	// Before EnsureSecrets, so a startup warning is formatted correctly.
 	setupLogging(cfg.LogLevel)
 
-	// Auto-generate secrets if not provided via environment variables.
-	// Generated keys are persisted to <dataDir>/.secrets.env so they survive restarts.
+	if err := cfg.Validate(); err != nil {
+		log.Fatal().Err(err).Msg("Invalid configuration")
+	}
+
+	if warning := cfg.FrontendURLWarning(); warning != "" {
+		log.Warn().Msg(warning)
+	}
+
+	// Generated keys go to <dataDir>/.secrets.env, so they survive a restart.
 	secrets, err := cfg.EnsureSecrets(cfg.DataDir)
 	if err != nil {
 		log.Fatal().Err(err).Msg("Failed to initialize secrets")
@@ -62,20 +69,17 @@ func main() {
 
 	log.Info().Str("version", version).Msg("Starting FoundryVTT REST API Relay")
 
-	// Initialize database
 	db, err := database.New(cfg)
 	if err != nil {
 		log.Fatal().Err(err).Msg("Failed to initialize database")
 	}
 	defer db.Close()
 
-	// Run migrations
 	if err := db.Migrate(); err != nil {
 		log.Fatal().Err(err).Msg("Failed to run database migrations")
 	}
 
-	// Restore cumulative metrics from the last persisted snapshot.
-	// Rolling time-window stats (per-min/hour/day) always reset on restart.
+	// Rolling time-window stats always reset on restart; only totals are restored.
 	if ep, usr, errs, snapErr := db.LoadMetricsSnapshot(); snapErr != nil {
 		log.Warn().Err(snapErr).Msg("Failed to load metrics snapshot")
 	} else if len(ep) > 0 || errs > 0 {
@@ -83,14 +87,20 @@ func main() {
 		log.Info().Int("endpoints", len(ep)).Msg("Restored metrics snapshot")
 	}
 
-	// Create admin user if configured
 	if cfg.AdminEmail != "" && cfg.AdminPassword != "" {
 		if err := db.CreateAdminUser(cfg.AdminEmail, cfg.AdminPassword); err != nil {
 			log.Warn().Err(err).Msg("Failed to create admin user")
 		}
 	}
 
-	// Initialize Redis (optional)
+	// After CreateAdminUser, which makes or promotes the account that this
+	// changes. A bad value must not stop the relay: the operator then has no
+	// panel and no API.
+	if err := handler.ApplyAdminPasswordReset(context.Background(), db, cfg.AdminEmail,
+		os.Getenv("ADMIN_PASSWORD_RESET"), cfg.AdminSessionMaxHours); err != nil {
+		log.Error().Err(err).Msg("ADMIN_PASSWORD_RESET did not complete. The error tells if the password changed")
+	}
+
 	var redisClient *config.RedisClient
 	if cfg.RedisEnabled {
 		redisClient, err = config.NewRedisClient(cfg)
@@ -101,16 +111,14 @@ func main() {
 		}
 	}
 
-	// Single-instance only: reset stale isOnline flags left by a crash or
-	// unclean shutdown. Skipped in multi-instance mode (Redis configured)
-	// because other running instances may have legitimately-connected clients.
+	// Clear isOnline flags left by an unclean shutdown. Single-instance only:
+	// with Redis, a peer instance may hold genuinely connected clients.
 	if redisClient == nil {
 		if err := db.KnownClientStore().ResetAllOnline(context.Background()); err != nil {
 			log.Warn().Err(err).Msg("Failed to reset stale online flags")
 		}
 	}
 
-	// Flush batched request counters every 500ms instead of one DB write per request.
 	go func() {
 		ticker := time.NewTicker(500 * time.Millisecond)
 		defer ticker.Stop()
@@ -125,37 +133,30 @@ func main() {
 		}
 	}()
 
-	// Persist cumulative metrics every 5 minutes so restarts don't lose the
-	// endpoint breakdown and per-user totals. Rolling time-window stats reset
-	// on restart by design and are not included in the snapshot.
+	// Snapshot totals so a restart keeps them. Rolling stats reset by design.
 	go func() {
 		ticker := time.NewTicker(5 * time.Minute)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-ticker.C:
-				ep, usr, errs := metrics.Global.Export()
-				if saveErr := db.SaveMetricsSnapshot(ep, usr, errs); saveErr != nil {
-					log.Warn().Err(saveErr).Msg("Failed to save metrics snapshot")
-				}
+				saveMetricsSnapshot(db)
 			case <-ctx.Done():
 				return
 			}
 		}
 	}()
 
-	// Start cron jobs
 	scheduler := cron.NewScheduler(db, cfg, redisClient, cfg.DataDir, cfg.BrowserLogRetentionDays)
 	scheduler.Start()
 	defer scheduler.Stop()
 
-	// Create and start HTTP server
 	srv := server.New(ctx, cfg, db, redisClient, version)
 	httpServer := &http.Server{
 		Addr:         fmt.Sprintf(":%d", cfg.Port),
 		Handler:      srv.Router(),
 		ReadTimeout:  30 * time.Second,
-		WriteTimeout: 600 * time.Second, // Long for SSE/file uploads
+		WriteTimeout: 600 * time.Second, // Long for a large download. An SSE stream moves its own deadline.
 		IdleTimeout:  120 * time.Second,
 	}
 
@@ -170,14 +171,26 @@ func main() {
 		}
 	}()
 
-	// Optional second HTTP server bound only to the Fly internal IPv6 address
-	// (fly-local-6pn) for private admin access. Only reachable via flyctl proxy
-	// or sibling apps on the same Fly organization's private network.
+	// Private admin listener. It binds every interface, thus the network must
+	// keep the port private: on Fly.io only flyctl proxy or an app of the same
+	// organization reaches it. It serves the full router plus /metrics, which
+	// the public listener does not have.
 	var internalServer *http.Server
 	if cfg.AdminInternalPort > 0 {
+		// Not a ServeMux: that would redirect non-canonical paths the chi
+		// router accepts today.
+		router := srv.Router()
+		promHandler := promhttp.Handler()
+		internalHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/metrics" {
+				promHandler.ServeHTTP(w, r)
+				return
+			}
+			router.ServeHTTP(w, r)
+		})
 		internalServer = &http.Server{
 			Addr:         fmt.Sprintf("[::]:%d", cfg.AdminInternalPort),
-			Handler:      srv.Router(),
+			Handler:      internalHandler,
 			ReadTimeout:  30 * time.Second,
 			WriteTimeout: 600 * time.Second,
 			IdleTimeout:  120 * time.Second,
@@ -191,29 +204,93 @@ func main() {
 	}
 
 	<-ctx.Done()
+	// From here a second signal has its default effect, thus an operator can
+	// stop a drain that takes too long.
+	stop()
 	log.Info().Msg("Shutting down gracefully...")
-
-	// Persist metrics before exit so the next startup can restore them.
-	ep, usr, errs := metrics.Global.Export()
-	if saveErr := db.SaveMetricsSnapshot(ep, usr, errs); saveErr != nil {
-		log.Warn().Err(saveErr).Msg("Failed to save metrics snapshot on shutdown")
-	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
+	// Shutdown waits for each open request, and an SSE stream does not end on
+	// its own. This runs after the listeners close and ends the streams, thus
+	// the drain does not wait for its timeout.
+	streamsClosed := make(chan struct{})
+	httpServer.RegisterOnShutdown(func() {
+		defer close(streamsClosed)
+		n := srv.SSEManager.CloseAll()
+		log.Info().Int("sseStreams", n).Msg("Closed open SSE streams")
+	})
+
+	// Before the drain: the drain can take 15 seconds, and a container runtime
+	// can kill the process before that. The totals since the last periodic
+	// snapshot must not depend on the end of the drain.
+	saveMetricsSnapshot(db)
+
 	if err := httpServer.Shutdown(shutdownCtx); err != nil {
 		log.Error().Err(err).Msg("Server forced to shutdown")
 	}
+	// After the drain: the requests that ended in the drain are in these
+	// counts. The flush loop made its last flush when the signal came.
+	middleware.RequestCounts.Flush(context.Background(), db.UserStore())
+	saveMetricsSnapshot(db)
+	select {
+	case <-streamsClosed:
+	case <-shutdownCtx.Done():
+	}
+	// After the drain: a request that waits for a module answer needs the
+	// module socket until then. 4005 tells the module to connect again.
+	sockets := srv.ClientManager.CloseAllLocal(ws.CloseServerShutdown, "Server shutting down")
+	log.Info().Int("webSockets", sockets).Msg("Closed WebSockets")
 	if internalServer != nil {
 		_ = internalServer.Shutdown(shutdownCtx)
 	}
+	if srv.Headless != nil {
+		srv.Headless.Shutdown()
+	}
+	// The signal stopped the webhook workers and each delivery in flight. A
+	// delivery writes its result to the database, thus the process waits for
+	// them before the database closes.
+	if !waitBounded(srv.WebhookDispatcher.Wait, webhookShutdownWait) {
+		log.Warn().Dur("waited", webhookShutdownWait).Msg("Webhook deliveries did not stop in time")
+	}
+	srv.AuditRecorder.Stop()
 
 	log.Info().Msg("Server stopped")
 }
 
-// lanIPs returns non-loopback IPv4 addresses on up interfaces, so operators
-// can see at startup which URLs other devices on their network can use.
+// webhookShutdownWait is the time that the shutdown gives the webhook
+// dispatcher to stop.
+const webhookShutdownWait = 5 * time.Second
+
+// waitBounded runs wait and gives true when it returns in d. After d it gives
+// false and lets wait run on, thus a stuck wait cannot hold the shutdown.
+func waitBounded(wait func(), d time.Duration) bool {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		wait()
+	}()
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-done:
+		return true
+	case <-timer.C:
+		return false
+	}
+}
+
+// saveMetricsSnapshot writes the request totals, thus a restart keeps them.
+func saveMetricsSnapshot(db *database.DB) {
+	ep, usr, errs := metrics.Global.Export()
+	if err := db.SaveMetricsSnapshot(ep, usr, errs); err != nil {
+		log.Warn().Err(err).Msg("Failed to save metrics snapshot")
+	}
+}
+
+// lanIPs lists non-loopback IPv4 addresses, so the startup banner can show the
+// URLs other devices on the network can use.
 func lanIPs() []string {
 	ifaces, err := net.Interfaces()
 	if err != nil {
@@ -251,7 +328,13 @@ func lanIPs() []string {
 
 func setupLogging(level string) {
 	zerolog.TimeFieldFormat = zerolog.TimeFormatUnix
-	output := zerolog.ConsoleWriter{Out: os.Stdout, TimeFormat: time.RFC3339}
+	// Colors only for a terminal. A Docker log or a file then has plain text.
+	// NO_COLOR turns the colors off in a terminal also.
+	noColor := os.Getenv("NO_COLOR") != ""
+	if info, err := os.Stdout.Stat(); err != nil || info.Mode()&os.ModeCharDevice == 0 {
+		noColor = true
+	}
+	output := zerolog.ConsoleWriter{Out: os.Stdout, TimeFormat: time.RFC3339, NoColor: noColor}
 	log.Logger = zerolog.New(output).With().Timestamp().Logger()
 
 	switch level {

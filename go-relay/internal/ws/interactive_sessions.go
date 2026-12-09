@@ -2,13 +2,10 @@ package ws
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"math/rand"
 	"sync"
 	"time"
 
-	"github.com/gorilla/websocket"
 	"github.com/rs/zerolog/log"
 )
 
@@ -18,34 +15,30 @@ const (
 	interactiveCleanupInterval = 15 * time.Second
 )
 
-// InteractiveSession represents an active interactive streaming session between a consumer WS and a Foundry client.
 type InteractiveSession struct {
 	SessionID    string
 	ClientID     string
 	APIKey       string
-	ConsumerConn *websocket.Conn
-	ConsumerID   string // stable string identity for the consumer connection; used by TerminateSessionsForConsumer
+	ConsumerConn *consumerWriter
+	ConsumerID   string // stable string identity of the consumer connection. TerminateSessionsForConsumer uses it
 	State        string // "pending", "active", "closed"
 	CreatedAt    time.Time
 	LastActivity time.Time
 	Metadata     InteractiveSessionMetadata
 }
 
-// InteractiveSessionMetadata holds optional parameters for the interactive session.
 type InteractiveSessionMetadata struct {
 	UUID    string
 	Quality float64
 	Scale   float64
 }
 
-// InteractiveSessionManager manages concurrent interactive viewing sessions.
 type InteractiveSessionManager struct {
 	mu        sync.RWMutex
 	sessions  map[string]*InteractiveSession // sessionID -> session
 	maxPerKey int
 }
 
-// NewInteractiveSessionManager creates a new manager.
 func NewInteractiveSessionManager(maxPerKey int) *InteractiveSessionManager {
 	if maxPerKey <= 0 {
 		maxPerKey = 3
@@ -56,14 +49,12 @@ func NewInteractiveSessionManager(maxPerKey int) *InteractiveSessionManager {
 	}
 }
 
-// CreateSession creates a new interactive session. Returns error string if limit reached.
-// consumerID is a stable string identity for the consumer connection (e.g. randomStr(8))
-// so that TerminateSessionsForConsumer can match by ID rather than pointer.
-func (m *InteractiveSessionManager) CreateSession(clientID, apiKey, consumerID string, consumerConn *websocket.Conn, metadata InteractiveSessionMetadata) (string, error) {
+// CreateSession returns an error string when the limit is reached. consumerID is
+// a stable identity, so TerminateSessionsForConsumer matches by ID not pointer.
+func (m *InteractiveSessionManager) CreateSession(clientID, apiKey, consumerID string, consumerConn *consumerWriter, metadata InteractiveSessionMetadata) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	// Count sessions for this API key
 	count := 0
 	for _, s := range m.sessions {
 		if s.APIKey == apiKey && s.State != "closed" {
@@ -74,7 +65,9 @@ func (m *InteractiveSessionManager) CreateSession(clientID, apiKey, consumerID s
 		return "", fmt.Errorf("maximum interactive sessions (%d) reached for this API key", m.maxPerKey)
 	}
 
-	sessionID := fmt.Sprintf("is_%d_%s", time.Now().UnixMilli(), randomStr(6))
+	// A session ID is a capability: a caller that holds one drives the sheet,
+	// thus it comes from crypto/rand, never from a timestamp alone.
+	sessionID := "is_" + randomStr(24)
 	now := time.Now()
 
 	m.sessions[sessionID] = &InteractiveSession{
@@ -92,14 +85,12 @@ func (m *InteractiveSessionManager) CreateSession(clientID, apiKey, consumerID s
 	return sessionID, nil
 }
 
-// GetSession returns a session by ID.
 func (m *InteractiveSessionManager) GetSession(sessionID string) *InteractiveSession {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.sessions[sessionID]
 }
 
-// ActivateSession transitions a session from pending to active.
 func (m *InteractiveSessionManager) ActivateSession(sessionID string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -109,7 +100,6 @@ func (m *InteractiveSessionManager) ActivateSession(sessionID string) {
 	}
 }
 
-// UpdateActivity refreshes the session's last activity timestamp.
 func (m *InteractiveSessionManager) UpdateActivity(sessionID string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -118,7 +108,6 @@ func (m *InteractiveSessionManager) UpdateActivity(sessionID string) {
 	}
 }
 
-// EndSession marks a session as closed and removes it.
 func (m *InteractiveSessionManager) EndSession(sessionID string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -130,7 +119,6 @@ func (m *InteractiveSessionManager) EndSession(sessionID string) bool {
 	return false
 }
 
-// TerminateSessionsForClient ends all sessions for a Foundry client (when it disconnects).
 func (m *InteractiveSessionManager) TerminateSessionsForClient(clientID string) {
 	m.mu.Lock()
 	var toNotify []*InteractiveSession
@@ -143,20 +131,17 @@ func (m *InteractiveSessionManager) TerminateSessionsForClient(clientID string) 
 	}
 	m.mu.Unlock()
 
-	// Notify consumers
 	for _, s := range toNotify {
-		msg, _ := json.Marshal(map[string]interface{}{
+		s.ConsumerConn.SendJSON(map[string]any{
 			"type":      "interactive-session-ended",
 			"sessionId": s.SessionID,
 			"reason":    "foundry-disconnected",
 		})
-		s.ConsumerConn.WriteMessage(websocket.TextMessage, msg)
 	}
 }
 
-// TerminateSessionsForConsumer ends all sessions for a consumer WS (when it disconnects).
-// consumerID is the stable string identity assigned at CreateSession time.
-// Returns session IDs that should be forwarded as end messages to Foundry.
+// TerminateSessionsForConsumer returns the session IDs the caller must forward
+// to Foundry as end messages.
 func (m *InteractiveSessionManager) TerminateSessionsForConsumer(consumerID string) []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -172,7 +157,6 @@ func (m *InteractiveSessionManager) TerminateSessionsForConsumer(consumerID stri
 	return sessionIDs
 }
 
-// StartCleanupLoop starts a goroutine that cleans up timed-out sessions.
 func (m *InteractiveSessionManager) StartCleanupLoop(ctx context.Context) {
 	go func() {
 		ticker := time.NewTicker(interactiveCleanupInterval)
@@ -191,7 +175,13 @@ func (m *InteractiveSessionManager) StartCleanupLoop(ctx context.Context) {
 func (m *InteractiveSessionManager) cleanup() {
 	m.mu.Lock()
 	now := time.Now()
-	var timedOut []*InteractiveSession
+	// The reason is kept apart from the session: the state is "closed" when
+	// the loop below reads it.
+	type ended struct {
+		session *InteractiveSession
+		reason  string
+	}
+	var timedOut []ended
 
 	for id, s := range m.sessions {
 		if s.State == "closed" {
@@ -200,34 +190,24 @@ func (m *InteractiveSessionManager) cleanup() {
 		}
 		if s.State == "pending" && now.Sub(s.CreatedAt) > interactivePendingTimeout {
 			s.State = "closed"
-			timedOut = append(timedOut, s)
+			timedOut = append(timedOut, ended{s, "pending-timeout"})
 			delete(m.sessions, id)
 			continue
 		}
 		if s.State == "active" && now.Sub(s.LastActivity) > interactiveInactiveTimeout {
 			s.State = "closed"
-			timedOut = append(timedOut, s)
+			timedOut = append(timedOut, ended{s, "inactivity-timeout"})
 			delete(m.sessions, id)
 		}
 	}
 	m.mu.Unlock()
 
-	// Notify timed-out consumers
-	for _, s := range timedOut {
-		reason := "inactivity-timeout"
-		if s.State == "pending" {
-			reason = "pending-timeout"
-		}
-		msg, _ := json.Marshal(map[string]interface{}{
+	for _, e := range timedOut {
+		e.session.ConsumerConn.SendJSON(map[string]any{
 			"type":      "interactive-session-ended",
-			"sessionId": s.SessionID,
-			"reason":    reason,
+			"sessionId": e.session.SessionID,
+			"reason":    e.reason,
 		})
-		s.ConsumerConn.WriteMessage(websocket.TextMessage, msg)
-		log.Info().Str("sessionId", s.SessionID).Str("reason", reason).Msg("Interactive session timed out")
+		log.Info().Str("sessionId", e.session.SessionID).Str("reason", e.reason).Msg("Interactive session timed out")
 	}
 }
-
-// unused import guards
-var _ = json.Marshal
-var _ = rand.Int

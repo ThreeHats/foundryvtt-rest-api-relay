@@ -34,9 +34,9 @@ func userGet() helpers.APIRouteConfig {
 			{Name: "name", From: []helpers.ParamSource{helpers.FromQuery}, Type: helpers.TypeString, Description: "Name of the user to retrieve (alternative to id)"},
 			userIDParam(),
 		},
-		ValidateParams: func(params helpers.Params, r *http.Request) (map[string]interface{}, bool) {
+		ValidateParams: func(params helpers.Params, r *http.Request) (map[string]any, bool) {
 			if !params.Has("id") && !params.Has("name") {
-				return map[string]interface{}{"error": "At least one of 'id' or 'name' is required"}, true
+				return map[string]any{"error": "At least one of 'id' or 'name' is required"}, true
 			}
 			return nil, false
 		},
@@ -82,9 +82,9 @@ func userUpdate() helpers.APIRouteConfig {
 			{Name: "name", From: bqParam, Type: helpers.TypeString, Description: "Name of the user to update (alternative to id)"},
 			userIDParam(),
 		},
-		ValidateParams: func(params helpers.Params, r *http.Request) (map[string]interface{}, bool) {
+		ValidateParams: func(params helpers.Params, r *http.Request) (map[string]any, bool) {
 			if !params.Has("id") && !params.Has("name") {
-				return map[string]interface{}{"error": "At least one of 'id' or 'name' is required"}, true
+				return map[string]any{"error": "At least one of 'id' or 'name' is required"}, true
 			}
 			return nil, false
 		},
@@ -106,9 +106,9 @@ func userDelete() helpers.APIRouteConfig {
 			{Name: "name", From: []helpers.ParamSource{helpers.FromQuery}, Type: helpers.TypeString, Description: "Name of the user to delete (alternative to id)"},
 			userIDParam(),
 		},
-		ValidateParams: func(params helpers.Params, r *http.Request) (map[string]interface{}, bool) {
+		ValidateParams: func(params helpers.Params, r *http.Request) (map[string]any, bool) {
 			if !params.Has("id") && !params.Has("name") {
-				return map[string]interface{}{"error": "At least one of 'id' or 'name' is required"}, true
+				return map[string]any{"error": "At least one of 'id' or 'name' is required"}, true
 			}
 			return nil, false
 		},

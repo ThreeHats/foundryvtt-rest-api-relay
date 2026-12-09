@@ -26,7 +26,7 @@
     e.preventDefault();
 
     if (newPassword !== confirmPassword) {
-      message = 'Passwords do not match.';
+      message = 'The two passwords are not the same.';
       messageType = 'error';
       return;
     }
@@ -45,7 +45,7 @@
     loading = false;
 
     if (result.ok) {
-      message = 'Password reset successfully! Redirecting to login...';
+      message = 'Password changed. The sign-in page opens in a moment.';
       messageType = 'success';
       setTimeout(onComplete, 2000);
     } else {
@@ -69,7 +69,7 @@
         minlength="8"
         autocomplete="new-password"
       />
-      <p class="form-hint">Min 8 characters, with uppercase, lowercase, and a number</p>
+      <p class="form-hint">Use at least 8 characters, with an uppercase letter, a lowercase letter, and a number.</p>
     </div>
     <div class="form-group">
       <label class="form-label" for="reset-confirm-pw">Confirm Password</label>
@@ -84,7 +84,7 @@
       />
     </div>
     <button class="btn btn-primary" type="submit" disabled={loading}>
-      {loading ? 'Resetting...' : 'Reset Password'}
+      {loading ? 'Resetting…' : 'Reset Password'}
     </button>
   </form>
   {#if message}

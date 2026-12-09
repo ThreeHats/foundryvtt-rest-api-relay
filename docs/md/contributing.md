@@ -6,7 +6,7 @@ sidebar_position: 15
 
 # Contributing
 
-Welcome! This guide covers everything you need to know to contribute to the Foundry REST API project. Whether you're fixing bugs, adding features, or improving documentation, this guide will help you understand the codebase architecture and development patterns.
+Welcome! This guide covers what you need to know to contribute to the Foundry REST API project. It explains the codebase architecture and the development patterns for bug fixes, new features, and documentation.
 
 ## Project Architecture
 
@@ -15,7 +15,7 @@ The Foundry REST API consists of two interconnected repositories:
 ### 1. Relay Server (`foundryvtt-rest-api-relay`)
 
 The relay server is a Go application that:
-- Provides HTTP REST endpoints for external clients
+- Serves HTTP REST endpoints for external clients
 - Manages WebSocket connections to Foundry clients
 - Handles authentication and session management
 - Routes requests between HTTP clients and Foundry instances
@@ -39,7 +39,7 @@ The Foundry module is a TypeScript module that:
 
 ### Prerequisites
 
-- **Go 1.22+** for the relay server
+- **Go 1.26+** for the relay server
 - **Node.js 18+** and **pnpm** for frontend, docs, and tests
 - **Foundry VTT** with a valid license
 - **Git** for version control
@@ -76,7 +76,7 @@ pnpm install
 FOUNDRY_VTT_DATA_MODULES_PATH="/path/to/your/FoundryVTT/Data/modules"
 ```
 
-4. Build the module (it will be placed in your specified modules directory):
+4. Build the module (the build puts it in the modules directory that you set):
 
 ```bash
 pnpm build
@@ -112,7 +112,12 @@ foundryvtt-rest-api-relay/
 │       ├── model/               # Database models (User, ApiKey, etc.)
 │       ├── service/             # Email, encryption, API key validation
 │       ├── worker/              # Headless browser session management
-│       └── cron/                # Scheduled jobs (daily/monthly resets)
+│       ├── cron/                # Scheduled jobs (daily/monthly resets)
+│       ├── alerts/              # Alert rules and dispatch
+│       ├── condition/           # Condition grammar for conditional batch operations
+│       ├── counter/             # Batched per-user request counters
+│       ├── metrics/             # Prometheus metrics
+│       └── urlguard/            # SSRF allowlist for outbound Foundry URLs
 ├── frontend/                    # Astro/Svelte dashboard frontend
 ├── docs/                        # Docusaurus documentation site
 ├── tests/                       # Jest integration tests
@@ -125,73 +130,94 @@ foundryvtt-rest-api-relay/
 foundryvtt-rest-api/
 ├── src/
 │   ├── ts/
-│   │   ├── module.ts         # Module entry point
-│   │   ├── settings.ts       # Module settings
-│   │   ├── constants.ts      # Module ID, settings keys
-│   │   ├── types.ts          # TypeScript types
+│   │   ├── module.ts         # Module entry point, Foundry hooks, public API
+│   │   ├── constants.ts      # Module ID, settings keys, setting registration
+│   │   ├── types.ts          # TypeScript types, WSCloseCodes
 │   │   ├── network/
 │   │   │   ├── webSocketManager.ts    # WebSocket connection
 │   │   │   ├── webSocketEndpoints.ts  # Router registration
+│   │   │   ├── eventChannels.ts       # Event channel subscriptions
+│   │   │   ├── remoteRequest.ts       # Cross-world remote-request tunnel
+│   │   │   ├── streaming/             # Interactive session streaming
 │   │   │   └── routers/
 │   │   │       ├── baseRouter.ts      # Router base class
 │   │   │       ├── all.ts             # Router exports
 │   │   │       ├── entity.ts          # Entity handlers
-│   │   │       └── ...
+│   │   │       └── ...                # One router per domain
 │   │   ├── systems/          # Game system integrations
 │   │   │   ├── IRestApiSystem.ts
+│   │   │   ├── adapter.ts
 │   │   │   ├── dnd5e.ts
 │   │   │   └── a5e.ts
 │   │   └── utils/
 │   │       ├── logger.ts
 │   │       ├── serialization.ts
-│   │       └── search.ts
+│   │       ├── search.ts
+│   │       └── ...           # Dialogs, permissions, patching, versions
 │   ├── module.json           # Foundry module manifest
+│   ├── languages/            # Localization files
 │   └── styles/
 └── tests/                    # Unit tests
 ```
 
+:::note
+There is no `settings.ts`. The module registers its settings from `constants.ts`.
+:::
+
 ## Adding a New Endpoint
 
-Adding a new API endpoint requires changes to both repositories. Here's the complete process:
+Adding a new API endpoint requires changes to both repositories. Here is the complete process:
 
 ### Step 1: Add the Route Handler (Relay Server)
 
 Create or update a handler in `go-relay/internal/handler/`:
 
+A route config is a function that returns a `helpers.APIRouteConfig`. The doc comment above it feeds the documentation generator. The generator reads the first line as the endpoint title, the paragraph below it as the description, and the `@tag` and `@returns` annotations. It reads each parameter from the `ParamDef` entries, so a `Description` on every `ParamDef` is what documents that parameter. After you change a doc comment, run `pnpm run docs:update` from the repository root. Do not run `go run ./cmd/docgen` alone, because it removes the injected examples.
+
 ```go
 // go-relay/internal/handler/entity.go (or a new file)
 
-// My feature endpoint description
+// My feature endpoint title
 //
 // Detailed description of what this endpoint does.
-// Go doc comments with @tag and @param annotations are used to auto-generate API documentation.
 // @tag MyFeature
-// @param {string} clientId [query] Client ID for the Foundry world
-// @param {string} targetUuid [body] UUID of the target entity
-// @param {number} amount [body] Amount to modify (default: 1)
 // @returns Result of the operation
-var myFeatureAction = helpers.EndpointConfig{
-    Type: "my-action",
-    RequiredParams: []helpers.ParamDef{
-        {Name: "targetUuid", From: "body"},
-    },
-    OptionalParams: []helpers.ParamDef{
-        {Name: "amount", From: "body", Type: "number"},
-    },
+func myFeatureAction() helpers.APIRouteConfig {
+    return helpers.APIRouteConfig{
+        // Type is the WebSocket action type sent to the Foundry module.
+        Type: "my-action",
+        RequiredParams: []helpers.ParamDef{
+            {Name: "targetUuid", From: []helpers.ParamSource{helpers.FromBody},
+                Type: helpers.TypeString, Required: true,
+                Description: "UUID of the target entity"},
+        },
+        OptionalParams: []helpers.ParamDef{
+            clientIDParam(),
+            {Name: "amount", From: []helpers.ParamSource{helpers.FromBody},
+                Type: helpers.TypeNumber,
+                Description: "Amount to modify (default: 1)"},
+        },
+    }
 }
 ```
+
+`APIRouteConfig` also holds optional hooks: `Timeout`, `ValidateParams` for custom checks, `BuildPayload` to shape the WebSocket payload, `BuildPendingRequest` for extra pending-request fields, and `AfterForward` for side effects such as notifications. Shared parameters have helper constructors, for example `clientIDParam()` and `userIDParam()` in `entity.go`.
+
+Routes that do not forward to the module (SSE streams, relay-local handlers) are plain `http.HandlerFunc` values. Those use `@param` annotations in the doc comment, because they have no `ParamDef` list. See `sseRollSubscribe` in `routes.go`.
 
 ### Step 2: Register the Route (Relay Server)
 
 Add the route in `go-relay/internal/handler/routes.go`:
 
 ```go
-// In RegisterAPIRoutes function
+// In RegisterAPIRoutes function, inside the group that carries the scope
 r.Post("/my-feature/do-something", h(mgr, pending, myFeatureAction))
 ```
 
+`h(mgr, pending, builder)` calls `helpers.CreateAPIRoute` with the config the builder returns. `CreateAPIRoute` extracts and validates the parameters, resolves the target client, stores a `PendingRequest`, and forwards the message to the Foundry module. Put the route in the `r.Group` that applies the scope your endpoint needs, for example `r.Use(scope(model.ScopeEntityWrite))`.
+
 :::caution Important
-New routes **must** be registered in `routes.go` or they won't be accessible.
+You **must** register new routes in `routes.go`, or they are not accessible.
 :::
 
 ### Step 3: Add the Handler (Module)
@@ -207,7 +233,7 @@ import { deepSerializeEntity } from "../../utils/serialization";
 export const router = new Router("myFeatureRouter");
 
 router.addRoute({
-  actionType: "my-action",  // Must match 'type' in relay createApiRoute
+  actionType: "my-action",  // Must match Type in the relay APIRouteConfig
   handler: async (data, context) => {
     const socketManager = context?.socketManager;
     ModuleLogger.info(`Received my-action request:`, data);
@@ -248,7 +274,7 @@ router.addRoute({
 
 ### Understanding `addRoute`
 
-The module's router system is simpler:
+The router system of the module is simpler:
 
 ```typescript
 interface RouteI {
@@ -284,7 +310,7 @@ export const routers: Router[] = [
 ```
 
 :::caution Important
-New module routers **must** be added to the `routers` array in `all.ts` or they won't receive WebSocket messages.
+You **must** add new module routers to the `routers` array in `all.ts`, or they do not receive WebSocket messages.
 :::
 
 ### Step 5: Write Tests
@@ -357,12 +383,9 @@ describe('My Feature', () => {
 
 Add your test to the test sequencer in `tests/helpers/testSequencer.ts` at an appropriate position (before cleanup tests).
 
-:::tip Test Generation
-You can auto-generate test file boilerplate with `pnpm test:generate`. The generated tests need manual input for correct parameter values and assertions. See the [Testing Documentation](./testing.md) for complete details on running and writing tests.
-:::
 
 :::caution Important
-New test files **must** be added to `TEST_ORDER` in `testSequencer.ts` or they won't run as part of the test suite.
+You **must** add new test files to `TEST_ORDER` in `testSequencer.ts`, or they do not run as part of the test suite.
 :::
 
 ## Game System Integration
@@ -371,7 +394,7 @@ The module supports system-specific functionality in two ways:
 
 ### 1. System Configuration (`src/ts/systems/`)
 
-The systems architecture provides configuration values (like attribute paths) that differ between game systems. Currently, this is minimal:
+The systems architecture holds configuration values (like attribute paths) that differ between game systems. Currently, this is minimal:
 
 ```typescript
 // src/ts/systems/IRestApiSystem.ts
@@ -381,7 +404,7 @@ export interface IRestApiSystem {
 ```
 
 :::note Work in Progress
-The system configuration architecture exists but is largely unused. Most system-specific functionality is handled in the router files directly. This area needs further development.
+The system configuration architecture exists but is largely unused. The router files handle most system-specific functionality directly. This area needs further development.
 :::
 
 ### 2. System-Specific Routers (Recommended Approach)
@@ -393,7 +416,7 @@ The primary way to add system-specific functionality is through dedicated router
 
 System-specific routers typically:
 1. Check `game.system.id` before registering routes
-2. Use `Hooks.once('init', ...)` to defer registration until the system is loaded
+2. Use `Hooks.once('init', ...)` to defer registration until Foundry loads the system
 3. Access system-specific data structures directly
 
 ```typescript
@@ -411,7 +434,7 @@ Hooks.once('init', () => {
 });
 ```
 
-To add support for a new game system, create new router files following the D&D 5e pattern rather than modifying the systems configuration.
+To add support for a new game system, create new router files that follow the D&D 5e pattern. Do not modify the systems configuration.
 
 ## Utility Functions
 
@@ -471,7 +494,9 @@ Use the appropriate logger for each project. Never use `console.log` (module) or
 5. **Follow code style** (consistent with existing code)
 
 :::tip Documentation Changes
-Running tests regenerates documentation examples, which will modify files for endpoints you didn't change. **Discard changes to documentation files for endpoints you're not working on** before committing.
+Test runs regenerate the documentation examples. This modifies files for endpoints that you did not change.
+
+**Discard the changes to documentation files for endpoints outside your work** before you commit.
 :::
 
 ### PR Checklist
@@ -479,7 +504,7 @@ Running tests regenerates documentation examples, which will modify files for en
 - [ ] Tests pass locally
 - [ ] New endpoints have corresponding tests
 - [ ] Test file added to `TEST_ORDER` in `testSequencer.ts`
-- [ ] Doc comments on all new endpoints (with correct `@route` paths)
+- [ ] Doc comments on all new endpoints, with `@tag` and `@returns`
 - [ ] Route registered in `routes.go` (relay) and router added to `all.ts` (module)
 - [ ] No `fmt.Println` statements in Go (use zerolog)
 - [ ] No `console.log` statements in TypeScript (use ModuleLogger)
@@ -518,10 +543,12 @@ docs(api): update authentication examples
 
 ### Relay Routes
 
-- Use `createApiRoute` for standardized handling
-- Include detailed JSDoc comments for documentation generation
-- Validate all user input
-- Return consistent error formats
+- Declare each module-forwarding endpoint as a function that returns `helpers.APIRouteConfig`, then register it with `h(mgr, pending, yourConfig)` in `routes.go`. `h()` wraps `helpers.CreateAPIRoute`.
+- Give every `ParamDef` a `Description`. The documentation generator reads it.
+- Write the doc comment above the config function with `@tag` and `@returns`. `@scope` names the scope the route needs.
+- Register the route inside the group that carries the scope the endpoint needs.
+- Validate all user input. Use `ValidateParams` for checks that the `ParamDef` types cannot express.
+- Return errors with `helpers.WriteError` so the format stays consistent.
 
 ### Module Handlers
 
@@ -529,6 +556,34 @@ docs(api): update authentication examples
 - Use `ModuleLogger` for logging
 - Serialize entities with `deepSerializeEntity`
 - Handle both success and error cases
+
+## Releases
+
+The release tag sets the version. The repository holds no version number: `package.json` and `frontend/package.json` hold `0.0.0-dev`, and a local build reports `dev`.
+
+1. Add the release notes to `CHANGELOG.md`.
+2. Make a tag on the release commit, for example `git tag 4.0.0`.
+3. Push the tag: `git push origin 4.0.0`.
+
+A release tag has the form `X.Y.Z` with digits only, and no `v`. Only such a tag starts the workflow `.github/workflows/fly-deploy.yml`. A pre-release tag, for example `4.0.0-rc.1` or `4.0.0-beta`, starts no deploy and makes no release. To put a commit on the staging app, start the workflow `Deploy to Staging` by hand.
+
+The workflow first runs the CI checks (`.github/workflows/ci.yml`) on the tagged commit. If a check fails, nothing deploys. Then it does these steps:
+
+- It runs `go run ./cmd/docgen` with `API_VERSION` set to the tag. This sets `info.version` in `openapi.json` and `asyncapi.json`.
+- It builds the Docker image with `--build-arg VERSION=<tag>`. The Go build stage sets `main.version` from this value.
+- It deploys to Fly.io with the same build argument, and it makes the GitHub release.
+
+The workflow makes no commit back to `main`.
+
+### Before the 4.0.0 deploy
+
+Stop all Fly machines of the production app before you push the tag `4.0.0`. A 3.4.1 machine and a 4.0 machine must not use the database at the same time: the first 4.0 start changes the stored keys and scopes, and 3.4.1 does not read them correctly. A normal Fly deploy replaces the machines one after the other, thus the two versions can run together for a short time. Stop each machine (`fly machine stop`), make a backup of the database, then push the tag. See [Migrating to 4.0.0](./migration-v4).
+
+### Actions in the workflows
+
+Each third-party action in `.github/workflows/` has a pin to a full commit SHA, with the version in a comment. To update an action, change the SHA and the comment together. Do not use a tag or a branch name.
+
+To build an image with a version on your computer, use `docker build -f go-relay/Dockerfile --build-arg VERSION=4.0.0 .`. The relay writes the version in its start log line.
 
 ## Questions and Support
 

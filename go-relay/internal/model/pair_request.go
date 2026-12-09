@@ -7,7 +7,6 @@ import (
 	"time"
 )
 
-// PairRequest status constants.
 const (
 	PairRequestStatusPending   = "pending"
 	PairRequestStatusApproved  = "approved"
@@ -16,47 +15,41 @@ const (
 	PairRequestStatusExpired   = "expired"
 )
 
-// PairRequest represents a Foundry module's request to be paired with a relay account.
-// The module initiates the request without auth; the relay user approves via the web UI;
-// the module polls for the resulting pairing code to complete the connection.
+// PairRequest starts unauthenticated from the module, is approved in the web UI,
+// and is then polled for the pairing code.
 type PairRequest struct {
-	ID             int64          `db:"id" json:"id"`
-	Code           string         `db:"code" json:"code"`
-	ClientID       string         `db:"clientId" json:"clientId"`
-	WorldID        string         `db:"worldId" json:"worldId"`
-	WorldTitle     string         `db:"worldTitle" json:"worldTitle"`
-	SystemID       string         `db:"systemId" json:"systemId"`
-	SystemTitle    string         `db:"systemTitle" json:"systemTitle"`
-	SystemVersion  string         `db:"systemVersion" json:"systemVersion"`
-	FoundryVersion string         `db:"foundryVersion" json:"foundryVersion"`
-	// RequestedRemoteScopes and RequestedTargetClients are optional hints from
-	// the module about what cross-world permissions it needs. The approving user
-	// sees these pre-selected but can modify them before approving.
+	ID             int64  `db:"id" json:"id"`
+	Code           string `db:"code" json:"code"`
+	ClientID       string `db:"clientId" json:"clientId"`
+	WorldID        string `db:"worldId" json:"worldId"`
+	WorldTitle     string `db:"worldTitle" json:"worldTitle"`
+	SystemID       string `db:"systemId" json:"systemId"`
+	SystemTitle    string `db:"systemTitle" json:"systemTitle"`
+	SystemVersion  string `db:"systemVersion" json:"systemVersion"`
+	FoundryVersion string `db:"foundryVersion" json:"foundryVersion"`
+	// Hints only: the approving user sees them pre-selected but may change them.
 	RequestedRemoteScopes  sql.NullString `db:"requestedRemoteScopes" json:"requestedRemoteScopes"`
 	RequestedTargetClients sql.NullString `db:"requestedTargetClients" json:"requestedTargetClients"`
-	// UpgradeOnly, when true, means the world is already paired and the request
-	// is only to grant/update cross-world permissions — no new pairing token is created.
+	// The world is already paired: update the cross-world permissions, mint no token.
 	UpgradeOnly bool   `db:"upgradeOnly" json:"upgradeOnly"`
 	Status      string `db:"status" json:"status"`
-	// PairingCode is the 6-char code set on approval. The module exchanges it via POST /auth/pair.
-	// Empty for upgradeOnly requests.
+	// Set on approval, exchanged at POST /auth/pair. Empty when UpgradeOnly.
 	PairingCode sql.NullString `db:"pairingCode" json:"-"`
-	// UserID is the relay user who approved the request.
-	UserID    sql.NullInt64 `db:"userId" json:"-"`
-	ExpiresAt SQLiteTime    `db:"expiresAt" json:"expiresAt"`
-	CreatedAt SQLiteTime    `db:"createdAt" json:"createdAt"`
+	UserID      sql.NullInt64  `db:"userId" json:"-"`
+	ExpiresAt   SQLiteTime     `db:"expiresAt" json:"expiresAt"`
+	CreatedAt   SQLiteTime     `db:"createdAt" json:"createdAt"`
 }
 
-// PairRequestStore defines operations on pair requests.
 type PairRequestStore interface {
 	FindByCode(ctx context.Context, code string) (*PairRequest, error)
 	Create(ctx context.Context, req *PairRequest) error
+	// Returns ErrStateConflict when the request is no longer pending.
 	SetApproved(ctx context.Context, id int64, pairingCode string, userID int64) error
-	SetStatus(ctx context.Context, id int64, status string) error
+	// Returns ErrStateConflict when the row has left fromStatus.
+	SetStatus(ctx context.Context, id int64, fromStatus, toStatus string) error
 	CleanupExpired(ctx context.Context) (int64, error)
 }
 
-// SQLPairRequestStore implements PairRequestStore with sqlx.
 type SQLPairRequestStore struct {
 	DB     DBTX
 	DBType string
@@ -125,25 +118,41 @@ func (s *SQLPairRequestStore) Create(ctx context.Context, req *PairRequest) erro
 }
 
 func (s *SQLPairRequestStore) SetApproved(ctx context.Context, id int64, pairingCode string, userID int64) error {
-	query := fmt.Sprintf(`UPDATE %s SET status=$1, %s=$2, %s=$3 WHERE id=$4`,
+	query := fmt.Sprintf(`UPDATE %s SET status=$1, %s=$2, %s=$3 WHERE id=$4 AND status=$5`,
 		s.tableName(), s.col("pairing_code"), s.col("user_id"))
-	_, err := s.DB.ExecContext(ctx, query, PairRequestStatusApproved, pairingCode, userID, id)
-	return err
+	return requireOneRow(s.DB.ExecContext(ctx, query,
+		PairRequestStatusApproved, pairingCode, userID, id, PairRequestStatusPending))
 }
 
-func (s *SQLPairRequestStore) SetStatus(ctx context.Context, id int64, status string) error {
-	query := fmt.Sprintf(`UPDATE %s SET status=$1 WHERE id=$2`, s.tableName())
-	_, err := s.DB.ExecContext(ctx, query, status, id)
-	return err
+func (s *SQLPairRequestStore) SetStatus(ctx context.Context, id int64, fromStatus, toStatus string) error {
+	// Guarded, so concurrent requests cannot both claim the row.
+	query := fmt.Sprintf(`UPDATE %s SET status=$1 WHERE id=$2 AND status=$3`, s.tableName())
+	return requireOneRow(s.DB.ExecContext(ctx, query, toStatus, id, fromStatus))
 }
 
+// CleanupExpired marks each pending request past its expiry time as expired,
+// and deletes each request, in any state, that expired more than
+// requestRowRetention ago. It gives the number of rows that it changed or
+// deleted.
 func (s *SQLPairRequestStore) CleanupExpired(ctx context.Context) (int64, error) {
-	nowSQL := NewSQLiteTime(time.Now())
+	now := time.Now()
 	query := fmt.Sprintf(`UPDATE %s SET status=$1 WHERE status=$2 AND %s < $3`,
 		s.tableName(), s.col("expires_at"))
-	result, err := s.DB.ExecContext(ctx, query, PairRequestStatusExpired, PairRequestStatusPending, nowSQL)
+	result, err := s.DB.ExecContext(ctx, query, PairRequestStatusExpired, PairRequestStatusPending, NewSQLiteTime(now))
 	if err != nil {
 		return 0, err
 	}
-	return result.RowsAffected()
+	expired, err := result.RowsAffected()
+	if err != nil {
+		return 0, err
+	}
+
+	result, err = s.DB.ExecContext(ctx,
+		fmt.Sprintf(`DELETE FROM %s WHERE %s < $1`, s.tableName(), s.col("expires_at")),
+		NewSQLiteTime(now.Add(-requestRowRetention)))
+	if err != nil {
+		return expired, err
+	}
+	deleted, err := result.RowsAffected()
+	return expired + deleted, err
 }

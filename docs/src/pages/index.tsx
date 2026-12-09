@@ -20,13 +20,13 @@ function HomepageHeader() {
           <Link
             className="button button--secondary button--lg"
             to="/intro">
-            Get Started ⚡
+            Get Started
           </Link>
           <Link
             className="button button--outline button--secondary button--lg"
             to="/api/"
             style={{marginLeft: '10px'}}>
-            API Reference 📚
+            API Reference
           </Link>
         </div>
       </div>

@@ -7,7 +7,8 @@ import (
 )
 
 // ModuleEventLog records a Foundry module event (execute-js, macro-execute,
-// settings-change) that was reported to the relay via the module-notify WS message.
+// settings-change). The module reports the event to the relay in the
+// module-notify WS message.
 type ModuleEventLog struct {
 	ID          int64      `db:"id" json:"id"`
 	UserID      int64      `db:"userId" json:"userId"`
@@ -19,14 +20,12 @@ type ModuleEventLog struct {
 	CreatedAt   SQLiteTime `db:"createdAt" json:"createdAt"`
 }
 
-// ModuleEventLogStore defines operations on the module event log.
 type ModuleEventLogStore interface {
 	Create(ctx context.Context, log *ModuleEventLog) error
 	FindFiltered(ctx context.Context, filters ActivityFilters) ([]*ModuleEventLog, int64, error)
 	CleanupOlderThan(ctx context.Context, cutoff time.Time) (int64, error)
 }
 
-// SQLModuleEventLogStore implements ModuleEventLogStore with sqlx.
 type SQLModuleEventLogStore struct {
 	DB     DBTX
 	DBType string
@@ -82,11 +81,11 @@ func (s *SQLModuleEventLogStore) FindFiltered(ctx context.Context, filters Activ
 	}
 	fetchN := filters.Offset + limit
 
-	args := []interface{}{}
+	args := []any{}
 	where := ""
 	argN := 1
 
-	addAnd := func(clause string, vals ...interface{}) {
+	addAnd := func(clause string, vals ...any) {
 		if where == "" {
 			where = " WHERE "
 		} else {

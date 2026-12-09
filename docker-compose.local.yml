@@ -1,5 +1,10 @@
 # Self-hosted deployment using SQLite.
-# No billing, no request limits by default.
+# No billing and no request limit by default: this file sets
+# PER_MINUTE_REQUEST_LIMIT to 0, and the image sets MONTHLY_REQUEST_LIMIT to 0.
+# The per-IP limits on login, registration and pairing stay on.
+# To get a limit for each API key, set a number in .env, for example
+# PER_MINUTE_REQUEST_LIMIT=300. That is the default of the relay outside this
+# file.
 #
 # Quick start:
 #   docker compose -f docker-compose.local.yml up -d
@@ -20,6 +25,17 @@ services:
     environment:
       - DB_TYPE=sqlite
       - APP_ENV=production
+      # 0 = no per-minute limit for each API key. A value in .env or in the
+      # shell replaces the 0. The old name API_KEY_RATE_LIMIT also replaces it.
+      - PER_MINUTE_REQUEST_LIMIT=${PER_MINUTE_REQUEST_LIMIT:-${API_KEY_RATE_LIMIT:-0}}
+      # The address in the links of the mail that the relay sends. Set it when
+      # you configure SMTP, or the links go to https://foundryrestapi.com.
+      # - FRONTEND_URL=http://192.168.1.42:3010
+      # "*" lets headless Chrome reach any Foundry: localhost, a LAN,
+      # Tailscale, or a Docker service name. Link-local addresses and the
+      # cloud metadata address stay blocked. To permit less, list hosts or
+      # CIDRs instead (see .env.example).
+      - FOUNDRY_URL_ALLOWLIST=${FOUNDRY_URL_ALLOWLIST:-*}
     volumes:
       - ./data:/app/data
     ports:

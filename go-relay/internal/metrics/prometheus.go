@@ -5,9 +5,10 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promauto"
 )
 
-// Prometheus metrics — exposed via /metrics endpoint.
-// Labels are designed to be PII-safe: user IDs (integers), endpoint patterns,
-// and HTTP status codes only. NEVER use email or API key as a label value.
+// Prometheus metrics, exposed via the /metrics endpoint.
+// The labels are PII-safe by design. They hold user IDs (integers), endpoint
+// patterns, and HTTP status codes only. NEVER put an email or an API key in a
+// label value.
 
 var (
 	HTTPRequestsTotal = promauto.NewCounterVec(
@@ -66,13 +67,12 @@ var (
 	AdminLoginsTotal = promauto.NewCounterVec(
 		prometheus.CounterOpts{
 			Name: "admin_logins_total",
-			Help: "Total admin login attempts by outcome (success|failure|locked)",
+			Help: "Total admin login attempts by outcome (success|failure)",
 		},
 		[]string{"outcome"},
 	)
 
-	// AuthFailuresTotal counts API auth rejections by reason.
-	// Reasons: bad_key, expired, disabled, account_issue, rate_limited
+	// middleware/auth.go sets the reason label.
 	AuthFailuresTotal = promauto.NewCounterVec(
 		prometheus.CounterOpts{
 			Name: "auth_failures_total",
@@ -81,7 +81,7 @@ var (
 		[]string{"reason"},
 	)
 
-	// WSRoundTripTimeouts counts WS requests that timed out waiting for Foundry module response.
+	// A timeout here means the Foundry module never answered.
 	WSRoundTripTimeouts = promauto.NewCounter(
 		prometheus.CounterOpts{
 			Name: "ws_roundtrip_timeouts_total",

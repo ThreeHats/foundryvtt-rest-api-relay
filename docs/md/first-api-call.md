@@ -6,35 +6,33 @@ sidebar_position: 4
 
 # Your First API Call
 
-Once you have the relay server running and the Foundry VTT module installed and configured, you're ready to make your first API call.
-
-This guide will walk you through retrieving a list of connected Foundry VTT worlds (clients).
+This guide gets the list of your Foundry VTT worlds (clients).
 
 ## Prerequisites
 
-1. **Relay Server is running.** (See [Installation](./installation))
-2. **Foundry VTT is running** with a world loaded.
-3. **The `foundryvtt-rest-api` module is installed, enabled, and paired with the relay** via the Connection menu — see [Foundry Module Setup](./foundry-module). Pairing is per-browser; the connection token lives in localStorage and is never broadcast to other Foundry users.
-4. **You have a scoped API key** for HTTP calls. Create one in the dashboard's **API Keys** page with `clients:read` scope (and any other scopes you'll use).
+1. **You have a relay.** Use the public relay ([Use the Hosted Relay](./hosted-relay)) or your own ([Host Your Own Relay](./installation)).
+2. **Foundry VTT runs** with a world loaded, and a Gamemaster has the world open in a browser.
+3. **The `foundryvtt-rest-api` module is installed, enabled, and paired with the relay** through the Connection menu. See [Foundry Module Setup](./foundry-module). Pairing is per browser: the connection token lives in localStorage and never reaches other Foundry users.
+4. **You have a scoped API key** for HTTP calls. Create one on the **API Keys** page of the dashboard with `clients:read` scope (and any other scopes you need).
 
-When the module connects successfully, you'll see a log message in the Foundry VTT console (F12) and the world appears in the dashboard's Connected Clients list.
+When the module connects successfully, the Foundry VTT console (F12) shows a log message. The world also appears in the **Connected Worlds** card of the dashboard.
+
+The examples on this page use `http://localhost:3010`, the address of a relay on your machine. Replace it with the address of your relay. For the public relay, it is `https://foundryrestapi.com`. Do not use the address of Foundry: your app sends its requests to the relay.
 
 ## Finding Connected Clients
 
-The `/clients` endpoint returns a list of all Foundry VTT instances currently connected to the relay server.
+The `/clients` endpoint returns every Foundry VTT instance that your account knows. The list holds the instances that are connected now and the known instances that are offline. The `isOnline` field of each entry tells you which is which.
 
 ### Request
 
-This is a `GET` request and does not require any parameters in the body or query string. You only need to provide your scoped API key in the header.
-
-**Endpoint:** `GET /clients`
+**Endpoint:** `GET /clients`. No body and no query parameters.
 
 **Header:**
 - `x-api-key`: Your scoped API key (with `clients:read` scope)
 
 ### Example using `curl`
 
-Replace `YOUR_SCOPED_KEY_HERE` with the value from the dashboard's API Keys page.
+Replace `YOUR_SCOPED_KEY_HERE` with the value from the API Keys page of the dashboard.
 
 ```bash
 curl -X GET http://localhost:3010/clients \
@@ -43,7 +41,7 @@ curl -X GET http://localhost:3010/clients \
 
 ### Expected Response
 
-If successful, you will receive a JSON response with a `clients` array. Each object in the array represents a connected Foundry VTT world with detailed information about the world and system.
+Each object in the `clients` array is one Foundry VTT world. An offline world omits the `instanceId`, `lastSeen`, and `connectedSince` fields.
 
 ```json
 {
@@ -61,7 +59,8 @@ If successful, you will receive a JSON response with a `clients` array. Each obj
           "systemTitle": "Dungeons & Dragons Fifth Edition",
           "systemVersion": "4.3.8",
           "customName": "v12-test",
-          "isOnline": true
+          "isOnline": true,
+          "maxUploadSizeMB": 500
       },
       {
           "clientId": "fvtt_b2e7a05c9d1f3e4a",
@@ -72,7 +71,8 @@ If successful, you will receive a JSON response with a `clients` array. Each obj
           "systemTitle": "Dungeons & Dragons Fifth Edition",
           "systemVersion": "5.0.4",
           "customName": "",
-          "isOnline": false
+          "isOnline": false,
+          "maxUploadSizeMB": 250
       }
   ]
 }
@@ -100,10 +100,10 @@ If successful, you will receive a JSON response with a `clients` array. Each obj
 
 The `clientId` identifies which connected Foundry world to interact with. Include it as a query parameter in API calls.
 
-**`clientId` is optional** in two cases — you can omit it and the API auto-resolves it:
+**`clientId` is optional** in two cases. Omit it and the API resolves it:
 
-1. **Only one client is online** — auto-selected regardless of key type.
-2. **Your scoped key is bound to specific clients** — the key's allowed client list is used. If only one of the allowed clients is online, it auto-selects. If exactly one client is configured on the key, every request goes to that client automatically with no `clientId` needed.
+1. **Only one client is online.** The API selects it, whatever the key type.
+2. **Your scoped key is bound to specific clients.** The relay reads the allowed client list of the key. If one allowed client is online, the API selects it. If the key names exactly one client, every request goes to that client with no `clientId` at all.
 
 When multiple clients are connected and the key is not client-scoped, you must specify which one to use.
 
@@ -117,11 +117,11 @@ curl -X GET "http://localhost:3010/structure?types=Actor" \
   -H "x-api-key: YOUR_API_KEY_HERE"
 ```
 
-If you omit `clientId` with multiple unfiltered clients connected, the API returns a 400 error listing the connected clients so you can choose one.
+If you omit `clientId` when more than one unfiltered client is connected, the API returns a 400 error. The error lists the connected clients, so you can choose one.
 
-Congratulations! You've made your first successful API call. From here:
+From here:
 
 - Explore the other endpoints in the [API Reference](/api).
 - Learn about [Scoped API Keys](./scoped-keys) for production-grade integrations with narrow scopes and per-key rate limits.
-- If you're building a Foundry module that needs to talk to OTHER Foundry worlds (not just call the relay's HTTP API), see [Building Cross-World Foundry Modules](./cross-world-modules) — modules NEVER hold HTTP API keys; they use the WS tunnel pattern instead.
+- Some Foundry modules must talk to OTHER Foundry worlds, not just call the HTTP API of the relay. For these, see [Building Cross-World Foundry Modules](./cross-world-modules). Modules NEVER hold HTTP API keys. They use the WS tunnel pattern instead.
 - For the full credential model and threat reasoning, read [Authentication & Security Model](./authentication).

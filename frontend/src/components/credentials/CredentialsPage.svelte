@@ -65,13 +65,13 @@
     e.preventDefault();
 
     if (!name.trim() || !foundryUrl.trim() || !foundryUsername.trim()) {
-      message = 'Name, URL, and username are required.';
+      message = 'Enter a name, a Foundry URL, and a username.';
       messageType = 'error';
       return;
     }
 
     if (!foundryPassword) {
-      message = 'Password is required.';
+      message = 'Enter the Foundry password.';
       messageType = 'error';
       return;
     }
@@ -119,7 +119,7 @@
 
   function handleDelete(cred: Credential) {
     modalTitle = 'Delete credential';
-    modalMessage = `Delete credential "${cred.name}"? This cannot be undone.`;
+    modalMessage = `Delete credential "${cred.name}"? You cannot undo this.`;
     modal = {
       open: true,
       action: async () => {
@@ -172,19 +172,20 @@
           </div>
           <div class="form-group">
             <label class="form-label" for="cred-pass">Password *</label>
-            <input class="form-input" type="password" id="cred-pass" bind:value={foundryPassword} placeholder="Encrypted at rest" required />
+            <input class="form-input" type="password" id="cred-pass" bind:value={foundryPassword} placeholder="Foundry password" required />
+            <p class="form-hint">The relay encrypts the password before it stores it.</p>
           </div>
         </div>
 
         <div class="form-group">
           <label class="form-label" for="cred-world">World</label>
           <input class="form-input" type="text" id="cred-world" bind:value={world} placeholder="World title or id (optional)" />
-          <p class="form-hint">The world to launch when a headless session auto-starts from these credentials. Leave blank to use the world this connection last ran.</p>
+          <p class="form-hint">The world that an auto-started headless session opens. Leave it empty to reuse the world from the last session.</p>
         </div>
 
         <div class="flex gap-1 mt-2">
           <button class="btn btn-primary" type="submit" disabled={saving}>
-            {saving ? 'Saving...' : (isEdit ? 'Update' : 'Save')}
+            {saving ? 'Saving…' : (isEdit ? 'Update' : 'Save')}
           </button>
           <button class="btn btn-secondary" type="button" onclick={handleCancel}>Cancel</button>
         </div>
@@ -199,9 +200,9 @@
   {/if}
 
   {#if loading}
-    <p class="text-muted">Loading credentials...</p>
+    <p class="text-muted">Loading credentials…</p>
   {:else if credentials.length === 0}
-    <p class="text-muted" style="font-size: 0.875rem;">No stored credentials. Add one to enable headless Foundry sessions.</p>
+    <p class="text-muted" style="font-size: 0.875rem;">No stored credentials yet. Add one to turn on headless Foundry sessions.</p>
   {:else}
     <div class="table-wrapper">
       <table class="table">

@@ -7,8 +7,7 @@ import (
 	"time"
 )
 
-// PasswordResetToken represents a temporary token for password resets.
-// db tags use camelCase to match Sequelize-created SQLite columns.
+// db tags are camelCase to match the Sequelize-created columns.
 type PasswordResetToken struct {
 	ID        int64     `db:"id" json:"id"`
 	UserID    int64     `db:"userId" json:"userId"`
@@ -19,7 +18,6 @@ type PasswordResetToken struct {
 	UpdatedAt time.Time `db:"updatedAt" json:"updatedAt"`
 }
 
-// PasswordResetTokenStore defines operations on password reset tokens.
 type PasswordResetTokenStore interface {
 	FindByTokenHash(ctx context.Context, hash string) (*PasswordResetToken, error)
 	Create(ctx context.Context, token *PasswordResetToken) error
@@ -28,7 +26,6 @@ type PasswordResetTokenStore interface {
 	CleanupExpired(ctx context.Context) (int64, error)
 }
 
-// SQLPasswordResetTokenStore implements PasswordResetTokenStore with sqlx.
 type SQLPasswordResetTokenStore struct {
 	DB     DBTX
 	DBType string

@@ -3,36 +3,48 @@ package model
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 )
 
-// PairingCode represents a short-lived code used to pair a Foundry module with a user account.
-// db tags use camelCase to match Sequelize-created SQLite columns.
+// ErrStateConflict means a concurrent request claimed the row first. Handlers
+// map it to 409.
+var ErrStateConflict = errors.New("row is not in the expected state")
+
+func requireOneRow(result sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return ErrStateConflict
+	}
+	return nil
+}
+
+// db tags are camelCase to match the Sequelize-created columns.
 type PairingCode struct {
 	ID     int64  `db:"id" json:"id"`
 	UserID int64  `db:"userId" json:"userId"`
 	Code   string `db:"code" json:"code"`
-	// ClientID, when non-null, makes this pairing code reuse an existing
-	// known clientId instead of minting a fresh one. Used by the "add this
-	// browser" flow where a second GM joins an already-paired world.
+	// Non-null reuses an existing clientId rather than minting one, the "add this
+	// browser" flow for a second GM on a paired world.
 	ClientID sql.NullString `db:"clientId" json:"clientId"`
-	// AllowedTargetClients is a CSV of clientIds the resulting connection
-	// token will be allowed to invoke remote-request operations against.
-	// Empty = no cross-world access (default).
+	// CSV of remote-request targets. Empty = no cross-world access.
 	AllowedTargetClients sql.NullString `db:"allowedTargetClients" json:"allowedTargetClients"`
-	// RemoteScopes is a CSV of scope strings the resulting connection token
-	// will hold for cross-world operations. Empty = no cross-world access.
+	// CSV of cross-world scopes. Empty = no cross-world access.
 	RemoteScopes sql.NullString `db:"remoteScopes" json:"remoteScopes"`
-	// RemoteRequestsPerHour carries the approver's cross-world rate limit through
-	// to POST /auth/pair, which applies it to the KnownClient. 0 = unlimited.
+	// The approver's rate limit, carried to POST /auth/pair. 0 = no limit.
 	RemoteRequestsPerHour int        `db:"remoteRequestsPerHour" json:"remoteRequestsPerHour"`
 	ExpiresAt             SQLiteTime `db:"expiresAt" json:"expiresAt"`
 	Used                  bool       `db:"used" json:"used"`
 	CreatedAt             SQLiteTime `db:"createdAt" json:"createdAt"`
 }
 
-// PairingCodeStore defines operations on pairing codes.
 type PairingCodeStore interface {
 	FindByCode(ctx context.Context, code string) (*PairingCode, error)
 	Create(ctx context.Context, code *PairingCode) error
@@ -40,7 +52,6 @@ type PairingCodeStore interface {
 	CleanupExpired(ctx context.Context) (int64, error)
 }
 
-// SQLPairingCodeStore implements PairingCodeStore with sqlx.
 type SQLPairingCodeStore struct {
 	DB     DBTX
 	DBType string
@@ -73,14 +84,11 @@ func (s *SQLPairingCodeStore) boolFalse() string {
 
 func (s *SQLPairingCodeStore) FindByCode(ctx context.Context, code string) (*PairingCode, error) {
 	var pc PairingCode
-	// Note: SQLiteTime.Value() formats as "2006-01-02 15:04:05" so we must pass
-	// a SQLiteTime value here (NOT a raw time.Time) so the parameter formatting
-	// matches what's stored in the column. Using time.Now() directly produces a
-	// different string format and the comparison silently fails (everything looks
-	// "expired" because the string compare is wrong).
+	// MUST be a SQLiteTime, not a raw time.Time: only its "2006-01-02 15:04:05"
+	// formatting matches the stored value. A raw time.Now() silently makes the
+	// string compare wrong and every row look expired.
 	now := NewSQLiteTime(time.Now())
-	// Find by code regardless of used status so callers can distinguish 404 (not found)
-	// from 410 (found but already used). Expired codes still return nil → 404.
+	// Ignores used status, so a caller can tell 404 from 410. Expired still 404s.
 	query := fmt.Sprintf("SELECT * FROM %s WHERE code = $1 AND %s > $2",
 		s.tableName(), s.col("expires_at"))
 	err := s.DB.GetContext(ctx, &pc, query, code, now)
@@ -127,11 +135,12 @@ func (s *SQLPairingCodeStore) Create(ctx context.Context, code *PairingCode) err
 	return nil
 }
 
+// MarkUsed is guarded: of two concurrent claims exactly one wins, and the other
+// gets ErrStateConflict.
 func (s *SQLPairingCodeStore) MarkUsed(ctx context.Context, id int64) error {
-	query := fmt.Sprintf("UPDATE %s SET used = %s WHERE id = $1",
-		s.tableName(), s.boolTrue())
-	_, err := s.DB.ExecContext(ctx, query, id)
-	return err
+	query := fmt.Sprintf("UPDATE %s SET used = %s WHERE id = $1 AND used = %s",
+		s.tableName(), s.boolTrue(), s.boolFalse())
+	return requireOneRow(s.DB.ExecContext(ctx, query, id))
 }
 
 func (s *SQLPairingCodeStore) CleanupExpired(ctx context.Context) (int64, error) {

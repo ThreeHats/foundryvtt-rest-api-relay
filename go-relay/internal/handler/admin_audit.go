@@ -12,11 +12,9 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// AdminAuditRouter exposes the admin audit log query endpoint.
 func AdminAuditRouter(db *database.DB) chi.Router {
 	r := chi.NewRouter()
 
-	// GET /admin/api/audit-logs — paginated, filterable
 	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
 		offset, limit := parsePagination(r)
 		filters := model.AuditLogFilters{
@@ -51,7 +49,7 @@ func AdminAuditRouter(db *database.DB) chi.Router {
 			helpers.WriteError(w, http.StatusInternalServerError, "Failed to query audit logs")
 			return
 		}
-		helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+		helpers.WriteJSON(w, http.StatusOK, map[string]any{
 			"entries": entries,
 			"total":   total,
 			"offset":  offset,

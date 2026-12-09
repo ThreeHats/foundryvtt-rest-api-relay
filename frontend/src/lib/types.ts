@@ -9,13 +9,14 @@ export interface UserData {
   subscriptionStatus: 'free' | 'active' | 'past_due';
   subscriptionEndsAt?: string;
   requestsThisMonth: number;
+  lastUsedAt?: string | null;
   limits?: {
     monthlyLimit: number;
     unlimitedMonthly: boolean;
   };
 }
 
-// AuthResponse is the shape returned by /auth/register and /auth/login.
+// /auth/register and /auth/login both return this.
 export interface AuthResponse extends UserData {}
 
 // --- Admin dashboard types ---
@@ -29,7 +30,7 @@ export interface AdminUserView {
   subscriptionStatus: string;
   requestsToday: number;
   requestsThisMonth: number;
-  maxHeadlessSessions: number;
+  maxHeadlessSessions: number | null;
   apiKeyRotationRequired: boolean;
   createdAt: string;
   updatedAt: string;
@@ -45,9 +46,8 @@ export interface AdminApiKeyView {
   scopes: string[];
   scopedClientIds: string[];
   scopedUserId: string;
-  dailyLimit: number;
-  requestsToday: number;
-  hasCredentials: boolean;
+  monthlyLimit: number;
+  requestsThisMonth: number;
   expiresAt?: string;
   createdAt: string;
 }
@@ -120,9 +120,12 @@ export interface ScopedKey {
   scopedUserId?: string | null;
   scopedUserIds?: Record<string, string> | null;
   scopes: string[] | null;
-  dailyLimit: number | null;
-  requestsToday: number;
+  endpointAllowlist?: string[] | null;
+  endpointDenylist?: string[] | null;
+  monthlyLimit: number | null;
+  requestsThisMonth: number;
   expiresAt: string | null;
+  lastUsedAt: string | null;
   createdAt: string;
 }
 
@@ -154,12 +157,10 @@ export interface ApiError {
 export interface ConnectionToken {
   id: number;
   name: string;
-  // clientId links this token to its KnownClient (world). Empty for tokens
-  // created before this field was added.
+  // Empty on a token that predates this field.
   clientId: string;
   allowedIps: string;
-  // source: "dashboard" for normal pair flow, "headless" for relay-managed
-  // per-session tokens.
+  // "headless" marks a token the relay mints for one of its own sessions.
   source: 'dashboard' | 'headless';
   lastUsedAt: string | null;
   createdAt: string;
@@ -177,31 +178,20 @@ export interface KnownClient {
   customName: string;
   lastSeenAt: string | null;
   isOnline: boolean;
-  // autoStartOnRemoteRequest, when true, lets the relay spawn a headless
-  // session for this clientId in response to an incoming remote-request from
-  // a sibling client (when this client is currently offline).
+  // When on, an incoming remote-request for this world starts a headless session.
   autoStartOnRemoteRequest: boolean;
-  // credentialId is the explicit link to a stored Credential used by the
-  // headless auto-start path. null means "use the user's first credential
-  // if there's exactly one" (works for single-Foundry-server deployments).
+  // null falls back to the account's only credential, if it has exactly one.
   credentialId: number | null;
-  // Cross-world tunneling settings (world-level; all browsers for this world share these).
-  // allowedTargetClients lists clientIds this world may invoke remote-request against.
+  // Cross-world tunnel. Every browser paired to this world shares these three.
   allowedTargetClients: string[];
-  // remoteScopes lists scope strings this world holds for cross-world operations.
   remoteScopes: string[];
-  // remoteRequestsPerHour: per-world rate limit for cross-world operations. 0 = unlimited.
-  remoteRequestsPerHour: number;
+  remoteRequestsPerHour: number; // 0 = unlimited
   createdAt: string;
-  // tokens lists all ConnectionTokens (browser pairings) for this client.
-  // activeTokenId is the database ID of the token whose WS connection is
-  // currently live; 0 means no active connection.
   tokens: KnownClientToken[];
-  activeTokenId: number;
+  activeTokenId: number; // 0 = no live connection
 }
 
-// KnownClientToken is a lightweight view of ConnectionToken returned as part
-// of the GET /auth/known-clients response (no sensitive fields).
+// The ConnectionToken view that GET /auth/known-clients embeds: no secrets.
 export interface KnownClientToken {
   id: number;
   name: string;
@@ -212,25 +202,12 @@ export interface KnownClientToken {
   createdAt: string;
 }
 
-export interface RemoteRequestLog {
-  id: number;
-  sourceClientId: string;
-  sourceTokenId: number;
-  targetClientId: string;
-  action: string;
-  success: boolean;
-  errorMessage?: string;
-  sourceIp?: string;
-  createdAt: string;
-}
-
 export interface Credential {
   id: number;
   name: string;
   foundryUrl: string;
   foundryUsername: string;
-  // Optional default world (title or id) to launch when a headless session is
-  // auto-started from these credentials. Empty string means "not set".
+  // World title or id that an auto-started headless session opens. "" = not set.
   world: string;
   createdAt: string;
   updatedAt: string;
@@ -264,7 +241,7 @@ export interface KeyRequestDetails {
   requestedScopes: string[];
   requestedClientIds: string[];
   callbackUrl: string;
-  suggestedDailyLimit: number;
+  suggestedMonthlyLimit: number;
   suggestedExpiry: string;
   status: string;
   expiresAt: string;

@@ -1,0 +1,160 @@
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.select {
+  padding: 0.2rem 0.4rem;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 6px;
+  background: var(--ifm-background-color);
+  color: var(--ifm-font-color-base);
+  font-size: 0.8rem;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.compareLabel,
+.note {
+  font-size: 0.75rem;
+  color: var(--ifm-color-emphasis-600);
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 6px;
+  background: var(--ifm-background-surface-color);
+  color: var(--ifm-font-color-base);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.addedText { color: var(--ifm-color-success); }
+.removedText { color: var(--ifm-color-danger); }
+.changedText { color: var(--ifm-color-warning-darkest); }
+
+.expandHint {
+  margin-left: auto;
+  font-size: 0.75rem;
+  color: var(--ifm-link-color);
+}
+
+.diffWrap {
+  margin: 0.5rem 0 1rem;
+}
+
+.paneHeaders {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ifm-color-emphasis-700);
+}
+
+.paneHeaders span {
+  padding: 0.25rem 0.75rem;
+  background: var(--ifm-background-surface-color);
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-bottom: none;
+  border-radius: var(--ifm-code-border-radius) var(--ifm-code-border-radius) 0 0;
+}
+
+/* The diff wears the regular example block's container (interactive-json
+   --static gives it the background, radius and 500px cap); padding moves
+   into the cells so the full-width row tints reach the edges. */
+.diffJson {
+  padding: 0;
+  position: relative;
+  border-radius: 0 0 var(--ifm-code-border-radius) var(--ifm-code-border-radius);
+}
+
+/* Columns are at least half the block and grow to their content, so long
+   lines widen the grid and scroll it instead of painting across the divider.
+   Both panes share the scroll, which keeps the rows aligned. */
+.diffGrid {
+  display: grid;
+  grid-template-columns: minmax(50%, max-content) minmax(50%, max-content);
+  line-height: 1.5;
+  min-width: fit-content;
+}
+
+.diffCell {
+  padding: 0 0.75rem;
+  white-space: pre;
+}
+
+.diffCell:nth-child(odd) {
+  border-right: 1px solid var(--ifm-color-emphasis-300);
+}
+
+.gutter {
+  display: inline-block;
+  width: 1.1em;
+  opacity: 0.7;
+  user-select: none;
+}
+
+/* VS Code palette: light line tint, deeper shade on the differing chars. */
+.removed { background: color-mix(in srgb, var(--ifm-color-danger) 14%, transparent); }
+.added { background: color-mix(in srgb, var(--ifm-color-success) 14%, transparent); }
+.changedLeft { background: color-mix(in srgb, var(--ifm-color-danger) 9%, transparent); }
+.changedRight { background: color-mix(in srgb, var(--ifm-color-success) 9%, transparent); }
+.changedLeft .charHot { background: color-mix(in srgb, var(--ifm-color-danger) 35%, transparent); border-radius: 2px; }
+.changedRight .charHot { background: color-mix(in srgb, var(--ifm-color-success) 35%, transparent); border-radius: 2px; }
+
+/* The side a one-sided row doesn't exist on. */
+.absent {
+  background:
+    repeating-linear-gradient(45deg, transparent, transparent 4px,
+      var(--ifm-color-emphasis-100) 4px, var(--ifm-color-emphasis-100) 5px);
+}
+
+.badge {
+  margin-left: 0.75em;
+  display: inline-flex;
+  gap: 0.5em;
+  font-size: 0.9em;
+}
+
+.fixtureGroup {
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+}
+
+.fixtureGroup summary {
+  cursor: pointer;
+  color: var(--ifm-color-emphasis-600);
+}
+
+/* Narrow viewports: stack the panes, VS Code inline-mode style. */
+@media (max-width: 996px) {
+  .paneHeaders { display: none; }
+  .diffGrid { grid-template-columns: minmax(100%, max-content); }
+  .diffCell:nth-child(odd) { border-right: none; }
+  .diffCell:empty { display: none; }
+}

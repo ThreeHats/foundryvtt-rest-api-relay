@@ -21,7 +21,7 @@
     e.preventDefault();
 
     if (newPassword !== confirmPassword) {
-      message = 'New passwords do not match.';
+      message = 'The two new passwords are not the same.';
       messageType = 'error';
       return;
     }
@@ -40,7 +40,7 @@
     loading = false;
 
     if (result.ok) {
-      message = 'Password changed successfully!';
+      message = 'Password changed.';
       messageType = 'success';
       currentPassword = '';
       newPassword = '';
@@ -67,14 +67,14 @@
       <div class="form-group">
         <label class="form-label" for="cp-new">New Password</label>
         <input class="form-input" type="password" id="cp-new" bind:value={newPassword} required minlength="8" autocomplete="new-password" />
-        <p class="form-hint">Min 8 characters, with uppercase, lowercase, and a number</p>
+        <p class="form-hint">Use at least 8 characters, with an uppercase letter, a lowercase letter, and a number.</p>
       </div>
       <div class="form-group">
         <label class="form-label" for="cp-confirm">Confirm New Password</label>
         <input class="form-input" type="password" id="cp-confirm" bind:value={confirmPassword} required minlength="8" autocomplete="new-password" />
       </div>
       <button class="btn btn-primary" type="submit" disabled={loading}>
-        {loading ? 'Changing...' : 'Change Password'}
+        {loading ? 'Changing…' : 'Change Password'}
       </button>
       {#if message}
         <div class="alert mt-1" class:alert-success={messageType === 'success'} class:alert-error={messageType === 'error'}>

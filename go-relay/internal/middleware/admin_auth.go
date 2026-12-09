@@ -3,10 +3,12 @@ package middleware
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/database"
@@ -18,11 +20,9 @@ import (
 )
 
 const (
-	// AdminCookieNameSecure is used when serving over HTTPS (production).
-	// The __Host- prefix gives browsers extra guarantees but requires Secure=true and Path=/.
-	AdminCookieNameSecure   = "__Host-admin_token"
-	// AdminCookieNameInsecure is used in development (HTTP). The __Host- prefix
-	// is silently rejected by browsers when Secure is false, so we use a plain name.
+	// The __Host- prefix needs Secure=true and Path=/, so HTTPS only.
+	AdminCookieNameSecure = "__Host-admin_token"
+	// No prefix: a browser silently refuses __Host- without Secure.
 	AdminCookieNameInsecure = "admin_token"
 	AdminCSRFHeader         = "X-CSRF-Token"
 	adminCookiePath         = "/" // __Host- requires Path=/
@@ -30,7 +30,6 @@ const (
 	defaultRefreshWindow    = 7*time.Minute + 30*time.Second
 )
 
-// adminCookieName picks the right cookie name based on whether secure cookies are enabled.
 func adminCookieName(secure bool) string {
 	if secure {
 		return AdminCookieNameSecure
@@ -38,27 +37,44 @@ func adminCookieName(secure bool) string {
 	return AdminCookieNameInsecure
 }
 
-// AdminCookieName returns the cookie name appropriate for the given config.
-// Used by the test suite and any other code that needs to read the cookie.
-func AdminCookieName(cfg *AdminAuthConfig) string {
-	return adminCookieName(cfg.SecureCookies)
+// secureForRequest adds the Secure flag whenever the request itself arrived over
+// TLS, so an HTTPS deployment is safe before the operator finds
+// ADMIN_SECURE_COOKIES. A plain-HTTP request keeps the flag off, thus a LAN
+// install still works. A spoofed X-Forwarded-Proto can only make the caller's own
+// cookie stricter.
+func secureForRequest(r *http.Request, cfg *AdminAuthConfig) bool {
+	if cfg.SecureCookies || r.TLS != nil {
+		return true
+	}
+	return strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }
 
-// AdminClaims is the JWT claim payload for admin sessions.
+// adminCookie reads whichever of the two cookie names the browser holds. The
+// name follows the Secure flag, which is set for each request.
+func adminCookie(r *http.Request) (*http.Cookie, error) {
+	if c, err := r.Cookie(AdminCookieNameSecure); err == nil && c.Value != "" {
+		return c, nil
+	}
+	c, err := r.Cookie(AdminCookieNameInsecure)
+	if err != nil || c.Value == "" {
+		return nil, errors.New("no admin cookie")
+	}
+	return c, nil
+}
+
 type AdminClaims struct {
 	Email        string `json:"email"`
 	Role         string `json:"role"`
 	SessionStart int64  `json:"session_start"` // unix seconds when session began
+	SessionID    string `json:"sid"`           // stable across sliding refresh, thus revocable
 	CSRFToken    string `json:"csrf"`
 	jwt.RegisteredClaims
 }
 
-// adminCtxKey is the context key for the authenticated admin user.
 type adminCtxKey string
 
 const AdminContextKey adminCtxKey = "adminUser"
 
-// GetAdminUser extracts the authenticated admin from request context.
 func GetAdminUser(r *http.Request) *model.User {
 	if v := r.Context().Value(AdminContextKey); v != nil {
 		if u, ok := v.(*model.User); ok {
@@ -68,21 +84,17 @@ func GetAdminUser(r *http.Request) *model.User {
 	return nil
 }
 
-// AdminAuthConfig holds configuration for admin auth middleware.
 type AdminAuthConfig struct {
 	JWTSecret     []byte
 	SessionMaxHrs int
-	TokenTTL      time.Duration // JWT lifetime per issuance; shorter in production for sliding-refresh security
-	IsDevelopment bool          // true in dev (APP_ENV != production): longer token TTL, no max-session cutoff on sliding refresh
-	SecureCookies bool          // true: Secure cookie flag + __Host- prefix (requires HTTPS); set via ADMIN_SECURE_COOKIES
+	TokenTTL      time.Duration // JWT lifetime for each issuance. It is shorter in production for sliding-refresh security
+	SecureCookies bool          // true adds the Secure cookie flag and the __Host- prefix, which need HTTPS. Set it with ADMIN_SECURE_COOKIES
 }
 
-// generateJTI returns a random JWT ID.
 func generateJTI() string {
 	return uuid.New().String()
 }
 
-// generateCSRFToken returns a random CSRF token.
 func generateCSRFToken() (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
@@ -91,9 +103,8 @@ func generateCSRFToken() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-// IssueAdminJWT creates a signed JWT for the given admin user, sets the cookie,
-// and returns the CSRF token (which the caller should include in the response body).
-func IssueAdminJWT(w http.ResponseWriter, user *model.User, cfg *AdminAuthConfig) (string, error) {
+// IssueAdminJWT returns the CSRF token; the caller must put it in the body.
+func IssueAdminJWT(w http.ResponseWriter, r *http.Request, user *model.User, cfg *AdminAuthConfig) (string, error) {
 	csrf, err := generateCSRFToken()
 	if err != nil {
 		return "", err
@@ -107,6 +118,7 @@ func IssueAdminJWT(w http.ResponseWriter, user *model.User, cfg *AdminAuthConfig
 		Email:        user.Email,
 		Role:         user.Role,
 		SessionStart: now.Unix(),
+		SessionID:    generateJTI(),
 		CSRFToken:    csrf,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   userIDString(user.ID),
@@ -121,46 +133,52 @@ func IssueAdminJWT(w http.ResponseWriter, user *model.User, cfg *AdminAuthConfig
 	if err != nil {
 		return "", err
 	}
+	secure := secureForRequest(r, cfg)
 	http.SetCookie(w, &http.Cookie{
-		Name:     adminCookieName(cfg.SecureCookies),
+		Name:     adminCookieName(secure),
 		Value:    signed,
 		Path:     adminCookiePath,
 		HttpOnly: true,
-		Secure:   cfg.SecureCookies,
+		Secure:   secure,
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:   int(ttl.Seconds()),
 	})
 	return csrf, nil
 }
 
-// ClearAdminCookie removes the admin auth cookie.
-func ClearAdminCookie(w http.ResponseWriter, secure bool) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     adminCookieName(secure),
-		Value:    "",
-		Path:     adminCookiePath,
-		HttpOnly: true,
-		Secure:   secure,
-		SameSite: http.SameSiteStrictMode,
-		MaxAge:   -1,
-	})
+// ClearAdminCookie clears both names: the browser can hold either one.
+func ClearAdminCookie(w http.ResponseWriter) {
+	for _, c := range []struct {
+		name   string
+		secure bool
+	}{
+		{AdminCookieNameSecure, true}, // __Host- is invalid without Secure
+		{AdminCookieNameInsecure, false},
+	} {
+		http.SetCookie(w, &http.Cookie{
+			Name:     c.name,
+			Value:    "",
+			Path:     adminCookiePath,
+			HttpOnly: true,
+			Secure:   c.secure,
+			SameSite: http.SameSiteStrictMode,
+			MaxAge:   -1,
+		})
+	}
 }
 
-// RequireAdmin returns middleware that validates the admin JWT cookie,
-// loads the user, checks role, validates CSRF on mutating requests,
-// and applies sliding refresh.
 func RequireAdmin(db *database.DB, cfg *AdminAuthConfig) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx := r.Context()
-			cookie, err := r.Cookie(adminCookieName(cfg.SecureCookies))
-			if err != nil || cookie.Value == "" {
+			cookie, err := adminCookie(r)
+			if err != nil {
 				helpers.WriteError(w, http.StatusUnauthorized, "Admin authentication required")
 				return
 			}
 
 			claims := &AdminClaims{}
-			parsed, err := jwt.ParseWithClaims(cookie.Value, claims, func(t *jwt.Token) (interface{}, error) {
+			parsed, err := jwt.ParseWithClaims(cookie.Value, claims, func(t *jwt.Token) (any, error) {
 				if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
 					return nil, errors.New("unexpected signing method")
 				}
@@ -171,29 +189,28 @@ func RequireAdmin(db *database.DB, cfg *AdminAuthConfig) func(http.Handler) http
 				return
 			}
 
-			// Check denylist
-			denied, err := db.JWTDenylistStore().IsDenied(ctx, claims.ID)
+			// The jti rotates on each sliding refresh, thus a revoke denies the
+			// session id. Old cookies carry no session id: the jti still counts.
+			denied, err := isAdminTokenDenied(ctx, db, claims)
 			if err != nil {
 				log.Error().Err(err).Msg("admin auth: denylist check failed")
 				helpers.WriteError(w, http.StatusInternalServerError, "Authentication error")
 				return
 			}
 			if denied {
-				ClearAdminCookie(w, cfg.SecureCookies)
-				helpers.WriteError(w, http.StatusUnauthorized, "Session has been revoked")
+				ClearAdminCookie(w)
+				helpers.WriteError(w, http.StatusUnauthorized, "The relay revoked this session")
 				return
 			}
 
-			// Check session age against max session window
 			sessionStart := time.Unix(claims.SessionStart, 0)
 			maxSessionAge := time.Duration(cfg.SessionMaxHrs) * time.Hour
 			if time.Since(sessionStart) > maxSessionAge {
-				ClearAdminCookie(w, cfg.SecureCookies)
+				ClearAdminCookie(w)
 				helpers.WriteError(w, http.StatusUnauthorized, "Session expired, please log in again")
 				return
 			}
 
-			// Load user
 			userID, err := parseUserID(claims.Subject)
 			if err != nil {
 				helpers.WriteError(w, http.StatusUnauthorized, "Invalid session")
@@ -213,20 +230,17 @@ func RequireAdmin(db *database.DB, cfg *AdminAuthConfig) func(http.Handler) http
 				return
 			}
 
-			// CSRF check on mutating requests
 			if isMutating(r.Method) {
 				headerToken := r.Header.Get(AdminCSRFHeader)
-				if headerToken == "" || headerToken != claims.CSRFToken {
+				if headerToken == "" || subtle.ConstantTimeCompare([]byte(headerToken), []byte(claims.CSRFToken)) != 1 {
 					helpers.WriteError(w, http.StatusForbidden, "CSRF token missing or invalid")
 					return
 				}
 			}
 
-			// Sliding refresh: if token has < refresh window remaining
-			// AND total session age has not exceeded max, issue a new cookie.
 			expiry := claims.ExpiresAt.Time
 			if time.Until(expiry) < defaultRefreshWindow && time.Since(sessionStart) < maxSessionAge {
-				if err := refreshAdminJWT(w, claims, cfg); err != nil {
+				if err := refreshAdminJWT(w, r, claims, cfg); err != nil {
 					log.Warn().Err(err).Msg("admin auth: sliding refresh failed")
 				}
 			}
@@ -238,9 +252,9 @@ func RequireAdmin(db *database.DB, cfg *AdminAuthConfig) func(http.Handler) http
 	}
 }
 
-// refreshAdminJWT issues a new JWT preserving the original session_start and csrf token.
-// This avoids forcing a CSRF rotation in the middle of a session.
-func refreshAdminJWT(w http.ResponseWriter, oldClaims *AdminClaims, cfg *AdminAuthConfig) error {
+// refreshAdminJWT keeps the original session_start and CSRF token, so a session
+// does not rotate its CSRF mid-flight.
+func refreshAdminJWT(w http.ResponseWriter, r *http.Request, oldClaims *AdminClaims, cfg *AdminAuthConfig) error {
 	ttl := cfg.TokenTTL
 	if ttl <= 0 {
 		ttl = DefaultAccessTTL
@@ -250,6 +264,7 @@ func refreshAdminJWT(w http.ResponseWriter, oldClaims *AdminClaims, cfg *AdminAu
 		Email:        oldClaims.Email,
 		Role:         oldClaims.Role,
 		SessionStart: oldClaims.SessionStart,
+		SessionID:    oldClaims.SessionID,
 		CSRFToken:    oldClaims.CSRFToken,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   oldClaims.Subject,
@@ -264,47 +279,111 @@ func refreshAdminJWT(w http.ResponseWriter, oldClaims *AdminClaims, cfg *AdminAu
 	if err != nil {
 		return err
 	}
+	secure := secureForRequest(r, cfg)
 	http.SetCookie(w, &http.Cookie{
-		Name:     adminCookieName(cfg.SecureCookies),
+		Name:     adminCookieName(secure),
 		Value:    signed,
 		Path:     adminCookiePath,
 		HttpOnly: true,
-		Secure:   cfg.SecureCookies,
+		Secure:   secure,
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:   int(ttl.Seconds()),
 	})
 	return nil
 }
 
-// DenyAdminJWT extracts the jti from the cookie and adds it to the denylist.
-// Used by logout to invalidate the current session immediately.
+// isAdminTokenDenied checks the blanket denial of the account first, then the
+// session id, then the jti for a cookie that predates the session id.
+func isAdminTokenDenied(ctx context.Context, db *database.DB, claims *AdminClaims) (bool, error) {
+	if claims.Subject != "" {
+		entry, err := db.JWTDenylistStore().FindEntry(ctx, model.AdminBlanketDenyKey(claims.Subject))
+		if err != nil {
+			return false, err
+		}
+		// The row denies every session that began at or before it. A later login
+		// makes a session that starts after the mark, thus it passes.
+		if entry != nil && entry.CreatedAt.Valid &&
+			claims.SessionStart <= entry.CreatedAt.Time.Unix() {
+			return true, nil
+		}
+	}
+	if claims.SessionID != "" {
+		denied, err := db.JWTDenylistStore().IsDenied(ctx, claims.SessionID)
+		if err != nil || denied {
+			return denied, err
+		}
+	}
+	if claims.ID == "" {
+		return false, nil
+	}
+	return db.JWTDenylistStore().IsDenied(ctx, claims.ID)
+}
+
+// adminBlanketDenyTTL keeps a blanket denial past the longest admin session
+// (ADMIN_SESSION_MAX_HOURS), so the cleanup job cannot drop it while a session
+// it denies is alive. It is never shorter than 72 hours.
+func adminBlanketDenyTTL(sessionMaxHours int) time.Duration {
+	ttl := time.Duration(sessionMaxHours)*time.Hour + time.Hour
+	if ttl < 72*time.Hour {
+		return 72 * time.Hour
+	}
+	return ttl
+}
+
+// DenyAllAdminSessions revokes every admin session of one account that exists
+// now. A later login is unaffected. Call it wherever the account loses its
+// authority: a password change, a password reset, an operator revoke.
+func DenyAllAdminSessions(ctx context.Context, db *database.DB, userID int64, sessionMaxHours int) error {
+	return db.JWTDenylistStore().DenyAll(ctx,
+		model.AdminBlanketDenyKey(userIDString(userID)),
+		time.Now().Add(adminBlanketDenyTTL(sessionMaxHours)))
+}
+
+// DenyAdminJWT revokes the whole session, not one token of it. The sliding
+// refresh mints a new jti each time, thus a jti-only denial leaves a stolen
+// cookie free to refresh itself.
 func DenyAdminJWT(r *http.Request, db *database.DB, cfg *AdminAuthConfig) error {
-	cookie, err := r.Cookie(adminCookieName(cfg.SecureCookies))
-	if err != nil || cookie.Value == "" {
+	cookie, err := adminCookie(r)
+	if err != nil {
 		return nil
 	}
 	claims := &AdminClaims{}
-	_, err = jwt.ParseWithClaims(cookie.Value, claims, func(t *jwt.Token) (interface{}, error) {
+	_, err = jwt.ParseWithClaims(cookie.Value, claims, func(t *jwt.Token) (any, error) {
 		return cfg.JWTSecret, nil
 	})
 	if err != nil {
-		return nil // can't parse — already invalid
+		return nil // cannot parse it, thus it is already invalid
 	}
-	if claims.ID == "" || claims.ExpiresAt == nil {
+	if claims.ExpiresAt == nil {
 		return nil
 	}
-	return db.JWTDenylistStore().Add(r.Context(), claims.ID, claims.ExpiresAt.Time)
+
+	id := claims.SessionID
+	if id == "" {
+		id = claims.ID // a cookie from before the session id
+	}
+	if id == "" {
+		return nil
+	}
+	// The denial must outlive every refresh the session could still perform.
+	expiry := claims.ExpiresAt.Time
+	if claims.SessionStart > 0 && cfg.SessionMaxHrs > 0 {
+		if end := time.Unix(claims.SessionStart, 0).Add(time.Duration(cfg.SessionMaxHrs) * time.Hour); end.After(expiry) {
+			expiry = end
+		}
+	}
+	return db.JWTDenylistStore().Add(r.Context(), id, expiry)
 }
 
-// ParseAdminCookie parses and validates the admin JWT cookie without enforcing
-// admin role or context loading. Used by /admin/auth/me to fetch session info.
+// ParseAdminCookie validates the cookie WITHOUT enforcing the admin role or
+// loading the context.
 func ParseAdminCookie(r *http.Request, cfg *AdminAuthConfig) (*AdminClaims, error) {
-	cookie, err := r.Cookie(adminCookieName(cfg.SecureCookies))
-	if err != nil || cookie.Value == "" {
-		return nil, errors.New("no admin cookie")
+	cookie, err := adminCookie(r)
+	if err != nil {
+		return nil, err
 	}
 	claims := &AdminClaims{}
-	parsed, err := jwt.ParseWithClaims(cookie.Value, claims, func(t *jwt.Token) (interface{}, error) {
+	parsed, err := jwt.ParseWithClaims(cookie.Value, claims, func(t *jwt.Token) (any, error) {
 		return cfg.JWTSecret, nil
 	})
 	if err != nil || !parsed.Valid {

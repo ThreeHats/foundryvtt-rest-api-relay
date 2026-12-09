@@ -7,65 +7,54 @@ import (
 	"time"
 )
 
-// Rolling tracks per-minute, per-hour, and per-day request counts in memory.
-// Ephemeral by design — resets on server restart.
-//
-// Buckets are time-aligned: minute buckets start at second 0, hour buckets at
-// minute 0, day buckets at hour 0 UTC.
+// Rolling counts requests over the current minute, the last 60 minutes and the
+// last 24 hours. In-memory by design: a restart clears it. Buckets are
+// time-aligned to second 0 and minute 0 UTC.
 type Rolling struct {
 	mu sync.RWMutex
 
-	// minute buckets (last 60 minutes)
+	// Replaceable, so a test can cross minute and hour boundaries.
+	now func() time.Time
+
+	// Last 60 minutes; minuteIdx is the current one.
 	minuteBuckets [60]int
 	minuteIdx     int
 	lastMinute    time.Time
 
-	// hour buckets (last 24 hours)
+	// Last 24 hours; hourIdx is the current one.
 	hourBuckets [24]int
 	hourIdx     int
 	lastHour    time.Time
 
-	// day buckets (last 30 days)
-	dayBuckets [30]int
-	dayIdx     int
-	lastDay    time.Time
-
-	// per-user tally (lifetime since startup; cleared on reset)
 	byUser map[int64]int
 
-	// per-endpoint tally
 	byEndpoint map[string]int
 
-	// errors (5xx) total
 	errorsTotal int
 }
 
-// NewRolling creates an in-memory rolling metrics tracker.
 func NewRolling() *Rolling {
 	now := time.Now()
 	return &Rolling{
+		now:        time.Now,
 		lastMinute: now.Truncate(time.Minute),
 		lastHour:   now.Truncate(time.Hour),
-		lastDay:    now.Truncate(24 * time.Hour),
 		byUser:     make(map[int64]int),
 		byEndpoint: make(map[string]int),
 	}
 }
 
-// Global is the package-level rolling metrics instance, initialized at server startup.
 var Global = NewRolling()
 
-// Record adds a request to the rolling counters.
 func (r *Rolling) Record(userID int64, endpoint string, status int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	now := time.Now()
+	now := r.now()
 	r.advance(now)
 
 	r.minuteBuckets[r.minuteIdx]++
 	r.hourBuckets[r.hourIdx]++
-	r.dayBuckets[r.dayIdx]++
 
 	if userID > 0 {
 		r.byUser[userID]++
@@ -78,10 +67,8 @@ func (r *Rolling) Record(userID int64, endpoint string, status int) {
 	}
 }
 
-// advance rolls forward the bucket cursors based on elapsed time, zeroing
-// out skipped buckets so stale data doesn't pollute the rolling window.
+// advance zeroes every bucket it skips, keeping stale data out of the window.
 func (r *Rolling) advance(now time.Time) {
-	// Minutes
 	currentMinute := now.Truncate(time.Minute)
 	minutesElapsed := int(currentMinute.Sub(r.lastMinute) / time.Minute)
 	if minutesElapsed > 0 {
@@ -111,42 +98,28 @@ func (r *Rolling) advance(now time.Time) {
 		}
 		r.lastHour = currentHour
 	}
-
-	currentDay := now.Truncate(24 * time.Hour)
-	daysElapsed := int(currentDay.Sub(r.lastDay) / (24 * time.Hour))
-	if daysElapsed > 0 {
-		for i := 0; i < daysElapsed && i < 30; i++ {
-			r.dayIdx = (r.dayIdx + 1) % 30
-			r.dayBuckets[r.dayIdx] = 0
-		}
-		if daysElapsed >= 30 {
-			for i := 0; i < 30; i++ {
-				r.dayBuckets[i] = 0
-			}
-		}
-		r.lastDay = currentDay
-	}
 }
 
-// Overview returns summary stats: requests in the last min/hour/day + error count.
-func (r *Rolling) Overview() map[string]interface{} {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	return map[string]interface{}{
-		"requestsPerMinute": sum(r.minuteBuckets[:]),
-		"requestsPerHour":   sum(r.hourBuckets[:]),
-		"requestsPerDay":    sum(r.dayBuckets[:]),
+// Overview advances the window first, so the numbers self-heal after an idle
+// period.
+func (r *Rolling) Overview() map[string]any {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.advance(r.now())
+	return map[string]any{
+		"requestsPerMinute": r.minuteBuckets[r.minuteIdx],
+		"requestsPerHour":   sum(r.minuteBuckets[:]),
+		"requestsPerDay":    sum(r.hourBuckets[:]),
 		"errorsTotal":       r.errorsTotal,
 	}
 }
 
-// ByEndpoint returns a sorted breakdown of request counts by endpoint pattern.
-func (r *Rolling) ByEndpoint() []map[string]interface{} {
+func (r *Rolling) ByEndpoint() []map[string]any {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	out := make([]map[string]interface{}, 0, len(r.byEndpoint))
+	out := make([]map[string]any, 0, len(r.byEndpoint))
 	for ep, count := range r.byEndpoint {
-		out = append(out, map[string]interface{}{
+		out = append(out, map[string]any{
 			"path":  ep,
 			"count": count,
 		})
@@ -157,8 +130,7 @@ func (r *Rolling) ByEndpoint() []map[string]interface{} {
 	return out
 }
 
-// TopConsumers returns the top N users by request count.
-func (r *Rolling) TopConsumers(n int) []map[string]interface{} {
+func (r *Rolling) TopConsumers(n int) []map[string]any {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	type entry struct {
@@ -173,9 +145,9 @@ func (r *Rolling) TopConsumers(n int) []map[string]interface{} {
 	if n > 0 && len(all) > n {
 		all = all[:n]
 	}
-	out := make([]map[string]interface{}, 0, len(all))
+	out := make([]map[string]any, 0, len(all))
 	for _, e := range all {
-		out = append(out, map[string]interface{}{
+		out = append(out, map[string]any{
 			"userId": e.userID,
 			"count":  e.count,
 		})
@@ -183,7 +155,6 @@ func (r *Rolling) TopConsumers(n int) []map[string]interface{} {
 	return out
 }
 
-// Errors returns the total error (5xx) count since startup.
 func (r *Rolling) Errors() int {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -212,8 +183,8 @@ func isFoundryAPIPath(path string) bool {
 }
 
 // Export returns a deep copy of the cumulative metrics state for persistence.
-// Rolling time-window buckets are intentionally excluded — they are real-time
-// gauges that reset on restart by design.
+// The copy leaves out the rolling time-window buckets on purpose. Those buckets
+// are real-time gauges, and a restart clears them by design.
 func (r *Rolling) Export() (byEndpoint map[string]int, byUser map[int64]int, errorsTotal int) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -228,8 +199,16 @@ func (r *Rolling) Export() (byEndpoint map[string]int, byUser map[int64]int, err
 	return ep, usr, r.errorsTotal
 }
 
+// ForgetUser removes the request count of one account. Call it when the
+// account is deleted. The next snapshot then has no entry for it.
+func (r *Rolling) ForgetUser(userID int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.byUser, userID)
+}
+
 // Import restores cumulative metrics state from a persisted snapshot.
-// Called once at startup before the server begins accepting requests.
+// Call it one time at startup, before the server accepts requests.
 func (r *Rolling) Import(byEndpoint map[string]int, byUser map[int64]int, errorsTotal int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

@@ -42,7 +42,7 @@
       }
     } else {
       if (password !== confirmPassword) {
-        message = 'Passwords do not match.';
+        message = 'The two passwords are not the same.';
         messageType = 'error';
         loading = false;
         return;
@@ -87,7 +87,7 @@
         autocomplete={mode === 'signup' ? 'new-password' : 'current-password'}
       />
       {#if mode === 'signup'}
-        <p class="form-hint">Min 8 characters, with uppercase, lowercase, and a number</p>
+        <p class="form-hint">Use at least 8 characters, with an uppercase letter, a lowercase letter, and a number.</p>
       {/if}
     </div>
 
@@ -107,7 +107,7 @@
 
     <button class="btn btn-primary" type="submit" disabled={loading}>
       {#if loading}
-        {mode === 'signin' ? 'Signing in...' : 'Creating account...'}
+        {mode === 'signin' ? 'Signing in…' : 'Creating account…'}
       {:else}
         {mode === 'signin' ? 'Sign In' : 'Sign Up'}
       {/if}
@@ -122,7 +122,7 @@
 
   <p class="mode-toggle">
     {#if mode === 'signin'}
-      Don't have an account? <button class="link-button" onclick={() => switchMode('signup')} type="button">Sign up</button>
+      No account yet? <button class="link-button" onclick={() => switchMode('signup')} type="button">Sign up</button>
     {:else}
       Already have an account? <button class="link-button" onclick={() => switchMode('signin')} type="button">Sign in</button>
     {/if}

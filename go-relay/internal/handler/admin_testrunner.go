@@ -26,19 +26,17 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// TestRunEvent is one item in the streaming output of a test run.
 type TestRunEvent struct {
-	Type      string    `json:"type"` // "stdout" | "stderr" | "result" | "complete" | "error"
+	Type      string    `json:"type"` // "stdout" | "stderr" | "error" | "complete"
 	Data      string    `json:"data"`
 	Timestamp time.Time `json:"timestamp"`
 }
 
-// TestRun captures the state and output of a single spawned process (test suite or doc generation).
 type TestRun struct {
 	ID         string
 	StartedAt  time.Time
 	FinishedAt time.Time
-	Status     string // "running" | "completed" | "failed" | "cancelled"
+	Status     string // "running" | "completed" | "failed"
 	Cmd        *exec.Cmd
 	cancel     context.CancelFunc
 
@@ -70,32 +68,8 @@ func (r *TestRun) finalize(status string) {
 	r.mu.Unlock()
 }
 
-// Snapshot returns a copy of all events accumulated so far.
-func (r *TestRun) Snapshot() []TestRunEvent {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	out := make([]TestRunEvent, len(r.events))
-	copy(out, r.events)
-	return out
-}
-
-// Subscribe registers a channel for new events. The channel is closed when the run finishes.
-func (r *TestRun) Subscribe() chan TestRunEvent {
-	ch := make(chan TestRunEvent, 64)
-	r.mu.Lock()
-	if r.Status == "running" {
-		r.subs = append(r.subs, ch)
-	} else {
-		// already finished — close immediately so caller doesn't block
-		close(ch)
-	}
-	r.mu.Unlock()
-	return ch
-}
-
-// SnapshotAndSubscribe atomically returns all accumulated events and registers
-// a subscription channel. This prevents the race between snapshot and subscribe
-// where events appended in the gap (including the complete event) would be lost.
+// SnapshotAndSubscribe closes the snapshot/subscribe race, which would otherwise
+// drop events appended in the gap, the complete event included.
 func (r *TestRun) SnapshotAndSubscribe() ([]TestRunEvent, chan TestRunEvent) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -105,22 +79,36 @@ func (r *TestRun) SnapshotAndSubscribe() ([]TestRunEvent, chan TestRunEvent) {
 	if r.Status == "running" {
 		r.subs = append(r.subs, ch)
 	} else {
-		// Already finished — snapshot has everything; close channel immediately.
 		close(ch)
 	}
 	return events, ch
 }
 
-// testRunRegistry holds all active and recent process runs.
 var testRunRegistry = struct {
 	mu   sync.Mutex
 	runs map[string]*TestRun
 }{runs: make(map[string]*TestRun)}
 
-// operationMutex ensures only one operation (test run or doc generation) runs at a time.
+// Only one test run or doc generation at a time.
 var operationMutex sync.Mutex
 
-// staticEnvKeys is the non-version-specific portion of the .env.test whitelist.
+// envSecretKeys never leave the relay in plaintext. GET /env sends the mask for
+// them, and POST /env reads the mask back as "leave this one alone".
+var envSecretKeys = map[string]bool{
+	"TEST_API_KEY":        true,
+	"FOUNDRY_PASSWORD":    true,
+	"TEST_USER_PASSWORD":  true,
+	"TEST_ADMIN_PASSWORD": true,
+}
+
+const envSecretMask = "********"
+
+// testRunnerEnabled gates the two routes that start a process. By default an
+// admin session cannot execute commands on the host.
+func testRunnerEnabled() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("ADMIN_ENABLE_TEST_RUNNER")), "true")
+}
+
 var staticEnvKeys = []string{
 	"TEST_BASE_URL",
 	"TEST_API_KEY",
@@ -137,9 +125,8 @@ var staticEnvKeys = []string{
 	"CAPTURE_BROWSER_CONSOLE",
 }
 
-// expandedEnvKeys returns the full whitelist for the given TEST_FOUNDRY_VERSIONS value.
-// For each version token (e.g. "12", "13", "14") it appends the four per-version
-// variables: FOUNDRY_V{N}_URL, FOUNDRY_V{N}_WORLD, TEST_CLIENT_ID_V{N}, TEST_PLAYER_USER_ID_V{N}.
+// expandedEnvKeys adds the four per-version variables for each version token in
+// TEST_FOUNDRY_VERSIONS.
 func expandedEnvKeys(testFoundryVersions string) []string {
 	keys := make([]string, len(staticEnvKeys))
 	copy(keys, staticEnvKeys)
@@ -158,12 +145,12 @@ func expandedEnvKeys(testFoundryVersions string) []string {
 	return keys
 }
 
-// versionKeyRE matches any version-specific env key (FOUNDRY_V12_URL, TEST_CLIENT_ID_V13, etc.)
-// and captures the version number.
+var envVersionRE = regexp.MustCompile(`^\d+$`)
+
 var versionKeyRE = regexp.MustCompile(`^(?:FOUNDRY_V(\d+)_(?:URL|WORLD)|TEST_(?:CLIENT_ID|PLAYER_USER_ID)_V(\d+))$`)
 
-// versionsInFile returns all version numbers (e.g. "12", "13") referenced by any
-// version-specific key present in parsed, regardless of TEST_FOUNDRY_VERSIONS.
+// versionsInFile ignores TEST_FOUNDRY_VERSIONS and reports every version any key
+// in the file mentions.
 func versionsInFile(parsed map[string]string) []string {
 	seen := map[string]bool{}
 	for key := range parsed {
@@ -185,13 +172,14 @@ func versionsInFile(parsed map[string]string) []string {
 	return versions
 }
 
-// AdminTestRunnerRouter exposes endpoints to trigger, stream, and cancel process runs,
-// serve the HTML test report, and read/write .env.test.
 func AdminTestRunnerRouter(db *database.DB, cfg *config.Config) chi.Router {
 	r := chi.NewRouter()
 
-	// POST /admin/api/tests/run — start the full integration test suite
 	r.Post("/run", func(w http.ResponseWriter, req *http.Request) {
+		if !testRunnerEnabled() {
+			helpers.WriteError(w, http.StatusForbidden, "The test runner is off. Set ADMIN_ENABLE_TEST_RUNNER=true to turn it on.")
+			return
+		}
 		if !operationMutex.TryLock() {
 			helpers.WriteError(w, http.StatusConflict, "An operation is already in progress")
 			return
@@ -207,14 +195,17 @@ func AdminTestRunnerRouter(db *database.DB, cfg *config.Config) chi.Router {
 		go func(r *TestRun) { <-waitForRunComplete(r); operationMutex.Unlock() }(run)
 
 		auditAdmin(req, db, "tests.run", "test_run", run.ID, "full")
-		helpers.WriteJSON(w, http.StatusAccepted, map[string]interface{}{
+		helpers.WriteJSON(w, http.StatusAccepted, map[string]any{
 			"runId":  run.ID,
 			"status": run.Status,
 		})
 	})
 
-	// POST /admin/api/tests/docs/run — regenerate documentation (pnpm run docs:full)
 	r.Post("/docs/run", func(w http.ResponseWriter, req *http.Request) {
+		if !testRunnerEnabled() {
+			helpers.WriteError(w, http.StatusForbidden, "The test runner is off. Set ADMIN_ENABLE_TEST_RUNNER=true to turn it on.")
+			return
+		}
 		if !operationMutex.TryLock() {
 			helpers.WriteError(w, http.StatusConflict, "An operation is already in progress")
 			return
@@ -230,19 +221,18 @@ func AdminTestRunnerRouter(db *database.DB, cfg *config.Config) chi.Router {
 		go func(r *TestRun) { <-waitForRunComplete(r); operationMutex.Unlock() }(run)
 
 		auditAdmin(req, db, "tests.docs", "docs_run", run.ID, "full")
-		helpers.WriteJSON(w, http.StatusAccepted, map[string]interface{}{
+		helpers.WriteJSON(w, http.StatusAccepted, map[string]any{
 			"runId":  run.ID,
 			"status": run.Status,
 		})
 	})
 
-	// GET /admin/api/tests/runs — list recent runs
 	r.Get("/runs", func(w http.ResponseWriter, req *http.Request) {
 		testRunRegistry.mu.Lock()
 		defer testRunRegistry.mu.Unlock()
-		out := make([]map[string]interface{}, 0, len(testRunRegistry.runs))
+		out := make([]map[string]any, 0, len(testRunRegistry.runs))
 		for _, run := range testRunRegistry.runs {
-			out = append(out, map[string]interface{}{
+			out = append(out, map[string]any{
 				"id":         run.ID,
 				"status":     run.Status,
 				"startedAt":  run.StartedAt,
@@ -252,10 +242,9 @@ func AdminTestRunnerRouter(db *database.DB, cfg *config.Config) chi.Router {
 		sort.Slice(out, func(i, j int) bool {
 			return out[i]["startedAt"].(time.Time).After(out[j]["startedAt"].(time.Time))
 		})
-		helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{"runs": out})
+		helpers.WriteJSON(w, http.StatusOK, map[string]any{"runs": out})
 	})
 
-	// GET /admin/api/tests/run/{id}/stream — SSE stream of run output
 	r.Get("/run/{id}/stream", func(w http.ResponseWriter, req *http.Request) {
 		id := chi.URLParam(req, "id")
 		testRunRegistry.mu.Lock()
@@ -275,11 +264,9 @@ func AdminTestRunnerRouter(db *database.DB, cfg *config.Config) chi.Router {
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("Connection", "keep-alive")
 
-		// Atomic snapshot + subscribe — no events can be missed in the gap.
 		events, ch := run.SnapshotAndSubscribe()
 
-		// On EventSource reconnect the browser sends Last-Event-ID; skip events
-		// the client already received to avoid duplicate terminal lines.
+		// Skip what a reconnecting EventSource already saw, per Last-Event-ID.
 		startFrom := 0
 		if lastID := req.Header.Get("Last-Event-ID"); lastID != "" {
 			if n, err := strconv.Atoi(lastID); err == nil && n >= 0 {
@@ -291,7 +278,6 @@ func AdminTestRunnerRouter(db *database.DB, cfg *config.Config) chi.Router {
 		}
 		flusher.Flush()
 
-		// Stream new events; return immediately if the client disconnects.
 		ctx := req.Context()
 		baseIdx := len(events)
 		for i := 0; ; i++ {
@@ -308,8 +294,6 @@ func AdminTestRunnerRouter(db *database.DB, cfg *config.Config) chi.Router {
 		}
 	})
 
-
-	// POST /admin/api/tests/run/{id}/cancel
 	r.Post("/run/{id}/cancel", func(w http.ResponseWriter, req *http.Request) {
 		id := chi.URLParam(req, "id")
 		testRunRegistry.mu.Lock()
@@ -336,10 +320,8 @@ func AdminTestRunnerRouter(db *database.DB, cfg *config.Config) chi.Router {
 		helpers.WriteJSON(w, http.StatusOK, map[string]string{"message": "Cancellation requested"})
 	})
 
-	// GET /admin/api/tests/env — return curated .env.test values.
-	// Returns static keys + version-specific keys for ALL versions referenced in
-	// the file (not just those listed in TEST_FOUNDRY_VERSIONS), so the frontend
-	// can pre-populate fields when the user adds a previously-configured version.
+	// Covers every version the file mentions, not only those in
+	// TEST_FOUNDRY_VERSIONS, so the UI can pre-populate a re-added version.
 	r.Get("/env", func(w http.ResponseWriter, req *http.Request) {
 		root, err := projectRoot()
 		if err != nil {
@@ -348,11 +330,8 @@ func AdminTestRunnerRouter(db *database.DB, cfg *config.Config) chi.Router {
 		}
 		parsed := parseDotEnv(filepath.Join(root, ".env.test"))
 
-		// Start with static keys + keys for the currently configured versions.
 		keys := expandedEnvKeys(parsed["TEST_FOUNDRY_VERSIONS"])
 
-		// Also include version-specific keys for any other version found in the file
-		// (e.g. a version was removed from TEST_FOUNDRY_VERSIONS but its URL keys remain).
 		keySet := make(map[string]bool, len(keys))
 		for _, k := range keys {
 			keySet[k] = true
@@ -373,25 +352,45 @@ func AdminTestRunnerRouter(db *database.DB, cfg *config.Config) chi.Router {
 
 		result := make(map[string]string, len(keys))
 		for _, key := range keys {
+			if envSecretKeys[key] && parsed[key] != "" {
+				result[key] = envSecretMask
+				continue
+			}
 			result[key] = parsed[key]
 		}
 		helpers.WriteJSON(w, http.StatusOK, result)
 	})
 
-	// POST /admin/api/tests/env — update curated .env.test values
 	r.Post("/env", func(w http.ResponseWriter, req *http.Request) {
 		var body map[string]string
 		if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
 			helpers.WriteError(w, http.StatusBadRequest, "Invalid JSON")
 			return
 		}
-		// Whitelist: only write keys in the expanded set (static + version-specific)
+		// A version token becomes part of a key name, thus it must be a number.
+		for _, v := range strings.Split(body["TEST_FOUNDRY_VERSIONS"], ",") {
+			if v = strings.TrimSpace(v); v != "" && !envVersionRE.MatchString(v) {
+				helpers.WriteError(w, http.StatusBadRequest, "TEST_FOUNDRY_VERSIONS must be a list of version numbers with commas between them, for example 13,14.")
+				return
+			}
+		}
 		keys := expandedEnvKeys(body["TEST_FOUNDRY_VERSIONS"])
 		updates := make(map[string]string)
 		for _, key := range keys {
-			if val, ok := body[key]; ok {
-				updates[key] = val
+			val, ok := body[key]
+			if !ok {
+				continue
 			}
+			// A line break in a value adds a line to the file, with any key.
+			if strings.ContainsAny(val, "\r\n\x00") {
+				helpers.WriteError(w, http.StatusBadRequest, "The value of "+key+" must not contain a line break.")
+				return
+			}
+			// The mask is what GET sent, thus it means "keep the stored value".
+			if envSecretKeys[key] && val == envSecretMask {
+				continue
+			}
+			updates[key] = val
 		}
 		root, err := projectRoot()
 		if err != nil {
@@ -409,19 +408,16 @@ func AdminTestRunnerRouter(db *database.DB, cfg *config.Config) chi.Router {
 	return r
 }
 
-func writeSSE(w http.ResponseWriter, ev TestRunEvent) {
-	data, _ := json.Marshal(ev)
-	fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev.Type, data)
-}
-
 func writeSSEWithID(w http.ResponseWriter, ev TestRunEvent, id int) {
 	data, _ := json.Marshal(ev)
 	fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", id, ev.Type, data)
 }
 
-// TestReportHandler serves the last generated HTML test report.
-// Intentionally unauthenticated — the report contains no secrets, and the
-// /admin prefix is already behind the IP allowlist at the server level.
+// TestReportHandler serves the HTML report of the last test run. The report is
+// built with includeFailureMsg and includeConsoleLog, so a failure can embed a
+// response body with a key, a connection token or a one-time code in it. The
+// route therefore sits behind the admin JWT, and not behind the IP allowlist
+// alone, which is empty unless the operator sets ADMIN_ALLOWED_IPS.
 func TestReportHandler(w http.ResponseWriter, r *http.Request) {
 	root, err := projectRoot()
 	if err != nil {
@@ -431,7 +427,7 @@ func TestReportHandler(w http.ResponseWriter, r *http.Request) {
 	reportPath := filepath.Join(root, "test-results", "test-report.html")
 	data, err := os.ReadFile(reportPath)
 	if err != nil {
-		helpers.WriteError(w, http.StatusNotFound, "No test report found — run the test suite first")
+		helpers.WriteError(w, http.StatusNotFound, "No test report found. Run the test suite first")
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -439,9 +435,8 @@ func TestReportHandler(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
-// projectRoot returns the monorepo root (the directory that contains tests/).
-// When the server runs from go-relay/, the root is the parent directory.
-// PROJECT_ROOT env var overrides auto-detection (useful in Docker).
+// projectRoot finds the directory holding tests/. PROJECT_ROOT overrides the
+// auto-detection, which Docker needs.
 func projectRoot() (string, error) {
 	if root := os.Getenv("PROJECT_ROOT"); root != "" {
 		return root, nil
@@ -457,8 +452,7 @@ func projectRoot() (string, error) {
 	return "", fmt.Errorf("cannot locate project root from %s", cwd)
 }
 
-// launchProcess spawns cmd with the given args, wires up stdout/stderr streaming,
-// registers the run in testRunRegistry, and returns immediately.
+// launchProcess returns immediately; output streams into testRunRegistry.
 func launchProcess(cmd string, args ...string) (*TestRun, error) {
 	id := uuid.New().String()
 
@@ -519,14 +513,12 @@ func launchProcess(cmd string, args ...string) (*TestRun, error) {
 	return run, nil
 }
 
-// startTestRun runs the full integration test suite via `pnpm run test`.
-// pnpm run test invokes scripts/runTestsInOrder.ts which builds the ordered file
-// list from TEST_ORDER and passes --testSequencer for correct lifecycle ordering.
+// startTestRun shells out to `pnpm run test`, which orders the files from
+// TEST_ORDER and passes --testSequencer for correct lifecycle ordering.
 func startTestRun() (*TestRun, error) {
 	return launchProcess("pnpm", "run", "test")
 }
 
-// startDocsRun regenerates the documentation via `pnpm run docs:full`.
 func startDocsRun() (*TestRun, error) {
 	return launchProcess("pnpm", "run", "docs:full")
 }
@@ -549,7 +541,6 @@ type readerWrap struct {
 
 func (rw readerWrap) Read(p []byte) (int, error) { return rw.r.Read(p) }
 
-// waitForRunComplete returns a channel that closes when the run reaches a terminal state.
 func waitForRunComplete(run *TestRun) <-chan struct{} {
 	done := make(chan struct{})
 	go func() {
@@ -568,9 +559,7 @@ func waitForRunComplete(run *TestRun) <-chan struct{} {
 	return done
 }
 
-// parseDotEnv reads a dotenv file and returns a map of key→value pairs.
-// Blank lines and lines starting with # are ignored. Values may be quoted.
-// Returns an empty map (not an error) if the file does not exist.
+// parseDotEnv returns an empty map, not an error, when the file is absent.
 func parseDotEnv(path string) map[string]string {
 	result := map[string]string{}
 	data, err := os.ReadFile(path)
@@ -589,7 +578,6 @@ func parseDotEnv(path string) map[string]string {
 		}
 		key := strings.TrimSpace(line[:idx])
 		val := strings.TrimSpace(line[idx+1:])
-		// Strip surrounding single or double quotes
 		if len(val) >= 2 &&
 			((val[0] == '"' && val[len(val)-1] == '"') ||
 				(val[0] == '\'' && val[len(val)-1] == '\'')) {
@@ -600,12 +588,9 @@ func parseDotEnv(path string) map[string]string {
 	return result
 }
 
-// writeDotEnvKeys updates specific key=value pairs in a dotenv file, preserving
-// all other lines (comments, blank lines, unrelated keys). Keys not already
-// present as uncommented lines are appended at the end of the file in the
-// order given by orderedKeys.
+// writeDotEnvKeys preserves every other line, and appends a key not already
+// present as an uncommented line in orderedKeys order.
 func writeDotEnvKeys(path string, orderedKeys []string, updates map[string]string) error {
-	// Read existing content, or start empty
 	var lines []string
 	if data, err := os.ReadFile(path); err == nil {
 		scanner := bufio.NewScanner(bytes.NewReader(data))
@@ -616,7 +601,6 @@ func writeDotEnvKeys(path string, orderedKeys []string, updates map[string]strin
 
 	written := map[string]bool{}
 
-	// Update in-place: find non-commented KEY=... lines and replace the value
 	for i, line := range lines {
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "#") {
@@ -633,7 +617,6 @@ func writeDotEnvKeys(path string, orderedKeys []string, updates map[string]strin
 		}
 	}
 
-	// Append any keys that weren't found in the existing file
 	var toAppend []string
 	for _, key := range orderedKeys { // iterate in stable order
 		if updates[key] != "" || written[key] {
@@ -654,7 +637,6 @@ func writeDotEnvKeys(path string, orderedKeys []string, updates map[string]strin
 		content += "\n"
 	}
 
-	// Atomic write via temp file + rename
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, []byte(content), 0644); err != nil {
 		return err

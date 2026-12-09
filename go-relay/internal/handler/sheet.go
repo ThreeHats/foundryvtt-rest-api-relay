@@ -7,8 +7,19 @@ import (
 	"time"
 
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/handler/helpers"
+	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/model"
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/ws"
 )
+
+// stampScopes puts the scope list of the authenticated key on a message that
+// does not go through CreateAPIRoute.
+func stampScopes(payload map[string]any, r *http.Request) {
+	reqCtx := helpers.GetRequestContext(r)
+	if reqCtx == nil || reqCtx.ScopedKey == nil {
+		return
+	}
+	model.StampScopes(payload, reqCtx.ScopedKey.Scopes)
+}
 
 // Get actor sheet as screenshot image
 //
@@ -16,17 +27,16 @@ import (
 // Works on both Foundry v12 and v13+.
 // @tag Sheet
 // @param {string} uuid [query] The UUID of the entity to screenshot
-// @param {boolean} selected [query] Whether to screenshot the selected entity's sheet
-// @param {boolean} actor [query] Whether to use the selected token's actor if selected is true
+// @param {boolean} selected [query] Whether to screenshot the sheet of the selected entity
+// @param {boolean} actor [query] Whether to use the actor of the selected token when selected is true
 // @param {string} clientId [query] Client ID for the Foundry world
 // @param {string} format [query] Image format: png or jpeg (default: png)
 // @param {number} quality [query] Image quality 0-1 for JPEG (default: 0.9)
 // @param {number} scale [query] Capture scale factor (default: 1)
-// @param {string} userId [query] Foundry user ID or username to scope permissions (omit for GM-level access)
+// @param {string} userId [query] Foundry user ID or username to scope permissions (omit for GM-level access). A key that is bound to a Foundry user always reads as that user
 // @returns The sheet screenshot as an image
 func sheetHandler(mgr *ws.ClientManager, pending *ws.PendingRequests) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		reqCtx := helpers.GetRequestContext(r)
 		query := r.URL.Query()
 		uuid := query.Get("uuid")
 		selectedStr := query.Get("selected")
@@ -52,40 +62,40 @@ func sheetHandler(mgr *ws.ClientManager, pending *ws.PendingRequests) http.Handl
 			}
 		}
 
-		clientID := query.Get("clientId")
-		if reqCtx != nil && reqCtx.ScopedKey != nil && reqCtx.ScopedKey.ScopedClientID != "" {
-			clientID = reqCtx.ScopedKey.ScopedClientID
-		}
-		if clientID == "" && reqCtx != nil {
-			clients := mgr.GetConnectedClients(reqCtx.MasterAPIKey)
-			if len(clients) == 1 {
-				clientID = clients[0]
-			}
-		}
-		if clientID == "" {
-			helpers.WriteError(w, http.StatusBadRequest, "'clientId' is required")
+		clientID, ok := helpers.ResolveClientID(w, r, mgr, query.Get("clientId"))
+		if !ok {
 			return
 		}
-		client := mgr.GetClient(clientID)
-		if client == nil {
-			helpers.WriteError(w, http.StatusNotFound, "Invalid client ID")
+		setAudit(r, clientID, "sheet-screenshot")
+
+		// A user-bound key reads the sheet through the permissions of that user.
+		// The binding overrides the userId of the caller: the module runs a
+		// request with no userId at GM level.
+		userID, _ := helpers.ApplyUserBinding(r, clientID, query.Get("userId"))
+
+		client, ok := connectedClientOfCaller(w, r, mgr, clientID)
+		if !ok {
 			return
 		}
 
-		requestID := fmt.Sprintf("sheet-screenshot_%d", time.Now().UnixMilli())
+		requestID := ws.NewRequestID("sheet-screenshot")
 		responseCh := make(chan *ws.WSResponse, 1)
-		pending.Store(requestID, &ws.PendingRequest{ResponseCh: responseCh, Type: "sheet-screenshot", ClientID: clientID, Format: format, Timestamp: time.Now()})
+		if !pending.Store(requestID, &ws.PendingRequest{ResponseCh: responseCh, Type: "sheet-screenshot", ClientID: clientID, Format: format, Timestamp: time.Now()}) {
+			helpers.WriteError(w, http.StatusInternalServerError, "Internal error: request ID collision")
+			return
+		}
 
-		payload := map[string]interface{}{"type": "sheet-screenshot", "requestId": requestID, "uuid": uuid, "format": format, "quality": quality, "scale": scale, "data": map[string]interface{}{}}
+		payload := map[string]any{"type": "sheet-screenshot", "requestId": requestID, "uuid": uuid, "format": format, "quality": quality, "scale": scale, "data": map[string]any{}}
 		if selectedStr != "" {
 			payload["selected"] = selectedStr == "true"
 		}
 		if query.Get("actor") != "" {
 			payload["actor"] = query.Get("actor") == "true"
 		}
-		if userId := query.Get("userId"); userId != "" {
-			payload["userId"] = userId
+		if userID != "" {
+			payload["userId"] = userID
 		}
+		stampScopes(payload, r)
 
 		if !client.Send(payload) {
 			pending.Delete(requestID)

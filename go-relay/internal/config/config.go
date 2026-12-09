@@ -4,48 +4,62 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/urlguard"
+	"github.com/rs/zerolog/log"
 )
 
-// Config holds all application configuration loaded from environment variables.
 type Config struct {
-	// Core
 	Port   int
 	Env    string // "development" or "production"
 	DBType string // "sqlite", "postgres"
 	DBUrl  string
 
-	// Redis
+	// Per-process random id on /api/health, so a relay can recognize itself when
+	// probing a URL. The headless launcher checks a world's paired relay URL.
+	BootID string
+
 	RedisURL     string
 	RedisEnabled bool
 
-	// Auth
 	AdminEmail               string
 	AdminPassword            string
 	CredentialsEncryptionKey string
 	DisableRegistration      bool
 
-	// Limits
+	// Hostnames, IPs and CIDRs that user-supplied Foundry URLs may reach even in
+	// private address space; "*" disables the check, for a LAN self-hoster.
+	FoundryURLAllowlist urlguard.Allowlist
+	// The same, for webhook destinations. Separate, so a LAN Foundry exception
+	// does not also open webhook deliveries to that LAN.
+	//
+	// Both lists ADD exceptions. Neither confines the relay to the hosts it names:
+	// a public destination stays permitted either way.
+	WebhookURLAllowlist urlguard.Allowlist
+	// Adds the RFC 1918 LAN ranges to the SSRF deny list. Off by default: a
+	// Foundry on the same LAN is the normal self-hosted case.
+	SSRFDenyPrivateRanges bool
+
 	MonthlyRequestLimit          int
 	AllowHeadless                bool
-	MaxHeadlessSessions          int
+	MaxHeadlessSessions          int // env: MAX_HEADLESS_SESSIONS, the limit per account. Default 0, which means no limit. Users.maxHeadlessSessions overrides it for one account
 	MaxInteractiveSessionsPerKey int
-	HeadlessInactiveTimeoutSecs  int // env: HEADLESS_SESSION_TIMEOUT (alias: HEADLESS_INACTIVE_TIMEOUT), default 600; 0 = never time out
-	MaxJSONBodySizeMB            int // env: MAX_JSON_BODY_SIZE_MB, default 250
-	MaxUploadSizeMB              int // env: MAX_UPLOAD_SIZE_MB, default 250
+	HeadlessInactiveTimeoutSecs  int // env: HEADLESS_SESSION_TIMEOUT (alias: HEADLESS_INACTIVE_TIMEOUT), default 600. 0 means never time out
+	MaxJSONBodySizeMB            int // env: MAX_JSON_BODY_SIZE_MB, default 250, the limit of each route in 3.x. The body cap of every route but /upload and /batch. 0 means no limit
+	MaxUploadSizeMB              int // env: MAX_UPLOAD_SIZE_MB, default 500. The body cap of POST /upload. 0 means no limit. POST /batch gets the smaller of it and 250, and 250 with no limit
+	MaxModuleMessageMB           int // env: MAX_MODULE_MESSAGE_MB, default 512. The largest WebSocket message that a Foundry module can send. 0 means no limit
 
-	// Cache
 	AuthCacheTTLSeconds int
 
-	// WebSocket
 	WSPingIntervalMs        int
 	ClientCleanupIntervalMs int
 
-	// Email
 	SMTPHost   string
 	SMTPPort   int
 	SMTPUser   string
@@ -53,19 +67,28 @@ type Config struct {
 	SMTPFrom   string
 	SMTPSecure bool
 
-	// Stripe
 	StripeSecretKey     string
 	StripeWebhookSecret string
 	StripePriceID       string
 	StripePortalURL     string
 	FrontendURL         string
 
-	// Infrastructure
 	FlyAllocID      string
 	FlyInternalPort string
 	AppName         string
+	// Identifies THIS process among instances sharing a Redis: FLY_ALLOC_ID on
+	// Fly.io, random elsewhere, because FlyAllocID falls back to "local" on every
+	// replica and a shared value makes each drop every peer broadcast as its own
+	// echo. Not a routing address: use InstanceID for that.
+	NodeID string
+	// Set when FLY_ALLOC_ID is set. The client IP then comes from Fly-Client-IP
+	// only, and TrustProxy has no effect.
+	OnFly bool
+	// Enables middleware.TrustedProxyIP on a self-hosted relay. Safe ONLY behind
+	// one proxy that sets the forwarded headers on each request: if not, a client
+	// can spoof its IP past the admin allowlist and every per-IP rate limit.
+	TrustProxy bool
 
-	// Browser/Logging
 	ChromePath              string
 	LogLevel                string
 	CaptureBrowserConsole   string
@@ -78,27 +101,26 @@ type Config struct {
 	ChromeEnableSHM         bool   // allow Chrome to use /dev/shm (needs ≥256MB shm)
 	ChromeGPUMode           string // rendering backend: auto|gpu|xvfb|swiftshader|nvidia
 
-	// Admin dashboard
 	AdminJWTSecret             string
-	AdminAllowedIPs            string // comma-separated CIDRs/IPs; empty = allow all
+	AdminAllowedIPs            string // comma-separated CIDRs and IPs. Empty means allow all
 	AdminInternalPort          int    // if >0, serve admin on this internal port (Fly private network)
 	AdminSessionMaxHours       int
 	AdminAuditLogRetentionDays int
-	AdminSecureCookies         bool   // env: ADMIN_SECURE_COOKIES; enables Secure flag + __Host- prefix (requires HTTPS)
+	AdminSecureCookies         bool // env: ADMIN_SECURE_COOKIES. It adds the Secure flag and the __Host- prefix, which need HTTPS
 
-	// Log retention (days)
 	ConnectionLogRetentionDays    int // env: CONNECTION_LOG_RETENTION_DAYS, default 90
 	RemoteRequestLogRetentionDays int // env: REMOTE_REQUEST_LOG_RETENTION_DAYS, default 30
 	ModuleEventLogRetentionDays   int // env: MODULE_EVENT_LOG_RETENTION_DAYS, default 7
+	ApiAuditLogMaxRows            int // env: AUDIT_LOG_MAX_ROWS, default 50000 (cap for the API-call audit log)
 }
 
-// Load reads configuration from environment variables with sensible defaults.
 func Load() *Config {
 	cfg := &Config{
 		Port:   getEnvInt("PORT", 3010),
 		Env:    getEnv("APP_ENV", getEnv("NODE_ENV", "development")),
 		DBType: getEnv("DB_TYPE", "sqlite"),
 		DBUrl:  getEnv("DATABASE_URL", ""),
+		BootID: newBootID(),
 
 		RedisURL:     getEnv("REDIS_URL", ""),
 		RedisEnabled: getEnvBool("REDIS_ENABLED", true),
@@ -108,13 +130,19 @@ func Load() *Config {
 		CredentialsEncryptionKey: getEnv("CREDENTIALS_ENCRYPTION_KEY", ""),
 		DisableRegistration:      getEnvBool("DISABLE_REGISTRATION", false),
 
+		FoundryURLAllowlist: urlguard.ParseAllowlistFor(getEnv("FOUNDRY_URL_ALLOWLIST", ""), "Foundry URL", "FOUNDRY_URL_ALLOWLIST"),
+		WebhookURLAllowlist: urlguard.ParseAllowlistFor(getEnv("WEBHOOK_URL_ALLOWLIST", ""), "webhook URL", "WEBHOOK_URL_ALLOWLIST"),
+
+		SSRFDenyPrivateRanges: getEnvBool("SSRF_DENY_PRIVATE_RANGES", false),
+
 		MonthlyRequestLimit:          getEnvIntWithFallback("MONTHLY_REQUEST_LIMIT", "FREE_API_REQUESTS_LIMIT", 0),
 		AllowHeadless:                getEnvBool("ALLOW_HEADLESS", true),
 		MaxHeadlessSessions:          getEnvInt("MAX_HEADLESS_SESSIONS", 0),
 		MaxInteractiveSessionsPerKey: getEnvInt("MAX_INTERACTIVE_SESSIONS_PER_KEY", 3),
 		HeadlessInactiveTimeoutSecs:  getEnvIntWithFallback("HEADLESS_SESSION_TIMEOUT", "HEADLESS_INACTIVE_TIMEOUT", 600),
-		MaxJSONBodySizeMB:            getEnvInt("MAX_JSON_BODY_SIZE_MB", 250),
-		MaxUploadSizeMB:              getEnvInt("MAX_UPLOAD_SIZE_MB", 250),
+		MaxJSONBodySizeMB:            bodyLimitMB("MAX_JSON_BODY_SIZE_MB", 250),
+		MaxUploadSizeMB:              bodyLimitMB("MAX_UPLOAD_SIZE_MB", 500),
+		MaxModuleMessageMB:           getEnvInt("MAX_MODULE_MESSAGE_MB", 512),
 
 		AuthCacheTTLSeconds: getEnvInt("AUTH_CACHE_TTL_SECONDS", 30),
 
@@ -132,11 +160,13 @@ func Load() *Config {
 		StripeWebhookSecret: getEnv("STRIPE_WEBHOOK_SECRET", ""),
 		StripePriceID:       getEnv("STRIPE_PRICE_ID", ""),
 		StripePortalURL:     getEnv("STRIPE_PORTAL_URL", ""),
-		FrontendURL:         getEnv("FRONTEND_URL", "https://foundryrestapi.com"),
+		FrontendURL:         getEnv("FRONTEND_URL", DefaultFrontendURL),
 
 		FlyAllocID:      getEnv("FLY_ALLOC_ID", "local"),
 		FlyInternalPort: getEnv("FLY_INTERNAL_PORT", "3010"),
-		// APP_NAME overrides FLY_APP_NAME; Fly.io sets FLY_APP_NAME automatically.
+		NodeID:          newNodeID(),
+		OnFly:           getEnv("FLY_ALLOC_ID", "") != "",
+		TrustProxy:      getEnvBool("TRUST_PROXY", false),
 		AppName: func() string {
 			if v := getEnv("APP_NAME", ""); v != "" {
 				return v
@@ -165,35 +195,36 @@ func Load() *Config {
 		ConnectionLogRetentionDays:    getEnvInt("CONNECTION_LOG_RETENTION_DAYS", 90),
 		RemoteRequestLogRetentionDays: getEnvInt("REMOTE_REQUEST_LOG_RETENTION_DAYS", 30),
 		ModuleEventLogRetentionDays:   getEnvInt("MODULE_EVENT_LOG_RETENTION_DAYS", 7),
+		ApiAuditLogMaxRows:            getEnvInt("AUDIT_LOG_MAX_ROWS", 50000),
 	}
 
-	// Resolve DataDir to an absolute path so it's consistent regardless of CWD.
-	// Default is "../data" so that when the server runs from go-relay/ the data
-	// directory is at the project root. Docker sets DATA_DIR=/app/data explicitly.
+	// Absolute, so it survives any working directory. "../data" puts it at the
+	// project root when the server runs from go-relay/.
 	dataDir, _ := filepath.Abs(getEnv("DATA_DIR", "../data"))
 	cfg.DataDir = dataDir
 
-	// Disable Redis for local database modes
 	if cfg.DBType == "sqlite" {
 		cfg.RedisEnabled = false
 	}
 
+	// The guard is package state, thus it must learn the switch here.
+	urlguard.SetDenyPrivateRanges(cfg.SSRFDenyPrivateRanges)
+
 	return cfg
 }
 
-// SecretsResult reports which secrets were auto-generated on this startup.
 type SecretsResult struct {
 	GeneratedEncryptionKey bool
 	GeneratedJWTSecret     bool
 	SecretsFilePath        string
 }
 
-// EnsureSecrets guarantees CREDENTIALS_ENCRYPTION_KEY and ADMIN_JWT_SECRET are set.
-// Priority: environment variable > persisted file > auto-generated.
+// EnsureSecrets resolves CREDENTIALS_ENCRYPTION_KEY and ADMIN_JWT_SECRET, in
+// order: environment variable, persisted file, generated. A generated key goes
+// to <dataDir>/.secrets.env (0600) so it survives a restart.
 //
-// Auto-generated keys are written to <dataDir>/.secrets.env (mode 0600) so they
-// survive container restarts. CREDENTIALS_ENCRYPTION_KEY must remain stable —
-// rotating it makes all stored Foundry credentials permanently unreadable.
+// CREDENTIALS_ENCRYPTION_KEY must stay stable: rotating it makes every stored
+// Foundry credential permanently unreadable.
 func (c *Config) EnsureSecrets(dataDir string) (*SecretsResult, error) {
 	secretsFile := filepath.Join(dataDir, ".secrets.env")
 	result := &SecretsResult{SecretsFilePath: secretsFile}
@@ -296,11 +327,10 @@ func generateBase64Key(n int) (string, error) {
 	return base64.StdEncoding.EncodeToString(b), nil
 }
 
-// configForLog is an alias used to print Config without triggering the String() method recursively.
+// An alias, so String() does not recurse.
 type configForLog Config
 
-// String returns a safe representation of the config with secrets redacted.
-// This prevents accidental secret exposure in logs or debug output.
+// String redacts the secrets, so a log line cannot leak them.
 func (c Config) String() string {
 	redact := func(s string) string {
 		if s == "" {
@@ -317,14 +347,61 @@ func (c Config) String() string {
 	return fmt.Sprintf("%+v", configForLog(c))
 }
 
-// IsProduction returns true if running in production.
+// Validate reports a configuration that the relay must not start with.
+func (c *Config) Validate() error {
+	// With no secret, the webhook route cannot check a signature, thus no
+	// Stripe event could ever apply.
+	if c.StripeSecretKey != "" && c.StripeWebhookSecret == "" {
+		return errors.New("STRIPE_WEBHOOK_SECRET is empty, but STRIPE_SECRET_KEY turns billing on. Set the webhook signing secret or remove STRIPE_SECRET_KEY")
+	}
+	return nil
+}
+
+// DefaultFrontendURL is the public site. It is correct only for the hosted relay.
+const DefaultFrontendURL = "https://foundryrestapi.com"
+
+// FrontendURLWarning returns a warning for a relay that makes account links
+// with no FRONTEND_URL, and "" for each other relay. The relay does not use
+// the Host header for these links: a client sets that header, and a reset link
+// to a host of the client gives the reset token to that host.
+func (c *Config) FrontendURLWarning() string {
+	if strings.TrimSpace(os.Getenv("FRONTEND_URL")) != "" {
+		return ""
+	}
+	if c.SMTPHost == "" && !EnvBool("LOG_PASSWORD_RESET_LINK", false) {
+		return ""
+	}
+	return "FRONTEND_URL is not set. The password reset link and the email verification link go to " + c.FrontendURL +
+		". If that is not the address of this relay, set FRONTEND_URL to the public address of this relay. A reset that an admin starts in the admin panel uses the address of the admin panel"
+}
+
 func (c *Config) IsProduction() bool {
 	return c.Env == "production"
 }
 
-// InstanceID returns the instance identifier for multi-instance deployments.
 func (c *Config) InstanceID() string {
 	return c.FlyAllocID
+}
+
+// newNodeID: the Fly allocation ID, else random. Otherwise every self-hosted
+// replica shares the "local" default and reads a peer broadcast as its own.
+func newNodeID() string {
+	if v := getEnv("FLY_ALLOC_ID", ""); v != "" {
+		return v
+	}
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		return fmt.Sprintf("node-%d", os.Getpid())
+	}
+	return "node-" + hex.EncodeToString(b)
+}
+
+func newBootID() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return fmt.Sprintf("boot-%d", os.Getpid())
+	}
+	return hex.EncodeToString(b)
 }
 
 func getEnv(key, fallback string) string {
@@ -334,33 +411,89 @@ func getEnv(key, fallback string) string {
 	return fallback
 }
 
-func getEnvInt(key string, fallback int) int {
-	if val := os.Getenv(key); val != "" {
-		if i, err := strconv.Atoi(val); err == nil {
-			return i
-		}
+// EnvInt reads an integer variable. A value that is not an integer keeps
+// fallback and gets one warning: a relay that does not start for one bad line
+// is a worse result than a default.
+func EnvInt(key string, fallback int) int {
+	if v, ok := lookupInt(key); ok {
+		return v
 	}
 	return fallback
 }
 
-// getEnvIntWithFallback tries the primary key, then the fallback key, then the default.
+// EnvBool reads an on/off variable. true, 1, yes and on are true. false, 0,
+// no and off are false. Case and the spaces around the value do not count. An
+// empty value is the same as an absent variable: it keeps fallback. Each
+// other value keeps fallback and gets one warning.
+func EnvBool(key string, fallback bool) bool {
+	raw := os.Getenv(key)
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "":
+		return fallback
+	case "true", "1", "yes", "on":
+		return true
+	case "false", "0", "no", "off":
+		return false
+	}
+	log.Warn().Str("variable", key).Str("value", raw).Bool("used", fallback).
+		Msg("The value is not one of true, 1, yes, on, false, 0, no, off. The relay uses the default")
+	return fallback
+}
+
+// lookupInt gives the integer value of key. ok is false when the variable is
+// absent, empty or not an integer. Only the last case gets a warning.
+func lookupInt(key string) (value int, ok bool) {
+	raw := os.Getenv(key)
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return 0, false
+	}
+	v, err := strconv.Atoi(trimmed)
+	if err != nil {
+		log.Warn().Str("variable", key).Str("value", raw).
+			Msg("The value is not an integer. The relay ignores it")
+		return 0, false
+	}
+	return v, true
+}
+
+func getEnvInt(key string, fallback int) int { return EnvInt(key, fallback) }
+
 func getEnvIntWithFallback(key, fallbackKey string, fallback int) int {
-	if val := os.Getenv(key); val != "" {
-		if i, err := strconv.Atoi(val); err == nil {
-			return i
-		}
+	if v, ok := lookupInt(key); ok {
+		return v
 	}
-	if val := os.Getenv(fallbackKey); val != "" {
-		if i, err := strconv.Atoi(val); err == nil {
-			return i
-		}
+	if v, ok := lookupInt(fallbackKey); ok {
+		return v
 	}
 	return fallback
 }
 
-func getEnvBool(key string, fallback bool) bool {
-	if val := os.Getenv(key); val != "" {
-		return strings.EqualFold(val, "true") || val == "1"
+func getEnvBool(key string, fallback bool) bool { return EnvBool(key, fallback) }
+
+// bodyLimitMB reads a body limit in MB. 0 means no limit. A negative value has
+// no meaning as a size, thus it also means no limit, with a warning.
+func bodyLimitMB(key string, fallback int) int {
+	v := EnvInt(key, fallback)
+	if v < 0 {
+		log.Warn().Str("variable", key).Int("value", v).
+			Msg("A body limit cannot be negative. The relay uses 0, which means no limit")
+		return 0
 	}
-	return fallback
+	return v
+}
+
+// NoUploadLimitMB is the value that GET /api/status and GET /clients give as
+// maxUploadSizeMB when MAX_UPLOAD_SIZE_MB is 0. A client that compares a file
+// size with the value then lets each file through. A 0 would tell such a
+// client that no file is permitted.
+const NoUploadLimitMB = 1 << 20
+
+// ReportedMaxUploadSizeMB gives the upload limit in the form that API answers
+// show it.
+func (c *Config) ReportedMaxUploadSizeMB() int {
+	if c.MaxUploadSizeMB <= 0 {
+		return NoUploadLimitMB
+	}
+	return c.MaxUploadSizeMB
 }

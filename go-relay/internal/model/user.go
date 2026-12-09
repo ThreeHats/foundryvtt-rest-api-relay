@@ -12,15 +12,11 @@ import (
 	"time"
 )
 
-// HashAPIKey returns the SHA-256 hex digest of an API key. The relay stores
-// only this hash in the Users table; the plaintext key exists momentarily in
-// the registration/regeneration response and never again. Auth middleware
-// hashes incoming x-api-key header values and looks them up by hash.
-//
-// SHA-256 (vs bcrypt) is appropriate here because the input is already a
-// 256-bit cryptographically random token. There's nothing to brute-force; we
-// just need a one-way function fast enough to run on every authenticated
-// request.
+// HashAPIKey is what the Users table stores. The plaintext of an account key
+// exists only in memory while the relay makes the key, and no response holds
+// it. SHA-256 rather than bcrypt: the input
+// is already a 256-bit random token, so there is nothing to brute-force, and
+// this runs on every authenticated request.
 func HashAPIKey(plaintext string) string {
 	if plaintext == "" {
 		return ""
@@ -29,13 +25,12 @@ func HashAPIKey(plaintext string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// SQLiteTime handles both time.Time (PostgreSQL) and string (SQLite) scanning.
 type SQLiteTime struct {
 	Time  time.Time
 	Valid bool
 }
 
-func (t *SQLiteTime) Scan(src interface{}) error {
+func (t *SQLiteTime) Scan(src any) error {
 	if src == nil {
 		t.Valid = false
 		return nil
@@ -49,14 +44,12 @@ func (t *SQLiteTime) Scan(src interface{}) error {
 			t.Valid = false
 			return nil
 		}
-		// Strip Go's monotonic-clock suffix (" m=+..."): some paths bind a raw
-		// time.Time, which the SQLite driver serializes via time.Time.String(),
-		// and time.Parse rejects the suffix as extra text.
+		// A raw time.Time bound by some paths reaches SQLite via time.Time.String(),
+		// whose " m=+..." monotonic suffix time.Parse rejects as extra text.
 		if i := strings.Index(v, " m="); i >= 0 {
 			v = strings.TrimSpace(v[:i])
 		}
-		// Bare timestamps carry no offset and are parsed as UTC (Value() always
-		// writes UTC), so write→read roundtrips don't shift by the local offset.
+		// Read as UTC to match Value(), so a round trip does not shift.
 		layouts := []string{
 			"2006-01-02 15:04:05", // canonical Value() output (UTC)
 			time.RFC3339Nano,
@@ -86,13 +79,9 @@ func (t *SQLiteTime) Scan(src interface{}) error {
 	return nil
 }
 
-// Value implements driver.Valuer for database writes.
-//
-// IMPORTANT: We force UTC here. The Time.Format() method formats in whatever
-// timezone the time.Time is in, but Scan() parses bare timestamp strings as
-// UTC. If we stored local time and read it back as UTC the timestamp would
-// silently shift by the local UTC offset (causing pairing codes to look
-// "expired" immediately for users in non-UTC timezones).
+// Value forces UTC. Format() would use the value's own zone while Scan() reads
+// a bare timestamp as UTC, so a local time would silently shift on the round
+// trip and a pairing code would look instantly "expired" outside UTC.
 func (t SQLiteTime) Value() (driver.Value, error) {
 	if !t.Valid {
 		return nil, nil
@@ -100,33 +89,27 @@ func (t SQLiteTime) Value() (driver.Value, error) {
 	return t.Time.UTC().Format("2006-01-02 15:04:05"), nil
 }
 
-// MarshalJSON implements json.Marshaler. Returns the time as an ISO 8601
-// string (e.g. "2026-04-07T06:30:00Z") or null if invalid. Without this,
-// SQLiteTime would serialize as the default Go struct shape
-// {"Time":"...","Valid":true}, which the frontend can't parse with new Date().
+// MarshalJSON emits an ISO 8601 string, or null. The default struct shape
+// {"Time":...,"Valid":...} is unreadable by new Date() in the frontend.
 func (t SQLiteTime) MarshalJSON() ([]byte, error) {
 	if !t.Valid {
 		return []byte("null"), nil
 	}
-	// RFC 3339 / ISO 8601 — directly parseable by JavaScript's Date constructor
 	formatted := t.Time.UTC().Format(time.RFC3339)
 	return []byte(`"` + formatted + `"`), nil
 }
 
-// UnmarshalJSON implements json.Unmarshaler. Accepts ISO 8601 strings or null.
 func (t *SQLiteTime) UnmarshalJSON(data []byte) error {
 	s := string(data)
 	if s == "null" || s == `""` {
 		t.Valid = false
 		return nil
 	}
-	// Strip quotes
 	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
 		s = s[1 : len(s)-1]
 	}
 	parsed, err := time.Parse(time.RFC3339, s)
 	if err != nil {
-		// Fall back to other formats
 		parsed, err = time.Parse("2006-01-02 15:04:05", s)
 	}
 	if err != nil {
@@ -138,22 +121,16 @@ func (t *SQLiteTime) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// NewSQLiteTime creates a SQLiteTime from a time.Time.
 func NewSQLiteTime(t time.Time) SQLiteTime {
 	return SQLiteTime{Time: t, Valid: true}
 }
 
-// LooseBool is a database/sql Scanner that accepts a wide range of values
-// (int64, []byte, string, bool, nil) and coerces them to bool. Any value
-// other than 1, "1", "true", or true is treated as false.
-//
-// This exists to defend against corrupted data in SQLite columns where the
-// underlying value might be a string or timestamp due to a parameter binding
-// bug. The standard library's bool scanner errors on such values.
+// LooseBool scans int64, []byte, string, bool or nil; anything but 1, "1",
+// "true" and true is false. It guards SQLite columns where a binding bug can
+// leave a string or timestamp, which the standard bool scanner errors on.
 type LooseBool bool
 
-// Scan implements sql.Scanner.
-func (b *LooseBool) Scan(src interface{}) error {
+func (b *LooseBool) Scan(src any) error {
 	if src == nil {
 		*b = false
 		return nil
@@ -176,7 +153,6 @@ func (b *LooseBool) Scan(src interface{}) error {
 	return nil
 }
 
-// Value implements driver.Valuer.
 func (b LooseBool) Value() (driver.Value, error) {
 	if bool(b) {
 		return int64(1), nil
@@ -184,7 +160,6 @@ func (b LooseBool) Value() (driver.Value, error) {
 	return int64(0), nil
 }
 
-// MarshalJSON serializes as a regular JSON boolean.
 func (b LooseBool) MarshalJSON() ([]byte, error) {
 	if bool(b) {
 		return []byte("true"), nil
@@ -192,55 +167,46 @@ func (b LooseBool) MarshalJSON() ([]byte, error) {
 	return []byte("false"), nil
 }
 
-// UnmarshalJSON accepts a JSON boolean.
 func (b *LooseBool) UnmarshalJSON(data []byte) error {
 	s := string(data)
 	*b = LooseBool(s == "true" || s == "1")
 	return nil
 }
 
-// User represents a registered user.
-// db tags use camelCase to match Sequelize-created SQLite columns.
-// The col() helper maps these to snake_case for PostgreSQL queries.
+// db tags are camelCase to match the Sequelize-created columns; col() maps them
+// for PostgreSQL.
 type User struct {
-	ID                  int64          `db:"id" json:"id"`
-	Email               string         `db:"email" json:"email"`
-	Password            string         `db:"password" json:"-"`
-	// APIKey is a TRANSIENT field — never persisted to the DB (db:"-"). It
-	// holds the plaintext master API key only momentarily during the
-	// registration / rotation flows so the response handler can return it to
-	// the caller exactly once. After Create() or Update() runs, the plaintext
-	// is hashed into APIKeyHash and the plaintext value is meaningless to
-	// keep on the struct (but it stays around in memory until the request
-	// goroutine returns).
-	APIKey              string         `db:"-" json:"-"`
-	// APIKeyHash is the SHA-256 hex digest of the master API key. This is the
-	// only thing stored in the DB; lookups by API key hash this column.
-	APIKeyHash          sql.NullString `db:"apiKeyHash" json:"-"`
-	RequestsThisMonth   int            `db:"requestsThisMonth" json:"requestsThisMonth"`
-	RequestsToday       int            `db:"requestsToday" json:"requestsToday"`
-	LastRequestDate     *SQLiteTime    `db:"lastRequestDate" json:"-"`
-	StripeCustomerID    sql.NullString `db:"stripeCustomerId" json:"-"`
-	SubscriptionStatus  sql.NullString `db:"subscriptionStatus" json:"subscriptionStatus"`
-	SubscriptionID      sql.NullString `db:"subscriptionId" json:"-"`
-	SubscriptionEndsAt  *SQLiteTime    `db:"subscriptionEndsAt" json:"-"`
-	MaxHeadlessSessions            sql.NullInt64  `db:"maxHeadlessSessions" json:"-"`
-	EmailVerified                  bool           `db:"emailVerified" json:"emailVerified"`
-	VerificationTokenHash          sql.NullString `db:"verificationTokenHash" json:"-"`
-	VerificationTokenExpiresAt     *SQLiteTime    `db:"verificationTokenExpiresAt" json:"-"`
-	Role                           string         `db:"role" json:"role"`
-	Disabled                       bool           `db:"disabled" json:"disabled"`
-	APIKeyRotationRequired         bool           `db:"apiKeyRotationRequired" json:"apiKeyRotationRequired"`
-	CreatedAt                      SQLiteTime     `db:"createdAt" json:"createdAt"`
-	UpdatedAt                      SQLiteTime     `db:"updatedAt" json:"updatedAt"`
+	ID       int64  `db:"id" json:"id"`
+	Email    string `db:"email" json:"email"`
+	Password string `db:"password" json:"-"`
+	// TRANSIENT (db:"-"): holds a new account key until Create or Update hashes
+	// it into APIKeyHash. No response returns it.
+	APIKey string `db:"-" json:"-"`
+	// The only key material in the DB; a lookup hashes its input to match it.
+	APIKeyHash                 sql.NullString `db:"apiKeyHash" json:"-"`
+	RequestsThisMonth          int            `db:"requestsThisMonth" json:"requestsThisMonth"`
+	RequestsToday              int            `db:"requestsToday" json:"requestsToday"`
+	LastRequestDate            *SQLiteTime    `db:"lastRequestDate" json:"-"`
+	StripeCustomerID           sql.NullString `db:"stripeCustomerId" json:"-"`
+	SubscriptionStatus         sql.NullString `db:"subscriptionStatus" json:"subscriptionStatus"`
+	SubscriptionID             sql.NullString `db:"subscriptionId" json:"-"`
+	SubscriptionEndsAt         *SQLiteTime    `db:"subscriptionEndsAt" json:"-"`
+	MaxHeadlessSessions        sql.NullInt64  `db:"maxHeadlessSessions" json:"-"`
+	EmailVerified              bool           `db:"emailVerified" json:"emailVerified"`
+	VerificationTokenHash      sql.NullString `db:"verificationTokenHash" json:"-"`
+	VerificationTokenExpiresAt *SQLiteTime    `db:"verificationTokenExpiresAt" json:"-"`
+	Role                       string         `db:"role" json:"role"`
+	Disabled                   bool           `db:"disabled" json:"disabled"`
+	APIKeyRotationRequired     bool           `db:"apiKeyRotationRequired" json:"apiKeyRotationRequired"`
+	LastUsedAt                 *SQLiteTime    `db:"lastUsedAt" json:"lastUsedAt"`
+	CreatedAt                  SQLiteTime     `db:"createdAt" json:"createdAt"`
+	UpdatedAt                  SQLiteTime     `db:"updatedAt" json:"updatedAt"`
 }
 
-// IsAdmin returns true if this user has the admin role.
 func (u *User) IsAdmin() bool {
 	return u.Role == "admin"
 }
 
-// GetSubscriptionStatus returns the subscription status string, defaulting to "free".
 func (u *User) GetSubscriptionStatus() string {
 	if u.SubscriptionStatus.Valid {
 		return u.SubscriptionStatus.String
@@ -248,7 +214,6 @@ func (u *User) GetSubscriptionStatus() string {
 	return "free"
 }
 
-// GenerateAPIKey creates a new random 64-character hex API key.
 func GenerateAPIKey() (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
@@ -257,33 +222,32 @@ func GenerateAPIKey() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-// UserStore defines operations on users.
 type UserStore interface {
 	FindByID(ctx context.Context, id int64) (*User, error)
 	FindByEmail(ctx context.Context, email string) (*User, error)
-	// FindByAPIKey hashes the input API key and looks up by hash.
-	// Used by HTTP auth middleware.
-	FindByAPIKey(ctx context.Context, apiKey string) (*User, error)
-	// FindByAPIKeyHash takes a pre-computed hex SHA-256 hash and looks it up
-	// directly. Used by callers that already hold the hash (e.g., the WS
-	// reconciliation loop, which compares against ClientManager registration
-	// tokens that ARE the hash).
+	// Looks a user up by the hash of the master key. The plaintext master key is
+	// not a credential, thus no store method accepts one.
 	FindByAPIKeyHash(ctx context.Context, hash string) (*User, error)
 	FindByStripeCustomerID(ctx context.Context, customerID string) (*User, error)
 	FindAllPaginated(ctx context.Context, offset, limit int) ([]*User, int64, error)
 	FindFilteredPaginated(ctx context.Context, q UserQuery) ([]*User, int64, error)
 	Create(ctx context.Context, user *User) error
+	// Update writes the account columns of the row. It does not write the
+	// request counts, the Stripe customer or the subscription columns.
 	Update(ctx context.Context, user *User) error
+	ApplySubscriptionState(ctx context.Context, read *User, next SubscriptionState) (bool, error)
+	SetStripeCustomerID(ctx context.Context, id int64, oldCustomerID, customerID string) (bool, error)
+	SetSubscriptionStatus(ctx context.Context, id int64, status string) error
 	Delete(ctx context.Context, id int64) error
 	SetDisabled(ctx context.Context, id int64, disabled bool) error
 	SetRole(ctx context.Context, id int64, role string) error
 	IncrementRequests(ctx context.Context, id int64) error
 	IncrementRequestsBy(ctx context.Context, id int64, count int) error
+	UpdateLastUsed(ctx context.Context, id int64) error
 	ResetMonthlyRequests(ctx context.Context) error
 	ResetDailyRequests(ctx context.Context) error
 }
 
-// SQLUserStore implements UserStore with sqlx.
 type SQLUserStore struct {
 	DB     DBTX
 	DBType string
@@ -316,13 +280,6 @@ func (s *SQLUserStore) FindByEmail(ctx context.Context, email string) (*User, er
 		return nil, nil
 	}
 	return &user, err
-}
-
-func (s *SQLUserStore) FindByAPIKey(ctx context.Context, apiKey string) (*User, error) {
-	if apiKey == "" {
-		return nil, nil
-	}
-	return s.FindByAPIKeyHash(ctx, HashAPIKey(apiKey))
 }
 
 func (s *SQLUserStore) FindByAPIKeyHash(ctx context.Context, hash string) (*User, error) {
@@ -360,9 +317,7 @@ func (s *SQLUserStore) Create(ctx context.Context, user *User) error {
 		role = "user"
 	}
 
-	// Always derive and populate the hash on create. The plaintext stays in
-	// the (transient) APIKey field momentarily so the response handler can
-	// return it once, but it's never written to the DB.
+	// The plaintext lives only on the transient APIKey field, never in the DB.
 	if user.APIKey != "" {
 		user.APIKeyHash = sql.NullString{String: HashAPIKey(user.APIKey), Valid: true}
 	}
@@ -419,38 +374,110 @@ func (s *SQLUserStore) Update(ctx context.Context, user *User) error {
 	if user.Role == "" {
 		user.Role = "user"
 	}
-	// Re-derive the hash from APIKey on every update so that callers who
-	// rotate the master key (which writes user.APIKey = newKey) automatically
-	// get the matching hash without having to set it explicitly.
+	// Re-derived every update, so a caller rotating user.APIKey needs no extra step.
 	if user.APIKey != "" {
 		user.APIKeyHash = sql.NullString{String: HashAPIKey(user.APIKey), Valid: true}
 	}
-	query := fmt.Sprintf(`UPDATE %s SET email=$1, password=$2, %s=$3, %s=$4,
-		%s=$5, %s=$6, %s=$7, %s=$8,
-		%s=$9, %s=$10, %s=$11, %s=$12,
-		%s=$13, %s=$14, %s=$15,
-		role=$16, disabled=$17, %s=$18
-		WHERE id=$19`,
+	// requestsThisMonth, requestsToday and lastRequestDate are not in the
+	// list. The caller holds an old read of the row, and a write of those
+	// columns would erase the requests counted since that read.
+	//
+	// stripeCustomerId, subscriptionStatus, subscriptionId and
+	// subscriptionEndsAt are not in the list for the same reason: a Stripe
+	// event can write them between the read and this write. Only
+	// ApplySubscriptionState, SetStripeCustomerID and SetSubscriptionStatus
+	// write them.
+	query := fmt.Sprintf(`UPDATE %s SET email=$1, password=$2, %s=$3,
+		%s=$4, %s=$5,
+		%s=$6, %s=$7, %s=$8,
+		role=$9, disabled=$10, %s=$11
+		WHERE id=$12`,
 		s.tableName(),
-		s.col("api_key_hash"), s.col("requests_this_month"),
-		s.col("requests_today"), s.col("last_request_date"),
-		s.col("stripe_customer_id"), s.col("subscription_status"),
-		s.col("subscription_id"), s.col("subscription_ends_at"),
+		s.col("api_key_hash"),
 		s.col("max_headless_sessions"), s.col("updated_at"),
 		s.col("email_verified"), s.col("verification_token_hash"),
 		s.col("verification_token_expires_at"),
 		s.col("api_key_rotation_required"))
 	_, err := s.DB.ExecContext(ctx, query,
-		user.Email, user.Password, user.APIKeyHash, user.RequestsThisMonth,
-		user.RequestsToday, user.LastRequestDate, user.StripeCustomerID, user.SubscriptionStatus,
-		user.SubscriptionID, user.SubscriptionEndsAt, user.MaxHeadlessSessions, user.UpdatedAt,
+		user.Email, user.Password, user.APIKeyHash,
+		user.MaxHeadlessSessions, user.UpdatedAt,
 		user.EmailVerified, user.VerificationTokenHash, user.VerificationTokenExpiresAt,
 		user.Role, user.Disabled, user.APIKeyRotationRequired,
 		user.ID)
 	return err
 }
 
-// FindAllPaginated returns a page of users plus the total count.
+// SubscriptionState is the set of user columns that a Stripe event can change.
+type SubscriptionState struct {
+	Status         sql.NullString
+	SubscriptionID sql.NullString
+	EndsAt         *SQLiteTime
+}
+
+// ApplySubscriptionState writes the subscription columns, and no other column.
+// Stripe can send events to more than one relay instance at the same time.
+// Thus the write applies only when the status and the subscription ID of the
+// row are the same as in read, the row that gave the decision. The result is
+// false when the write changed no row: the caller must read the row and
+// decide again.
+//
+// The end of the period is not in the compare. SQLite holds the column as
+// text, and rows from older versions have other time formats, thus a compare
+// of the text could fail for a row that did not change, each time. An old end
+// that this write puts back does not stay: after each write the webhook
+// handler gets the subscription from Stripe again and compares the end.
+func (s *SQLUserStore) ApplySubscriptionState(ctx context.Context, read *User, next SubscriptionState) (bool, error) {
+	query := fmt.Sprintf(`UPDATE %s SET %s=$1, %s=$2, %s=$3, %s=$4
+		WHERE id=$5
+		AND COALESCE(%s, '') = $6
+		AND COALESCE(%s, '') = $7`,
+		s.tableName(),
+		s.col("subscription_status"), s.col("subscription_id"),
+		s.col("subscription_ends_at"), s.col("updated_at"),
+		s.col("subscription_status"), s.col("subscription_id"))
+	result, err := s.DB.ExecContext(ctx, query,
+		next.Status, next.SubscriptionID, next.EndsAt, NewSQLiteTime(time.Now()),
+		read.ID, read.SubscriptionStatus.String, read.SubscriptionID.String)
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return rows > 0, nil
+}
+
+// SetStripeCustomerID writes the Stripe customer of the account, and no other
+// column. The caller can hold an old read of the row, and a full-row write
+// would put old subscription columns back. The write applies only when the
+// row still has oldCustomerID, where the empty string means no customer.
+// The result is false when a different request changed the customer first:
+// the caller must read the row and use the customer that it has.
+func (s *SQLUserStore) SetStripeCustomerID(ctx context.Context, id int64, oldCustomerID, customerID string) (bool, error) {
+	query := fmt.Sprintf(`UPDATE %s SET %s=$1, %s=$2 WHERE id=$3 AND COALESCE(%s, '') = $4`,
+		s.tableName(), s.col("stripe_customer_id"), s.col("updated_at"), s.col("stripe_customer_id"))
+	result, err := s.DB.ExecContext(ctx, query, customerID, NewSQLiteTime(time.Now()), id, oldCustomerID)
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return rows > 0, nil
+}
+
+// SetSubscriptionStatus writes the subscription status of the account, and no
+// other column. It is for an operator who sets the status in the admin panel.
+// The Stripe customer and the subscription ID of the row stay as they are.
+func (s *SQLUserStore) SetSubscriptionStatus(ctx context.Context, id int64, status string) error {
+	query := fmt.Sprintf(`UPDATE %s SET %s=$1, %s=$2 WHERE id=$3`,
+		s.tableName(), s.col("subscription_status"), s.col("updated_at"))
+	_, err := s.DB.ExecContext(ctx, query, status, NewSQLiteTime(time.Now()), id)
+	return err
+}
+
 func (s *SQLUserStore) FindAllPaginated(ctx context.Context, offset, limit int) ([]*User, int64, error) {
 	if limit <= 0 {
 		limit = 50
@@ -470,7 +497,6 @@ func (s *SQLUserStore) FindAllPaginated(ctx context.Context, offset, limit int) 
 	return users, total, nil
 }
 
-// UserQuery describes search, filter, and sort options for listing users.
 // Pointer bools are tri-state: nil means "no filter".
 type UserQuery struct {
 	Search           string
@@ -485,9 +511,7 @@ type UserQuery struct {
 	Limit            int
 }
 
-// userSortColumns whitelists the columns users may sort by, mapping the API
-// sort key to its snake_case column name. Sort keys are never interpolated
-// directly into SQL — only values from this map reach the query.
+// Sort keys are never interpolated into SQL; only values from this map are.
 var userSortColumns = map[string]string{
 	"id":                     "id",
 	"email":                  "email",
@@ -501,9 +525,8 @@ var userSortColumns = map[string]string{
 	"createdAt":              "created_at",
 }
 
-// FindFilteredPaginated returns a filtered, sorted page of users plus the total
-// count matching the filters. All user-supplied values are bound as parameters;
-// only whitelisted column names are interpolated into the SQL.
+// FindFilteredPaginated binds every user-supplied value as a parameter; only
+// whitelisted column names are interpolated.
 func (s *SQLUserStore) FindFilteredPaginated(ctx context.Context, q UserQuery) ([]*User, int64, error) {
 	limit := q.Limit
 	if limit <= 0 || limit > 500 {
@@ -515,8 +538,8 @@ func (s *SQLUserStore) FindFilteredPaginated(ctx context.Context, q UserQuery) (
 	}
 
 	where := []string{}
-	args := []interface{}{}
-	ph := func(v interface{}) string {
+	args := []any{}
+	ph := func(v any) string {
 		args = append(args, v)
 		return fmt.Sprintf("$%d", len(args))
 	}
@@ -579,7 +602,6 @@ func (s *SQLUserStore) FindFilteredPaginated(ctx context.Context, q UserQuery) (
 	return users, total, nil
 }
 
-// SetDisabled toggles the disabled flag for a user.
 func (s *SQLUserStore) SetDisabled(ctx context.Context, id int64, disabled bool) error {
 	query := fmt.Sprintf(`UPDATE %s SET disabled=$1, %s=$2 WHERE id=$3`,
 		s.tableName(), s.col("updated_at"))
@@ -587,7 +609,6 @@ func (s *SQLUserStore) SetDisabled(ctx context.Context, id int64, disabled bool)
 	return err
 }
 
-// SetRole updates the role for a user.
 func (s *SQLUserStore) SetRole(ctx context.Context, id int64, role string) error {
 	if role == "" {
 		role = "user"
@@ -600,6 +621,13 @@ func (s *SQLUserStore) SetRole(ctx context.Context, id int64, role string) error
 
 func (s *SQLUserStore) Delete(ctx context.Context, id int64) error {
 	_, err := s.DB.ExecContext(ctx, fmt.Sprintf("DELETE FROM %s WHERE id = $1", s.tableName()), id)
+	return err
+}
+
+func (s *SQLUserStore) UpdateLastUsed(ctx context.Context, id int64) error {
+	query := fmt.Sprintf("UPDATE %s SET %s = $1 WHERE id = $2",
+		s.tableName(), s.col("last_used_at"))
+	_, err := s.DB.ExecContext(ctx, query, NewSQLiteTime(time.Now()), id)
 	return err
 }
 
@@ -638,5 +666,70 @@ func (s *SQLUserStore) ResetDailyRequests(ctx context.Context) error {
 	query := fmt.Sprintf(`UPDATE %s SET %s = 0, %s = $1`,
 		s.tableName(), s.col("requests_today"), s.col("updated_at"))
 	_, err := s.DB.ExecContext(ctx, query, time.Now())
+	return err
+}
+
+// AdminPasswordResetStore records which ADMIN_PASSWORD_RESET value the relay
+// applied to an account. The relay must apply one value one time only: a second
+// apply at the next start would undo a password change from the dashboard.
+//
+// The record is a row in SchemaMigrations, which holds the other things that
+// the relay does one time. Its name ends with a bcrypt hash of the value, never
+// the value.
+type AdminPasswordResetStore interface {
+	// AppliedHash gives the hash of the value applied last, or "" for none.
+	AppliedHash(ctx context.Context, userID int64) (string, error)
+	SetAppliedHash(ctx context.Context, userID int64, hash string) error
+	// Forget removes the record of the account. Call it when the account is
+	// deleted.
+	Forget(ctx context.Context, userID int64) error
+}
+
+type SQLAdminPasswordResetStore struct {
+	DB     DBTX
+	DBType string
+}
+
+func (s *SQLAdminPasswordResetStore) tableName() string {
+	if s.DBType == "sqlite" {
+		return "SchemaMigrations"
+	}
+	return `"SchemaMigrations"`
+}
+
+func adminPasswordResetPrefix(userID int64) string {
+	return fmt.Sprintf("admin-password-reset:%d:", userID)
+}
+
+func (s *SQLAdminPasswordResetStore) AppliedHash(ctx context.Context, userID int64) (string, error) {
+	prefix := adminPasswordResetPrefix(userID)
+	var names []string
+	query := fmt.Sprintf(`SELECT name FROM %s WHERE name LIKE $1`, s.tableName())
+	if err := s.DB.SelectContext(ctx, &names, query, prefix+"%"); err != nil {
+		return "", err
+	}
+	if len(names) == 0 {
+		return "", nil
+	}
+	return strings.TrimPrefix(names[0], prefix), nil
+}
+
+// SetAppliedHash replaces the record of the account. Call it after the
+// sessions of the account end, in a transaction: a delete with no insert makes
+// the next start apply the value again.
+func (s *SQLAdminPasswordResetStore) SetAppliedHash(ctx context.Context, userID int64, hash string) error {
+	prefix := adminPasswordResetPrefix(userID)
+	if _, err := s.DB.ExecContext(ctx,
+		fmt.Sprintf(`DELETE FROM %s WHERE name LIKE $1`, s.tableName()), prefix+"%"); err != nil {
+		return err
+	}
+	_, err := s.DB.ExecContext(ctx,
+		fmt.Sprintf(`INSERT INTO %s (name) VALUES ($1)`, s.tableName()), prefix+hash)
+	return err
+}
+
+func (s *SQLAdminPasswordResetStore) Forget(ctx context.Context, userID int64) error {
+	_, err := s.DB.ExecContext(ctx,
+		fmt.Sprintf(`DELETE FROM %s WHERE name LIKE $1`, s.tableName()), adminPasswordResetPrefix(userID)+"%")
 	return err
 }

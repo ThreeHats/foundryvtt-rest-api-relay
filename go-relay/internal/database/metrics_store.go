@@ -4,13 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"time"
 )
 
-// SaveMetricsSnapshot upserts the single-row cumulative metrics snapshot.
-// Uses INSERT OR REPLACE (SQLite) or INSERT … ON CONFLICT DO UPDATE (Postgres)
-// so the table always holds exactly one row.
+// SaveMetricsSnapshot upserts the snapshot: the table holds exactly one row.
 func (db *DB) SaveMetricsSnapshot(byEndpoint map[string]int, byUser map[int64]int, errorsTotal int) error {
-	ctx := context.Background()
+	// With a limit: the shutdown calls this before the drain, and a database
+	// that does not answer must not hold the drain.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 
 	epJSON, err := json.Marshal(byEndpoint)
 	if err != nil {
@@ -42,8 +44,7 @@ func (db *DB) SaveMetricsSnapshot(byEndpoint map[string]int, byUser map[int64]in
 	return err
 }
 
-// LoadMetricsSnapshot reads the persisted cumulative metrics snapshot.
-// Returns empty maps (not an error) when no snapshot row exists yet.
+// LoadMetricsSnapshot returns empty maps, not an error, before the first save.
 func (db *DB) LoadMetricsSnapshot() (byEndpoint map[string]int, byUser map[int64]int, errorsTotal int, err error) {
 	byEndpoint = make(map[string]int)
 	byUser = make(map[int64]int)
@@ -66,7 +67,7 @@ func (db *DB) LoadMetricsSnapshot() (byEndpoint map[string]int, byUser map[int64
 		return byEndpoint, byUser, 0, scanErr
 	}
 
-	// Ignore unmarshal errors — malformed JSON just results in empty maps.
+	// Ignore unmarshal errors: malformed JSON results in empty maps.
 	_ = json.Unmarshal([]byte(epJSON), &byEndpoint)
 	_ = json.Unmarshal([]byte(usrJSON), &byUser)
 	return byEndpoint, byUser, errorsTotal, nil

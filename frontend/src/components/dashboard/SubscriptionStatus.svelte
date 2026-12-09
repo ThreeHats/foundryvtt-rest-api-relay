@@ -1,9 +1,11 @@
 <script lang="ts">
   import { user } from '../../lib/auth';
-  import { createCheckoutSession, createPortalSession } from '../../lib/api';
+  import { createCheckoutSession, createPortalSession, formatPrice } from '../../lib/api';
+  import { subscriptionPrice } from '../../lib/config';
 
   let status = $derived($user?.subscriptionStatus ?? 'free');
   let loading = $state(false);
+  let priceLabel = $derived($subscriptionPrice ? formatPrice($subscriptionPrice) : '');
 
   async function handleSubscribe() {
     loading = true;
@@ -38,7 +40,7 @@
   {:else}
     <span class="badge badge-expired">Free plan</span>
     <button class="btn btn-primary btn-sm" onclick={handleSubscribe} disabled={loading}>
-      {loading ? 'Loading…' : 'Upgrade · $5/month'}
+      {loading ? 'Loading…' : priceLabel ? `Upgrade · ${priceLabel}` : 'Upgrade'}
     </button>
   {/if}
 </div>

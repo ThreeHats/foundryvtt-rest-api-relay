@@ -8,13 +8,11 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// AdminSubscriptionsRouter exposes Stripe subscription overview for admins.
-// PII safety: returns aggregate counts and the same admin-safe user view used elsewhere
-// (no Stripe customer IDs, no payment method details).
+// The answer holds aggregate counts and the shared admin user view, which has
+// the email address. It holds no Stripe customer IDs and no payment details.
 func AdminSubscriptionsRouter(db *database.DB) chi.Router {
 	r := chi.NewRouter()
 
-	// GET /admin/api/subscriptions — overview: counts by status + paginated subscriber list
 	r.Get("/", func(w http.ResponseWriter, req *http.Request) {
 		offset, limit := parsePagination(req)
 		users, total, err := db.UserStore().FindAllPaginated(req.Context(), offset, limit)
@@ -23,8 +21,7 @@ func AdminSubscriptionsRouter(db *database.DB) chi.Router {
 			return
 		}
 
-		// Aggregate counts (over the page only — for full counts, the dashboard
-		// can iterate or we can add a dedicated count query later)
+		// Counts cover the current page only.
 		statusCounts := map[string]int{}
 		subscribers := make([]adminUserView, 0, len(users))
 		for _, u := range users {
@@ -38,7 +35,7 @@ func AdminSubscriptionsRouter(db *database.DB) chi.Router {
 			}
 		}
 
-		helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+		helpers.WriteJSON(w, http.StatusOK, map[string]any{
 			"total":        total,
 			"offset":       offset,
 			"limit":        limit,

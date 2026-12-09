@@ -9,17 +9,36 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// AdminIPAllowlist returns middleware that restricts access to a list of IPs/CIDRs.
-// An empty allowlist means all IPs are allowed (open mode — useful in development).
+// AdminIPAllowlist guards the /admin routes with a list of IPs and CIDRs.
 //
-// Relies solely on r.RemoteAddr, which chi's RealIP middleware (applied earlier in the
-// chain) has already normalized from X-Forwarded-For. Do NOT check X-Forwarded-For here
-// directly — doing so would allow spoofing by injecting arbitrary headers.
+// An empty list lets everything through, in production too. The admin routes
+// have their own gates (a JWT session cookie, CSRF on each mutating method,
+// and a login slow-down), thus the allowlist is a second layer there. A
+// self-hoster who sets APP_ENV=production must not lose the admin panel to an
+// unset variable.
+//
+// A list that has entries, none of them valid, refuses every request. The
+// operator asked for a limit, thus a typing error must not open the panel to
+// all addresses. A list with some valid entries uses those.
+//
+// It reads r.RemoteAddr ONLY. On Fly.io FlyClientIP has already set that from
+// Fly-Client-IP, and behind a trusted proxy TrustedProxyIP has set it from
+// the header of the proxy. Reading a header here would let a client of a
+// directly-exposed relay spoof its IP.
 func AdminIPAllowlist(allowedCSV string) func(http.Handler) http.Handler {
 	allowed := parseAllowlist(allowedCSV)
+	empty := len(allowed.exact) == 0 && len(allowed.cidrs) == 0
+	if empty && allowed.invalid > 0 {
+		log.Error().Int("invalidEntries", allowed.invalid).
+			Msg("admin: ADMIN_ALLOWED_IPS has no valid entry. The relay refuses every /admin request. Correct the value, or remove the variable to allow all addresses")
+		return func(http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				helpers.WriteError(w, http.StatusForbidden, "Access denied")
+			})
+		}
+	}
 	return func(next http.Handler) http.Handler {
-		if len(allowed.exact) == 0 && len(allowed.cidrs) == 0 {
-			// Open mode — pass through
+		if empty {
 			return next
 		}
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -41,6 +60,8 @@ func AdminIPAllowlist(allowedCSV string) func(http.Handler) http.Handler {
 type ipAllowlist struct {
 	exact map[string]struct{}
 	cidrs []*net.IPNet
+	// invalid counts the entries that are not an IP and not a CIDR.
+	invalid int
 }
 
 func (a *ipAllowlist) contains(ip net.IP) bool {
@@ -69,6 +90,7 @@ func parseAllowlist(csv string) *ipAllowlist {
 			_, cidr, err := net.ParseCIDR(entry)
 			if err != nil {
 				log.Warn().Str("entry", entry).Err(err).Msg("admin: invalid CIDR in ADMIN_ALLOWED_IPS")
+				result.invalid++
 				continue
 			}
 			result.cidrs = append(result.cidrs, cidr)
@@ -77,11 +99,12 @@ func parseAllowlist(csv string) *ipAllowlist {
 		ip := net.ParseIP(entry)
 		if ip == nil {
 			log.Warn().Str("entry", entry).Msg("admin: invalid IP in ADMIN_ALLOWED_IPS")
+			result.invalid++
 			continue
 		}
 		result.exact[ip.String()] = struct{}{}
-		// If any loopback address is listed, accept both IPv4 and IPv6 loopback.
-		// Node.js resolves "localhost" to ::1 while browsers typically use 127.0.0.1.
+		// One loopback entry accepts both forms: "localhost" resolves to ::1 for
+		// some clients and 127.0.0.1 for most browsers.
 		if ip.IsLoopback() {
 			result.exact["127.0.0.1"] = struct{}{}
 			result.exact["::1"] = struct{}{}
@@ -91,9 +114,6 @@ func parseAllowlist(csv string) *ipAllowlist {
 }
 
 func clientIP(r *http.Request) net.IP {
-	// Use only RemoteAddr — chi's RealIP middleware has already resolved the
-	// true client IP from X-Forwarded-For before this middleware runs.
-	// Reading X-Forwarded-For again here would allow IP spoofing.
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		if ip := net.ParseIP(r.RemoteAddr); ip != nil {

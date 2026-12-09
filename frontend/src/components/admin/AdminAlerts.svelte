@@ -3,9 +3,13 @@
   import { adminApi } from '../../lib/adminApi';
   import type { AlertEvent } from '../../lib/types';
   import { headlessEnabled } from '../../lib/config';
+  import { relativeTime } from '../../lib/time';
 
   let events = $state<AlertEvent[]>([]);
   let loadError = $state('');
+  // The form holds empty values until the stored settings load. A save of the
+  // empty form would erase the stored destinations.
+  let configLoaded = $state(false);
 
   // Config state
   let discordUrl = $state('');
@@ -20,6 +24,7 @@
   let refreshInterval: ReturnType<typeof setInterval> | null = null;
 
   async function loadConfig() {
+    loadError = '';
     try {
       const r = await adminApi.getAlertConfig();
       discordUrl = r.discordWebhookUrl ?? '';
@@ -30,8 +35,9 @@
         if (s.channel === 'discord') enabledDiscord[s.alertType] = true;
         if (s.channel === 'email') enabledEmail[s.alertType] = true;
       }
+      configLoaded = true;
     } catch (e: any) {
-      loadError = e?.message ?? 'Failed to load config';
+      loadError = e?.message ?? 'The relay could not load the alert settings.';
     }
   }
 
@@ -53,6 +59,7 @@
   });
 
   async function saveConfig() {
+    if (!configLoaded) return;
     saving = true;
     saveMsg = '';
     const subscriptions: Array<{ alertType: string; channel: 'discord' | 'email' }> = [];
@@ -65,7 +72,7 @@
       saveMsg = 'Settings saved.';
       saveMsgType = 'success';
     } catch (e: any) {
-      saveMsg = e?.message ?? 'Save failed';
+      saveMsg = e?.message ?? 'The save failed.';
       saveMsgType = 'error';
     } finally {
       saving = false;
@@ -82,17 +89,6 @@
       testResult = { ...testResult, [channel]: 'err' };
     }
     setTimeout(() => { testResult = { ...testResult, [channel]: '' }; }, 4000);
-  }
-
-  function relativeTime(ts: string): string {
-    const diff = Date.now() - new Date(ts).getTime();
-    const s = Math.floor(diff / 1000);
-    if (s < 60) return `${s}s ago`;
-    const m = Math.floor(s / 60);
-    if (m < 60) return `${m}m ago`;
-    const h = Math.floor(m / 60);
-    if (h < 24) return `${h}h ago`;
-    return `${Math.floor(h / 24)}d ago`;
   }
 
   const typeLabels: Record<string, string> = {
@@ -113,6 +109,7 @@
     system_unhealthy: 'System Unhealthy',
     headless_session_flood: 'Headless Session Flood',
     stripe_payment_failed: 'Stripe Payment Failed',
+    stripe_config_fault: 'Stripe Configuration Fault',
     new_user_registration: 'New User Registration',
     new_subscription: 'New Subscription',
     subscription_cancelled: 'Subscription Cancelled',
@@ -130,6 +127,7 @@
     'system_unhealthy',
     ...($headlessEnabled ? ['headless_session_flood'] : []),
     'stripe_payment_failed',
+    'stripe_config_fault',
   ]);
   const analyticsTypes = [
     'new_user_registration', 'new_subscription', 'subscription_cancelled',
@@ -148,7 +146,13 @@
 
 <div class="admin-page">
   <h1>Alerts</h1>
-  {#if loadError}<p class="error">{loadError}</p>{/if}
+  {#if loadError}
+    <p class="error">
+      {loadError}<br />
+      The settings did not load, thus you cannot save them.
+      <button class="btn-test" onclick={loadConfig}>Load again</button>
+    </p>
+  {/if}
 
   <!-- ── Notification Settings ── -->
   <section>
@@ -238,7 +242,7 @@
     </div>
 
     <div class="save-row">
-      <button class="btn-save" onclick={saveConfig} disabled={saving}>
+      <button class="btn-save" onclick={saveConfig} disabled={saving || !configLoaded}>
         {saving ? 'Saving…' : 'Save Settings'}
       </button>
       {#if saveMsg}

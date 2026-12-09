@@ -54,6 +54,11 @@ primary_region = 'ord'
   MONTHLY_REQUEST_LIMIT = "5000"
   REDIS_ENABLED = "true"
   REDIS_CLIENT_EXPIRY = "14400"  # 4 hours in seconds
-  ADMIN_INTERNAL_PORT = "9091"   # enables the internal listener; Fly scrapes /metrics from here
+  ADMIN_INTERNAL_PORT = "9091"   # opens the internal listener, which serves /metrics
+  # Only the private network can open /admin. Reach /admin with `flyctl proxy`
+  # to port 3010, or to the internal listener on 9091.
+  ADMIN_ALLOWED_IPS = "fdaa::/16"
+  SSRF_DENY_PRIVATE_RANGES = "true"  # hosted relay: RFC1918 is infrastructure here, not a user LAN
+  MAX_JSON_BODY_SIZE_MB = "25"   # same as production, so staging finds a caller that needs more
   APP_NAME = "foundryvtt-rest-api-relay-staging"
   DISABLE_REGISTRATION = "true"  # Prevent public signups on staging

@@ -9,10 +9,8 @@ function loadUser(): UserData | null {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    // Migration: legacy entries had `apiKey`. The new model uses
-    // `sessionToken` exclusively. If we find a legacy entry, drop it —
-    // the user will be logged out and prompted to sign in again, where
-    // they'll get a fresh session token via the new auth flow.
+    // An entry with no `sessionToken` cannot authenticate. Dropping it signs
+    // the user out, and the next sign-in mints a session token.
     if (!parsed.sessionToken) return null;
     return parsed;
   } catch {

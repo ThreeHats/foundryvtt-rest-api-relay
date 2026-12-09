@@ -12,7 +12,7 @@
       const r = await adminApi.listHeadlessSessions();
       sessions = r.sessions;
       total = r.total;
-    } catch (e: any) { error = e?.message ?? 'Failed'; }
+    } catch (e: any) { error = e?.message ?? 'The relay could not load the headless sessions.'; }
   }
   onMount(load);
 
@@ -21,12 +21,12 @@
   async function runModal() { modal.open = false; await modal.action(); }
 
   function kill(id: string) {
-    modalMsg = 'Kill this headless session? The running Foundry process will be terminated.';
+    modalMsg = 'Stop this headless session? The relay closes the browser and disconnects the client.';
     modal = { open: true, action: async () => { await adminApi.killHeadlessSession(id); await load(); } };
   }
 </script>
 
-<ConfirmModal open={modal.open} title="Confirm" message={modalMsg} confirmLabel="Kill session" dangerous={true} onConfirm={runModal} onCancel={() => modal.open = false} />
+<ConfirmModal open={modal.open} title="Confirm" message={modalMsg} confirmLabel="Stop session" dangerous={true} onConfirm={runModal} onCancel={() => modal.open = false} />
 
 <div class="admin-page">
   <h1>Headless Sessions ({total})</h1>
@@ -45,7 +45,7 @@
             <td>{s.worldName ?? '—'}</td>
             <td>{new Date(s.startedAt).toLocaleString()}</td>
             <td>{new Date(s.lastActivity).toLocaleString()}</td>
-            <td><button class="danger" onclick={() => kill(s.sessionId)}>Kill</button></td>
+            <td><button class="danger" onclick={() => kill(s.sessionId)}>Stop</button></td>
           </tr>
         {/each}
       </tbody>

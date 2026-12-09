@@ -10,7 +10,7 @@ This is a how-to on running [foundry-vtt](https://foundryvtt.com/) on your home 
 - **containered** - even if someone is able to hijack your foundry system through a vulnerability or by guessing your password, they cannot go any further and damage your system or network. They're basically stuck in your container. We will use [Docker](https://www.docker.com/resources/what-container) to achieve this.
 - **encrypted** - the connection between your player's PC and your server is encrypted, which means that other users cannot easily steal your password or hijack your connection. We will use [Secure Web Application Gateway aka SWAG](https://hub.docker.com/r/linuxserver/swag) to achieve this.
 
-[All the file to use are on the same directory of this markdown file.](https://github.com/ThreeHats/foundryvtt-rest-api-relay/tree/main/documentation/full_docker_example/foundryvtt-docker)
+The repository has a copy of the files of this guide in [`documentation/full_docker_example/foundryvtt-docker`](https://github.com/ThreeHats/foundryvtt-rest-api-relay/tree/main/documentation/full_docker_example/foundryvtt-docker). This page is the current reference. Where the copy and this page are different, use the values on this page.
 
 ## Disclaimer
 
@@ -124,7 +124,7 @@ Make a note of the ip address of your host. If you are using Debian run:
       
 #### Set up Port Forwarding
 
-You need to configure your router to port forward port 80 (http) port 443 (https) to your host. Unfortunately, different routers do this is in different ways. [This guide](https://www.noip.com/support/knowledgebase/general-port-forwarding-guide/) has some help for different brands of routers.
+You need to configure your router to port forward port 80 (http) port 443 (https) and port 3010 (the foundry relay) to your host. Unfortunately, different routers do this is in different ways. [This guide](https://www.noip.com/support/knowledgebase/general-port-forwarding-guide/) has some help for different brands of routers.
 
 ### Containers
 
@@ -172,14 +172,11 @@ copy the following into the file:
 
 ```yml
 ---
-version: "3.8"
-
 services:
 
   duckdns:
     image: ghcr.io/linuxserver/duckdns
     container_name: duckdns
-	restart: "always"
     environment:
       - PUID=1000
       - PGID=1000
@@ -191,7 +188,6 @@ services:
   swag:
     image: ghcr.io/linuxserver/swag
     container_name: swag
-	restart: "always"
     cap_add:
       - NET_ADMIN
     environment:
@@ -273,7 +269,8 @@ services:
     image: threehats/foundryvtt-rest-api-relay:latest
     container_name: foundryrelay
     restart: always
-    mem_limit: 256m
+    # each headless Chrome session uses ~300-500MB, raise this for more sessions
+    mem_limit: 2g
     hostname: foundryrelay
     # Commented we use the port on the proxy
     # ports:
@@ -281,10 +278,18 @@ services:
     environment:
       - APP_ENV=production
       - PORT=3010
+      # The relay is behind the SWAG proxy. Without this line, the relay sees
+      # the address of the proxy for each request, and all users share one
+      # rate limit.
+      - TRUST_PROXY=true
+      # The public address of the relay. The relay uses it for the links in emails.
+      - FRONTEND_URL=https://YOUR_DUCK_DNS_HOSTNAME_DOMAIN.duckdns.org:3010 # replace with your duckdns address
     volumes:
       - ./data/relay:/app/data
-    command: pnpm local
 ```
+
+The relay image starts the relay itself, so do not add a `command:` line to the `foundryrelay` service.
+The relay generates its `CREDENTIALS_ENCRYPTION_KEY` and `ADMIN_JWT_SECRET` at first start and keeps them in `./data/relay/.secrets.env`. Back up that folder: with a new key, the relay cannot read the Foundry credentials it stored.
 
 Modify the config on each line where there is a `# replace with` comment.
 this is also where you need the **timed_url** you copied to your clipboard. 
@@ -292,7 +297,7 @@ Save the docker-compose.yaml file.
    
 run:
 ```sh       
-      docker-compose up -d
+      docker compose up -d
 ```
 
 This will configure the container and run in detached or daemon mode.      
@@ -302,7 +307,7 @@ This will configure the container and run in detached or daemon mode.
 Look into the swag config files.
 
 ```sh
-      cd  ~/swag-foundry/swag/config/nginx/site-confs/
+      cd  ~/swag-foundry/data/swag/config/nginx/site-confs/
 ```
 
 You add an entry for foundry:
@@ -401,12 +406,12 @@ Save and close.
 Restart swag, so that the new config is loaded.
 
 ```sh
-    docker-compose restart
+    docker compose restart
 ```     
 
 Verify everything works by going to www.yourdomain.com. You should see the foundry login screen.
 
-For ease of use, `start_all.sh` and `down_all.sh` scripts have been placed to turn on and off the docker compose (remember that these files must be in the same directory as the “`docker-compose.yml`” file)
+For ease of use, `start_all.sh` and `down_all.sh` scripts have been placed to turn on and off the docker compose (remember that these files must be in the same directory as the “`docker-compose.yaml`” file)
 
 #### Updating 
 
@@ -422,7 +427,7 @@ Run:
 
 ```sh 
       cd ~/swag-foundry
-      docker-compose rm --stop
+      docker compose rm --stop
       nano docker-compose.yaml    
 ```
 edit the file
@@ -430,7 +435,7 @@ edit the file
 now restart your containers
 
 ```sh 
-      docker-compose up -d      
+      docker compose up -d      
 ```
 
 Again **close your world** and **back up your data**

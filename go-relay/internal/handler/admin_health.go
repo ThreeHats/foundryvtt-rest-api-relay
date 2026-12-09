@@ -11,9 +11,9 @@ import (
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/worker"
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/ws"
 	"github.com/go-chi/chi/v5"
+	"github.com/rs/zerolog/log"
 )
 
-// AdminHealthRouter exposes detailed system health for the admin dashboard.
 func AdminHealthRouter(
 	cfg *config.Config,
 	manager *ws.ClientManager,
@@ -24,12 +24,11 @@ func AdminHealthRouter(
 ) chi.Router {
 	r := chi.NewRouter()
 
-	// GET /admin/api/system/health
 	r.Get("/", func(w http.ResponseWriter, req *http.Request) {
 		var memStats runtime.MemStats
 		runtime.ReadMemStats(&memStats)
 
-		health := map[string]interface{}{
+		health := map[string]any{
 			"status":            "ok",
 			"version":           version,
 			"timestamp":         time.Now().UTC().Format(time.RFC3339),
@@ -46,10 +45,9 @@ func AdminHealthRouter(
 			health["pendingRequestCount"] = pending.Count()
 		}
 		if headless != nil {
-			health["headlessSessionCount"] = len(headless.ListSessions())
+			health["headlessSessionCount"] = len(headless.ListAllSessions())
 		}
 
-		// Redis
 		if redis != nil && redis.IsConnected() {
 			ctx, cancel := context.WithTimeout(req.Context(), 2*time.Second)
 			defer cancel()
@@ -57,7 +55,10 @@ func AdminHealthRouter(
 				health["redisStatus"] = status
 			} else {
 				health["redisStatus"] = "error"
-				health["redisError"] = err.Error()
+				// The error text can hold the host of the Redis server, and
+				// the body can go into a request log.
+				log.Warn().Err(err).Msg("admin health: Redis check failed")
+				health["redisError"] = "Redis health check failed. See the relay log."
 				health["status"] = "degraded"
 			}
 		} else {

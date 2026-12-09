@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import {
     fetchKnownClients, deleteKnownClient, generatePairingCode,
     setKnownClientAutoStart, setKnownClientCredential, fetchCredentials,
@@ -12,6 +13,7 @@
   import ConfirmModal from '../ui/ConfirmModal.svelte';
   import { headlessEnabled } from '../../lib/config';
   import { clearUser } from '../../lib/auth';
+  import { ALL_SCOPES, dangerDetails } from '../../lib/scopeDescriptions';
 
   // ── Data ──────────────────────────────────────────────────────────────────
   let clients     = $state<KnownClient[]>([]);
@@ -59,7 +61,11 @@
     if (!newName) return;
     const r = await renameConnectionToken(tokenId, newName);
     if (r.ok) {
-      tokens = tokens.map(t => t.id === tokenId ? { ...t, name: newName } : t);
+      // The rows render from clients[].tokens, thus that list gets the new name.
+      clients = clients.map(c => ({
+        ...c,
+        tokens: c.tokens.map(t => t.id === tokenId ? { ...t, name: newName } : t),
+      }));
     } else { message = r.error; messageType = 'error'; }
   }
 
@@ -78,7 +84,9 @@
   }
 
   // ── Browser token selection (bulk delete) ─────────────────────────────────
-  let selectedTokenIds = $state(new Set<number>());
+  // $state does not track a change inside a plain Set or Map. The classes of
+  // svelte/reactivity do.
+  const selectedTokenIds = new SvelteSet<number>();
 
   function toggleTokenSelect(id: number) {
     if (selectedTokenIds.has(id)) selectedTokenIds.delete(id);
@@ -89,7 +97,7 @@
     const n = selectedTokenIds.size;
     ask(
       `Delete ${n} browser${n === 1 ? '' : 's'}`,
-      `Permanently delete ${n} browser connection${n === 1 ? '' : 's'}? This cannot be undone.`,
+      `Permanently delete ${n} browser connection${n === 1 ? '' : 's'}? You cannot undo this.`,
       'Delete all',
       async () => {
         await Promise.all([...selectedTokenIds].map(id => deleteConnectionToken(id)));
@@ -107,11 +115,11 @@
   }
 
   // ── World notification settings (per-world, lazy-loaded) ─────────────────
-  let worldNotifSettings = $state(new Map<number, KnownClientNotificationSettings>());
-  let worldNotifOpen     = $state(new Set<number>());
-  let worldNotifSaving   = $state(new Set<number>());
-  let worldNotifTesting  = $state(new Set<number>());
-  let worldNotifMsg      = $state(new Map<number, { text: string; type: 'success' | 'error' }>());
+  const worldNotifSettings = new SvelteMap<number, KnownClientNotificationSettings>();
+  const worldNotifOpen     = new SvelteSet<number>();
+  const worldNotifSaving   = new SvelteSet<number>();
+  const worldNotifTesting  = new SvelteSet<number>();
+  const worldNotifMsg      = new SvelteMap<number, { text: string; type: 'success' | 'error' }>();
 
   async function toggleWorldNotif(id: number) {
     if (worldNotifOpen.has(id)) {
@@ -150,7 +158,7 @@
     worldNotifTesting.add(id);
     const r = await testWorldNotification(id);
     worldNotifTesting.delete(id);
-    worldNotifMsg.set(id, r.ok ? { text: 'Test sent!', type: 'success' } : { text: r.error, type: 'error' });
+    worldNotifMsg.set(id, r.ok ? { text: 'Test notification sent.', type: 'success' } : { text: r.error, type: 'error' });
     setTimeout(() => { worldNotifMsg.delete(id); }, 3000);
   }
 
@@ -174,7 +182,7 @@
     const r = await updateConnectionTokenPermissions(editIPToken.id, { allowedIps: editIPValue });
     editIPLoading = false;
     if (r.ok) {
-      // Update the token in the local client list so the row reflects the change immediately.
+      // Patch the local row so it shows the new value before the next refresh.
       clients = clients.map(c => ({
         ...c,
         tokens: c.tokens.map(t =>
@@ -197,27 +205,6 @@
   let editHasWildcard    = $derived(editTargets.includes('*'));
   let editMissingTargets = $derived(editScopes.length > 0 && editTargets.length === 0);
   let editMissingScopes  = $derived(editTargets.length > 0 && editScopes.length === 0);
-
-  // Scopes that can be enforced via cross-world remote-request tunneling.
-  // These are the unique values from ActionToScopeRequired in scopes.go —
-  // any action not in that map is denied by default regardless of this list.
-  const ALL_SCOPES = [
-    'entity:read', 'entity:write',
-    'roll:read', 'roll:execute',
-    'chat:read', 'chat:write',
-    'encounter:read', 'encounter:manage',
-    'macro:list', 'macro:execute', 'macro:write',
-    'scene:read', 'scene:write',
-    'user:read', 'user:write',
-    'file:read', 'file:write',
-    'structure:read', 'structure:write',
-    'clients:read',
-    'sheet:read',
-    'playlist:control',
-    'world:info',
-    'search',
-    'execute-js',
-  ];
 
   function stopRefresh() {
     if (refreshInterval) { clearInterval(refreshInterval); refreshInterval = null; }
@@ -272,17 +259,6 @@
     logsLoading = false;
     if (r.ok) { logs = r.data.logs || []; logsTotal = r.data.total || 0; }
   }
-
-  // ── Token grouping ────────────────────────────────────────────────────────
-  // Tokens for a specific world: match by clientId, or by activeTokenId for
-  // legacy tokens that were created before clientId was stored on the token.
-  function tokensForClient(clientId: string, activeTokenId: number): ConnectionToken[] {
-    return tokens.filter(t =>
-      t.clientId === clientId ||
-      (t.id === activeTokenId && activeTokenId !== 0)
-    );
-  }
-
 
   // ── Pairing ────────────────────────────────────────────────────────────────
   async function handleNewWorldCode() {
@@ -347,7 +323,7 @@
   async function copyCode() {
     if (!pairingCode) return;
     await navigator.clipboard.writeText(pairingCode);
-    message = 'Code copied!'; messageType = 'success';
+    message = 'Code copied.'; messageType = 'success';
     setTimeout(() => { message = ''; }, 2000);
   }
 
@@ -363,7 +339,7 @@
     const label = client.customName || client.worldTitle || client.clientId;
     ask(
       `Remove world`,
-      `Remove "${label}"? This will also delete all paired browsers and disconnect any active session.`,
+      `Remove "${label}"? This also deletes all paired browsers and disconnects any active session.`,
       'Remove',
       async () => {
         const r = await deleteKnownClient(client.id);
@@ -393,20 +369,20 @@
   }
 
   function autoStartDisabled(client: KnownClient): boolean {
-    return credentials.length === 0 || client.credentialId === null;
+    return !client.autoStartOnRemoteRequest && (credentials.length === 0 || client.credentialId === null);
   }
 
   function autoStartTitle(client: KnownClient): string {
-    if (credentials.length === 0) return 'Add a stored credential to enable auto-start headless sessions';
-    if (client.credentialId === null) return 'Select a specific credential above to enable auto-start';
-    return 'Allow the relay to spawn a headless session for this world when a sibling client sends a remote-request while this world is offline';
+    if (credentials.length === 0) return 'Add a stored credential to turn on auto-start for headless sessions.';
+    if (client.credentialId === null) return 'Select a credential to turn on auto-start.';
+    return 'If this world is offline and another world sends it a remote request, the relay starts a headless session.';
   }
 
   // ── Token actions ─────────────────────────────────────────────────────────
   function handleDeleteToken(token: KnownClientToken) {
     ask(
       'Delete browser',
-      `Delete "${token.name}"? This cannot be undone.`,
+      `Delete "${token.name}"? You cannot undo this.`,
       'Delete',
       async () => {
         const r = await deleteConnectionToken(token.id);
@@ -421,7 +397,7 @@
   function openCrossWorldModal(client: KnownClient) {
     editWorldClient = client;
     editTargets = [...(client.allowedTargetClients || [])];
-    // "*" (all worlds) supersedes specific targets — don't keep a mixed list.
+    // "*" (all worlds) supersedes specific targets, thus do not keep a mixed list.
     if (editTargets.includes('*')) editTargets = ['*'];
     editScopes = [...(client.remoteScopes || [])];
     editRateLimit = client.remoteRequestsPerHour ?? 0;
@@ -504,13 +480,13 @@
 <div class="card">
   <h3 class="card-title mb-1">Pair a Foundry World</h3>
   <p class="text-muted mb-2" style="font-size: 0.85rem;">
-    Generate a one-time 6-character code. Enter it in the Foundry REST API module's Connection dialog to link a world (and this browser) to your relay account.
+    Generate a one-time 6-character code, then enter it in the REST API Connection dialog of the Foundry module. The code links that world and that browser to your relay account.
   </p>
 
   {#if pairingCode}
     <p class="text-muted mb-1" style="font-size: 0.85rem;">
       {#if pairingForWorld}
-        Code for adding a browser to <strong>{pairingForWorld.customName || pairingForWorld.worldTitle}</strong>:
+        Code that adds a browser to <strong>{pairingForWorld.customName || pairingForWorld.worldTitle}</strong>:
       {:else}
         Code for a <strong>new world</strong>:
       {/if}
@@ -574,9 +550,9 @@
   </div>
 
   {#if loading}
-    <p class="text-muted">Loading...</p>
+    <p class="text-muted">Loading…</p>
   {:else if clients.length === 0}
-    <p class="text-muted" style="font-size: 0.875rem;">No worlds paired yet. Generate a pairing code above and use it in your Foundry module.</p>
+    <p class="text-muted" style="font-size: 0.875rem;">No worlds paired yet. Generate a pairing code above, then enter it in the Foundry module.</p>
   {:else}
     {#each clients as client (client.id)}
       {@const allTokens = client.tokens || []}
@@ -628,10 +604,10 @@
                 Auto-start
               </label>
             {/if}
-            <button class="btn btn-sm btn-secondary" onclick={() => handleAddBrowser(client)} title="Generate a code so another GM's browser can pair to this world">
+            <button class="btn btn-sm btn-secondary" onclick={() => handleAddBrowser(client)} title="Generate a code that pairs another GM browser to this world">
               + Add Browser
             </button>
-            <button class="btn btn-sm btn-secondary" onclick={() => openCrossWorldModal(client)} title="Configure cross-world tunneling for this world">
+            <button class="btn btn-sm btn-secondary" onclick={() => openCrossWorldModal(client)} title="Set the cross-world options for this world">
               Cross-world{#if client.allowedTargetClients?.length || client.remoteScopes?.length} ●{/if}
             </button>
             <button class="btn btn-sm btn-secondary" onclick={() => toggleWorldNotif(client.id)} title="Per-world notification settings">
@@ -730,7 +706,7 @@
 <div class="card">
   <h3 class="card-title mb-1">Connection Audit Log</h3>
   {#if logsLoading}
-    <p class="text-muted">Loading logs...</p>
+    <p class="text-muted">Loading logs…</p>
   {:else if logs.length === 0}
     <p class="text-muted" style="font-size: 0.875rem;">No connection logs yet.</p>
   {:else}
@@ -777,16 +753,16 @@
 {#if editIPToken}
   <div class="modal-backdrop" role="dialog" aria-modal="true">
     <div class="modal">
-      <h3>IP Allowlist — {editIPToken.name}</h3>
+      <h3>IP Allowlist for {editIPToken.name}</h3>
       <p class="text-muted" style="font-size: 0.85rem; margin-bottom: 0.75rem;">
-        Restrict this browser's relay connection to specific IP addresses or CIDR ranges. Leave blank to allow connections from any IP.
+        Let this browser connect from these IP addresses only. Leave it empty to allow every address.
       </p>
       <label class="form-label">
         Allowed IPs / CIDRs
         <input class="input" type="text" bind:value={editIPValue}
           placeholder="e.g. 1.2.3.4, 10.0.0.0/8"
           onkeydown={(e) => { if (e.key === 'Enter') handleSaveIPAllowlist(); if (e.key === 'Escape') editIPToken = null; }} />
-        <span class="text-muted" style="font-size: 0.75rem;">Comma-separated. Accepts individual IPs and CIDR ranges. Clear to remove the restriction.</span>
+        <span class="text-muted" style="font-size: 0.75rem;">Separate the values with commas. A single address and a CIDR range both work.</span>
       </label>
       {#if editIPError}
         <p class="text-error" style="font-size: 0.85rem; margin-top: 0.5rem;">{editIPError}</p>
@@ -805,20 +781,20 @@
 {#if editWorldClient}
   <div class="modal-backdrop" role="dialog" aria-modal="true">
     <div class="modal">
-      <h3>Cross-world settings — {editWorldClient.customName || editWorldClient.worldTitle}</h3>
+      <h3>Cross-world settings for {editWorldClient.customName || editWorldClient.worldTitle}</h3>
       <p class="text-muted" style="font-size: 0.85rem; margin-bottom: 0.75rem;">
-        These settings apply to all browsers paired to this world. Allowed target worlds and scopes control which remote-request operations this world may invoke on other worlds.
+        Every browser paired to this world shares these settings. The target worlds and the scopes together control what this world can do on your other worlds.
       </p>
 
       <fieldset class="form-fieldset">
         <legend>Allowed scopes</legend>
-        <p class="text-muted" style="font-size: 0.8rem;">Operations this world may invoke on allowed target worlds via remote-request.</p>
+        <p class="text-muted" style="font-size: 0.8rem;">Operations that this world can run on its allowed target worlds through remote-request.</p>
         <div class="scope-grid">
           {#each ALL_SCOPES as scope}
-            <label class="scope-label" class:dangerous={scope === 'execute-js' || scope === 'macro:execute' || scope === 'macro:write'}>
+            <label class="scope-label" class:dangerous={scope in dangerDetails}>
               <input type="checkbox" checked={editScopes.includes(scope)} onchange={() => toggleScope(scope)} />
               {scope}
-              {#if scope === 'execute-js' || scope === 'macro:execute' || scope === 'macro:write'}
+              {#if scope in dangerDetails}
                 <span class="badge badge-expired" style="margin-left: 0.25rem; font-size: 0.65rem;">dangerous</span>
               {/if}
             </label>
@@ -833,7 +809,7 @@
           Allow all worlds
         </label>
         {#if clients.filter(c => c.clientId !== editWorldClient?.clientId).length === 0}
-          <p class="text-muted" style="font-size: 0.8rem;">No other worlds paired yet.</p>
+          <p class="text-muted" style="font-size: 0.8rem;">You have no other paired worlds.</p>
         {:else}
           <div class="scope-grid" class:disabled-list={editHasWildcard}>
             {#each clients.filter(c => c.clientId !== editWorldClient?.clientId) as target}
@@ -851,16 +827,16 @@
           </div>
         {/if}
         {#if editMissingTargets}
-          <p class="warn-inline">⚠ Scopes are selected but no target worlds — this world won't be able to make cross-world requests.</p>
+          <p class="warn-inline">⚠ You selected scopes but no target worlds. This world cannot make cross-world requests.</p>
         {:else if editMissingScopes}
-          <p class="warn-inline">⚠ Target worlds are selected but no scopes — this world won't be able to perform any actions on them.</p>
+          <p class="warn-inline">⚠ You selected target worlds but no scopes. This world cannot act on them.</p>
         {/if}
       </fieldset>
 
       <label class="form-label">
         Rate limit (per hour)
         <input class="input" type="number" min="0" bind:value={editRateLimit} placeholder="0 = unlimited" />
-        <span class="text-muted" style="font-size: 0.75rem;">Max cross-world requests per hour from this world. 0 = no limit.</span>
+        <span class="text-muted" style="font-size: 0.75rem;">The maximum number of cross-world requests per hour from this world. Set 0 for no limit.</span>
       </label>
 
       {#if editError}

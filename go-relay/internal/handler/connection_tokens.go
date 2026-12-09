@@ -6,10 +6,13 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"net"
 	"net/http"
+	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,31 +23,21 @@ import (
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/middleware"
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/model"
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/service"
+	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/urlguard"
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/ws"
 	"github.com/go-chi/chi/v5"
+	"github.com/jmoiron/sqlx"
 	"github.com/rs/zerolog/log"
 )
 
-// RegisterConnectionTokenRoutes registers routes for connection token management and pairing.
-//
-// The ClientManager is required so that DELETE /auth/connection-tokens/:id can
-// force-disconnect any active WebSocket clients that authenticated using the
-// revoked token.
+// RegisterConnectionTokenRoutes needs the ClientManager so a DELETE can
+// force-disconnect clients that authenticated with the revoked token.
 func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Config, manager *ws.ClientManager) {
-	// Authenticated routes (require dashboard session)
 	r.Route("/connection-tokens", func(r chi.Router) {
 		r.Use(middleware.SessionOnlyMiddleware(db))
 
-		// POST /auth/connection-tokens — Generate a pairing code.
-		// Body (optional):
-		//   { "clientId": "fvtt_...", "allowedTargetClients": [...], "remoteScopes": [...] }
-		// - clientId, when provided, must already exist in KnownClients for
-		//   this user. Pairing this code reuses that clientId instead of
-		//   minting a fresh one (used for the "add this browser" flow).
-		// - allowedTargetClients lists the clientIds the resulting connection
-		//   token may invoke remote-request operations against. Empty = none.
-		// - remoteScopes lists the scope strings (e.g. "entity:write",
-		//   "user:write") the resulting token holds for those operations.
+		// Generate a pairing code. An optional clientId must already exist in this
+		// user's KnownClients; the pair reuses it (the "add this browser" flow).
 		r.Post("/", func(w http.ResponseWriter, r *http.Request) {
 			reqCtx := helpers.GetRequestContext(r)
 			user, ok := reqCtx.User.(*model.User)
@@ -56,10 +49,8 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 			var body struct {
 				ClientID string `json:"clientId"`
 			}
-			// Body is optional — ignore decode errors.
 			_ = json.NewDecoder(r.Body).Decode(&body)
 
-			// If clientId is provided, validate it belongs to this user.
 			var boundClientID sql.NullString
 			if body.ClientID != "" {
 				kc, err := db.KnownClientStore().FindByClientID(r.Context(), user.ID, body.ClientID)
@@ -74,7 +65,6 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 				boundClientID = sql.NullString{String: body.ClientID, Valid: true}
 			}
 
-			// Generate 6-char uppercase alphanumeric code
 			code, err := generatePairingCode(6)
 			if err != nil {
 				helpers.WriteError(w, http.StatusInternalServerError, "Failed to generate pairing code")
@@ -94,14 +84,13 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 				return
 			}
 
-			helpers.WriteJSON(w, http.StatusCreated, map[string]interface{}{
+			helpers.WriteJSON(w, http.StatusCreated, map[string]any{
 				"code":      code,
 				"expiresAt": pairingCode.ExpiresAt.Time.Format(time.RFC3339),
 				"expiresIn": 600, // seconds
 			})
 		})
 
-		// GET /auth/connection-tokens — List active tokens
 		r.Get("/", func(w http.ResponseWriter, r *http.Request) {
 			reqCtx := helpers.GetRequestContext(r)
 			user, ok := reqCtx.User.(*model.User)
@@ -116,7 +105,6 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 				return
 			}
 
-			// Apply pagination query params (limit default 50, max 200)
 			limit := 50
 			if l, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && l > 0 {
 				if l > 200 {
@@ -138,9 +126,9 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 				tokens = tokens[:limit]
 			}
 
-			var result []map[string]interface{}
+			var result []map[string]any
 			for _, t := range tokens {
-				result = append(result, map[string]interface{}{
+				result = append(result, map[string]any{
 					"id":                    t.ID,
 					"name":                  t.Name,
 					"clientId":              t.ClientID,
@@ -154,16 +142,15 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 				})
 			}
 			if result == nil {
-				result = []map[string]interface{}{}
+				result = []map[string]any{}
 			}
 
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{
 				"tokens": result,
 				"total":  total,
 			})
 		})
 
-		// PATCH /auth/connection-tokens/:id — edit permissions without re-pairing
 		r.Patch("/{id}", func(w http.ResponseWriter, r *http.Request) {
 			reqCtx := helpers.GetRequestContext(r)
 			user, ok := reqCtx.User.(*model.User)
@@ -177,7 +164,6 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 				return
 			}
 
-			// Verify ownership
 			existing, err := db.ConnectionTokenStore().FindByID(r.Context(), tokenID)
 			if err != nil || existing == nil || existing.UserID != user.ID {
 				helpers.WriteError(w, http.StatusNotFound, "Token not found")
@@ -223,30 +209,40 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 				return
 			}
 
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{"success": true})
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{"success": true})
 		})
 
-		// DELETE /auth/connection-tokens/:id — Revoke a token AND force-disconnect any active client
 		r.Delete("/{id}", func(w http.ResponseWriter, r *http.Request) {
+			reqCtx := helpers.GetRequestContext(r)
+			user, ok := reqCtx.User.(*model.User)
+			if !ok || user == nil {
+				helpers.WriteError(w, http.StatusUnauthorized, "Invalid user")
+				return
+			}
 			tokenID, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 			if err != nil {
 				helpers.WriteError(w, http.StatusBadRequest, "Invalid token ID")
 				return
 			}
 
-			if err := db.ConnectionTokenStore().Delete(r.Context(), tokenID); err != nil {
+			// Token ids are sequential, so the delete must carry the owner id or any
+			// account could revoke another's token and drop a live world.
+			if err := db.ConnectionTokenStore().Delete(r.Context(), tokenID, user.ID); err != nil {
+				if errors.Is(err, model.ErrConnectionTokenNotFound) {
+					helpers.WriteError(w, http.StatusNotFound, "Token not found")
+					return
+				}
 				helpers.WriteError(w, http.StatusInternalServerError, "Failed to delete connection token")
 				return
 			}
 
-			// Force-disconnect any active WebSocket clients that authenticated with this token.
-			// Broadcast via Redis pub/sub so sessions pinned to other Fly instances are killed too.
+			// Broadcast, so sessions pinned to other instances also stop.
 			disconnected := 0
 			if manager != nil {
 				disconnected = manager.BroadcastDisconnectByConnectionToken(r.Context(), tokenID, "Connection token revoked")
 			}
 
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{
 				"success":             true,
 				"message":             "Connection token revoked",
 				"disconnectedClients": disconnected,
@@ -254,28 +250,23 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 		})
 	})
 
-	// POST /auth/pair — Exchange pairing code for connection token (NO AUTH, RATE LIMITED)
+	// Exchange a pairing code for a connection token. No auth, rate limited.
 	r.With(middleware.PairingRateLimiter.Middleware).Post("/pair", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Code              string `json:"code"`
 			WorldID           string `json:"worldId"`
 			WorldTitle        string `json:"worldTitle"`
 			ServerFingerprint string `json:"serverFingerprint"`
-			// ExistingClientID: clientId the module already has stored. Primary
-			// re-pair signal — reused if owned by this user.
+			// The primary re-pair signal; reused when this user owns it.
 			ExistingClientID string `json:"existingClientId"`
-			// ServerOrigin: window.location.origin (e.g. "http://localhost:30000").
-			// Distinguishes instances sharing a worldId on different ports.
+			// window.location.origin. It separates instances sharing a worldId on
+			// different ports.
 			ServerOrigin string `json:"serverOrigin"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Code == "" {
 			helpers.WriteError(w, http.StatusBadRequest, "Code is required")
 			return
 		}
-
-		// worldId is required (v3.0+) unless this is an "add browser" pairing
-		// where the code was generated with a bound clientId. We validate this
-		// after loading the pairing code below.
 
 		ctx := r.Context()
 		pairingCode, err := db.PairingCodeStore().FindByCode(ctx, body.Code)
@@ -285,32 +276,21 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 		}
 
 		if pairingCode.Used {
-			helpers.WriteError(w, http.StatusGone, "Pairing code has already been used")
+			helpers.WriteError(w, http.StatusGone, "Pairing code was already used")
 			return
 		}
 
 		if pairingCode.ExpiresAt.Time.Before(time.Now()) {
-			helpers.WriteError(w, http.StatusGone, "Pairing code has expired")
+			helpers.WriteError(w, http.StatusGone, "Pairing code expired")
 			return
 		}
 
-		// Enforce worldId requirement for first-pair flows (not "add browser").
 		isAddBrowser := pairingCode.ClientID.Valid && pairingCode.ClientID.String != ""
 		if !isAddBrowser && body.WorldID == "" {
 			helpers.WriteError(w, http.StatusBadRequest, "worldId is required")
 			return
 		}
 
-		// CRITICAL: Mark pairing code as used FIRST to prevent race conditions.
-		// If two concurrent requests hit this endpoint with the same code,
-		// only one will succeed at marking it used.
-		if err := db.PairingCodeStore().MarkUsed(ctx, pairingCode.ID); err != nil {
-			log.Error().Err(err).Msg("Failed to mark pairing code as used")
-			helpers.WriteError(w, http.StatusConflict, "Pairing code could not be claimed. It may have been used by another request.")
-			return
-		}
-
-		// Generate connection token (32 random bytes)
 		tokenBytes := make([]byte, 32)
 		if _, err := rand.Read(tokenBytes); err != nil {
 			helpers.WriteError(w, http.StatusInternalServerError, "Failed to generate token")
@@ -318,33 +298,25 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 		}
 		rawToken := hex.EncodeToString(tokenBytes)
 
-		// Hash for storage
 		hash := sha256.Sum256([]byte(rawToken))
 		tokenHash := hex.EncodeToString(hash[:])
 
-		// Determine clientId, in priority order:
-		//  1. "add browser": clientId bound to the pairing code.
-		//  2. existingClientId sent by the module.
-		//  3. serverFingerprint (stable ID in world settings).
-		//  4. worldId(+origin) fallback.
-		//  5. random new ID.
-		// Paths 2–4 reuse a candidate only if its stored origin matches the
-		// re-pairing serverOrigin (see originConsistent), so instances sharing a
-		// worldId on different ports don't collapse onto one ID; a mis-merged ID
-		// self-heals when its origin no longer matches.
+		// clientId priority: code-bound ("add browser"), module-supplied,
+		// serverFingerprint, worldId(+origin), then a fresh random ID. The middle
+		// three reuse a candidate only when originConsistent agrees, so two
+		// instances sharing a worldId on different ports never collapse onto one
+		// ID, and a mis-merged ID heals on the next re-pair.
 		var clientID string
 		if isAddBrowser {
 			clientID = pairingCode.ClientID.String
 		} else if body.ExistingClientID != "" {
-			// Reuse the module-supplied clientId if it belongs to this user
-			// (FindByClientID enforces the userId check) and its origin matches.
 			existing, lookupErr := db.KnownClientStore().FindByClientID(ctx, pairingCode.UserID, body.ExistingClientID)
 			if lookupErr != nil {
 				log.Warn().Err(lookupErr).Msg("Failed to validate existing clientId on re-pair")
 			}
 			if existing != nil && originConsistent(existing, body.ServerOrigin) {
 				clientID = existing.ClientID
-				log.Info().Str("clientId", clientID).Msg("Re-pair: reusing existing clientId provided by module")
+				log.Info().Str("clientId", clientID).Msg("Re-pair: reusing the existing clientId that the module sent")
 			} else if existing != nil {
 				log.Warn().Str("requestedClientId", body.ExistingClientID).
 					Str("storedOrigin", existing.PublicUrl.String).Str("requestOrigin", body.ServerOrigin).
@@ -362,8 +334,6 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 			}
 		}
 		if clientID == "" && body.WorldID != "" {
-			// worldId fallback. Prefer (worldId+origin) to keep same-worldId
-			// instances on different ports distinct.
 			var existing *model.KnownClient
 			var lookupErr error
 			if body.ServerOrigin != "" {
@@ -373,11 +343,10 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 				}
 			}
 			if existing == nil && lookupErr == nil {
-				// Origin-blind lookup, guarded by originConsistent below: rows whose
-				// stored origin is unknown (legacy, pre-publicUrl) may be reused —
-				// otherwise every legacy world re-pairing with a new module would
-				// mint a fresh clientId and orphan its settings. A row with a
-				// DIFFERENT stored origin is never reused.
+				// Origin-blind lookup, guarded by originConsistent below. A row with
+				// an unknown stored origin (legacy, pre-publicUrl) is reusable:
+				// otherwise every legacy world would mint a new clientId on re-pair
+				// and orphan its settings. A different stored origin never is.
 				existing, lookupErr = db.KnownClientStore().FindByWorldID(ctx, pairingCode.UserID, body.WorldID)
 				if lookupErr != nil {
 					log.Warn().Err(lookupErr).Msg("Failed to look up known client by worldId (fingerprint absent)")
@@ -399,8 +368,7 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 			log.Info().Str("clientId", clientID).Str("worldId", body.WorldID).Str("origin", body.ServerOrigin).Msg("Pair: minting new clientId")
 		}
 
-		// Store connection token. Cross-world permissions are world-level (KnownClient)
-		// not per-token, so we don't copy them from the pairing code here.
+		// Cross-world permissions are world-level, so they are not copied here.
 		connToken := &model.ConnectionToken{
 			UserID:    pairingCode.UserID,
 			TokenHash: tokenHash,
@@ -408,15 +376,7 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 			ClientID:  clientID,
 			Source:    model.TokenSourceDashboard,
 		}
-		if err := db.ConnectionTokenStore().Create(ctx, connToken); err != nil {
-			log.Error().Err(err).Msg("Failed to create connection token")
-			helpers.WriteError(w, http.StatusInternalServerError, "Failed to create connection token")
-			return
-		}
 
-		// Always upsert KnownClient with world metadata. For "add browser" the
-		// row already exists; the upsert updates worldTitle if it changed.
-		// For first-pair, this creates the row with worldId set from the start.
 		knownClient := &model.KnownClient{
 			UserID:   pairingCode.UserID,
 			ClientID: clientID,
@@ -428,30 +388,60 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 		if body.ServerFingerprint != "" {
 			knownClient.ServerFingerprint = sql.NullString{String: body.ServerFingerprint, Valid: true}
 		}
-		// Store origin at pair time so the worldId+origin fallback works on
-		// later re-pairs before the WS connection is established.
+		// Stored now, so the worldId+origin fallback works on a later re-pair
+		// before the WS connection opens.
 		if body.ServerOrigin != "" {
 			knownClient.PublicUrl = sql.NullString{String: body.ServerOrigin, Valid: true}
 		}
-		if err := db.KnownClientStore().Upsert(ctx, knownClient); err != nil {
-			log.Warn().Err(err).Msg("Failed to upsert known client entry")
-		}
 
-		// If the PairingCode carries cross-world settings (set by the pair-request
-		// approval handler), apply them to the KnownClient now that it exists.
-		if pairingCode.AllowedTargetClients.Valid || pairingCode.RemoteScopes.Valid {
-			if kc, err := db.KnownClientStore().FindByClientID(ctx, pairingCode.UserID, clientID); err == nil && kc != nil {
-				_ = db.KnownClientStore().SetCrossWorldSettings(ctx, kc.ID,
-					pairingCode.AllowedTargetClients,
-					pairingCode.RemoteScopes, pairingCode.RemoteRequestsPerHour)
+		// The claim of the code, the token, the world row and the grants are one
+		// transaction. This is the only step that writes the grants of a fresh
+		// pair, thus a failed write must not leave a paired world without them:
+		// it puts the code back, and the module can send the exchange again.
+		//
+		// MarkUsed is a guarded UPDATE (WHERE used = FALSE), so exactly one racer
+		// wins and the loser gets 409.
+		err = db.WithTx(ctx, func(tx *sqlx.Tx) error {
+			if err := db.TxPairingCodeStore(tx).MarkUsed(ctx, pairingCode.ID); err != nil {
+				return err
 			}
+			if err := db.TxConnectionTokenStore(tx).Create(ctx, connToken); err != nil {
+				return fmt.Errorf("create the connection token: %w", err)
+			}
+			clients := db.TxKnownClientStore(tx)
+			if err := clients.Upsert(ctx, knownClient); err != nil {
+				return fmt.Errorf("write the world row: %w", err)
+			}
+			if !pairingCode.AllowedTargetClients.Valid && !pairingCode.RemoteScopes.Valid {
+				return nil
+			}
+			kc, err := clients.FindByClientID(ctx, pairingCode.UserID, clientID)
+			if err != nil {
+				return fmt.Errorf("read the world row: %w", err)
+			}
+			if kc == nil {
+				return errors.New("the world row is absent after its write")
+			}
+			if err := clients.SetCrossWorldSettings(ctx, kc.ID,
+				withoutTarget(pairingCode.AllowedTargetClients, clientID),
+				pairingCode.RemoteScopes, pairingCode.RemoteRequestsPerHour); err != nil {
+				return fmt.Errorf("write the cross-world grants: %w", err)
+			}
+			return nil
+		})
+		if err != nil {
+			if errors.Is(err, model.ErrStateConflict) {
+				helpers.WriteError(w, http.StatusConflict, "Pairing code was already claimed by another request")
+				return
+			}
+			log.Error().Err(err).Str("clientId", clientID).Msg("Pairing: the exchange failed. The pairing code is not used")
+			helpers.WriteError(w, http.StatusInternalServerError, "Failed to complete the pairing. The pairing code is still valid. Try again.")
+			return
 		}
 
-		// Determine relay URL — derive from request host so it works on localhost,
-		// production, and any custom domain.
-		relayURL := buildRelayWSURL(r, cfg.FrontendURL)
+		relayURL := buildRelayWSURL(r)
 
-		helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+		helpers.WriteJSON(w, http.StatusOK, map[string]any{
 			"token":    rawToken,
 			"clientId": clientID,
 			"relayUrl": relayURL,
@@ -460,7 +450,6 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 		log.Info().Int64("userId", pairingCode.UserID).Str("clientId", clientID).Str("worldId", body.WorldID).Int64("tokenId", connToken.ID).Str("tokenHashPrefix", tokenHash[:8]+"…").Msg("Pairing completed")
 	})
 
-	// GET /auth/remote-request-logs — View cross-world audit log (session required)
 	r.Route("/remote-request-logs", func(r chi.Router) {
 		r.Use(middleware.SessionOnlyMiddleware(db))
 
@@ -491,9 +480,9 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 				return
 			}
 
-			result := make([]map[string]interface{}, 0, len(logs))
+			result := make([]map[string]any, 0, len(logs))
 			for _, l := range logs {
-				result = append(result, map[string]interface{}{
+				result = append(result, map[string]any{
 					"id":             l.ID,
 					"sourceClientId": l.SourceClientID,
 					"sourceTokenId":  l.SourceTokenID,
@@ -505,7 +494,7 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 					"createdAt":      l.CreatedAt,
 				})
 			}
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{
 				"logs":   result,
 				"limit":  limit,
 				"offset": offset,
@@ -514,7 +503,6 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 		})
 	})
 
-	// GET /auth/connection-logs — View connection audit log (session required)
 	r.Route("/connection-logs", func(r chi.Router) {
 		r.Use(middleware.SessionOnlyMiddleware(db))
 
@@ -545,9 +533,9 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 				return
 			}
 
-			result := make([]map[string]interface{}, 0, len(logs))
+			result := make([]map[string]any, 0, len(logs))
 			for _, log := range logs {
-				result = append(result, map[string]interface{}{
+				result = append(result, map[string]any{
 					"id":             log.ID,
 					"clientId":       log.ClientID,
 					"tokenName":      log.TokenName.String,
@@ -564,7 +552,7 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 				})
 			}
 
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{
 				"logs":   result,
 				"limit":  limit,
 				"offset": offset,
@@ -574,10 +562,8 @@ func RegisterConnectionTokenRoutes(r chi.Router, db *database.DB, cfg *config.Co
 	})
 }
 
-// csvNullString turns a slice of strings into a comma-separated
-// sql.NullString. Empty/nil slices return Valid=false so the column gets a
-// real NULL instead of an empty string (matters for the empty-vs-default
-// distinction in some queries).
+// csvNullString joins a slice into a sql.NullString. An empty slice yields a
+// real NULL, which some queries distinguish from an empty string.
 func csvNullString(values []string) sql.NullString {
 	if len(values) == 0 {
 		return sql.NullString{}
@@ -595,7 +581,6 @@ func csvNullString(values []string) sql.NullString {
 	return sql.NullString{String: strings.Join(clean, ","), Valid: true}
 }
 
-// generatePairingCode generates a random uppercase alphanumeric code of the given length.
 func generatePairingCode(length int) (string, error) {
 	const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // Removed ambiguous chars: 0OI1
 	code := make([]byte, length)
@@ -609,10 +594,25 @@ func generatePairingCode(length int) (string, error) {
 	return string(code), nil
 }
 
-// originConsistent reports whether candidate may be reused for a re-pair from
-// serverOrigin. True unless both origins are known and differ (i.e. the
-// candidate belongs to an instance at a different server/port). Empty
-// serverOrigin or empty stored publicUrl is treated as unknown and allowed.
+// withoutTarget removes one clientId from a stored target list. A world cannot
+// be a target of itself, and only the exchange knows the clientId of a fresh
+// pair.
+func withoutTarget(targets sql.NullString, clientID string) sql.NullString {
+	if !targets.Valid {
+		return targets
+	}
+	kept := make([]string, 0)
+	for _, t := range model.ParseScopes(targets.String) {
+		if t != clientID {
+			kept = append(kept, t)
+		}
+	}
+	out := model.ScopesString(kept)
+	return sql.NullString{String: out, Valid: out != ""}
+}
+
+// originConsistent is false only when both origins are known and differ, which
+// means the candidate belongs to an instance on another server or port.
 func originConsistent(candidate *model.KnownClient, serverOrigin string) bool {
 	if serverOrigin == "" {
 		return true
@@ -624,9 +624,8 @@ func originConsistent(candidate *model.KnownClient, serverOrigin string) bool {
 	return stored == serverOrigin
 }
 
-// randomClientID generates a random client ID for new Foundry world pairings.
-// Using a random ID prevents collisions when two different Foundry servers happen
-// to share the same worldId under the same relay account.
+// randomClientID avoids collisions between two Foundry servers that share a
+// worldId under one relay account.
 func randomClientID() string {
 	b := make([]byte, 8)
 	if _, err := rand.Read(b); err != nil {
@@ -635,12 +634,10 @@ func randomClientID() string {
 	return "fvtt_" + hex.EncodeToString(b)
 }
 
-// parseUAName extracts a human-readable "Browser on OS" string from a User-Agent
-// header value. Used as the default connection token name so users can identify
-// which browser/device a pairing belongs to without renaming it.
+// parseUAName builds a "Browser on OS" string, the default connection token name.
 func parseUAName(ua string) string {
 	lower := strings.ToLower(ua)
-	// Browser detection — order matters: Edge before Chrome, OPR before Chrome
+	// Order matters: Edge before Chrome, OPR before Chrome.
 	browser := ""
 	switch {
 	case strings.Contains(lower, "edg/") || strings.Contains(lower, "edge/"):
@@ -654,7 +651,6 @@ func parseUAName(ua string) string {
 	case strings.Contains(lower, "safari"):
 		browser = "Safari"
 	}
-	// OS detection
 	os := ""
 	switch {
 	case strings.Contains(lower, "windows"):
@@ -680,34 +676,15 @@ func parseUAName(ua string) string {
 	}
 }
 
-// buildRelayWSURL constructs the WebSocket URL for the /relay endpoint
-// based on the actual incoming request.
-//
-// We always use r.Host (the host the client just connected to). This is
-// correct for all environments:
-//   - Local dev: r.Host = "localhost:3010" → ws://localhost:3010/relay
-//   - Fly.io production: r.Host = "foundryrestapi.com" with
-//     X-Forwarded-Proto: https → wss://foundryrestapi.com/relay
-//   - Custom deployments: works automatically
-//
-// We do NOT use cfg.FrontendURL because that's the dashboard URL and may
-// differ from the relay URL (e.g., dashboard at foundryrestapi.com but
-// relay at relay.foundryrestapi.com). It also defaults to the production
-// frontend URL even in local dev, which would produce a wrong URL.
-//
-// The frontendURL parameter is unused but kept in the signature for callers
-// that may want to override in the future.
-func buildRelayWSURL(r *http.Request, frontendURL string) string {
-	_ = frontendURL // intentionally unused — see doc comment
-
+// buildRelayWSURL derives the /relay URL from r.Host, the host the client just
+// reached. Not cfg.FrontendURL: that is the dashboard, which can sit on another
+// domain and defaults to the production site in local dev.
+func buildRelayWSURL(r *http.Request) string {
 	host := r.Host
 	if host == "" {
-		// Should never happen for a real HTTP request, but be defensive
 		host = "localhost:3010"
 	}
 
-	// Determine the scheme: TLS at the relay, or X-Forwarded-Proto: https
-	// from a reverse proxy (Fly, Cloudflare, etc.), means wss://
 	scheme := "ws"
 	if r.TLS != nil {
 		scheme = "wss"
@@ -719,16 +696,32 @@ func buildRelayWSURL(r *http.Request, frontendURL string) string {
 	return scheme + "://" + host + "/relay"
 }
 
-// RegisterCredentialRoutes registers routes for the credential vault,
-// known clients, notification settings, and per-key notification settings.
-//
-// The ClientManager is required so DELETE /auth/known-clients/:id can
-// force-disconnect any active WebSocket connection for that client.
+// requestHTTPBase returns the origin for an approval link. An explicit
+// FRONTEND_URL wins, as in 3.4.1: a proxy that does not pass Host or
+// X-Forwarded-Proto then still gives a correct link. With no FRONTEND_URL, the
+// origin is the one that the client used: the default of cfg.FrontendURL is the
+// public site and would misdirect a self-hoster.
+func requestHTTPBase(r *http.Request) string {
+	if explicit := strings.TrimRight(strings.TrimSpace(os.Getenv("FRONTEND_URL")), "/"); explicit != "" {
+		return explicit
+	}
+	host := r.Host
+	if host == "" {
+		host = "localhost:3010"
+	}
+	scheme := "http"
+	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+		scheme = "https"
+	}
+	return scheme + "://" + host
+}
+
+// RegisterCredentialRoutes needs the ClientManager so a known-client DELETE can
+// force-disconnect that client's WebSocket.
 func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config, manager *ws.ClientManager) {
 	r.Route("/credentials", func(r chi.Router) {
 		r.Use(middleware.SessionOnlyMiddleware(db))
 
-		// POST /auth/credentials — Create credential set
 		r.Post("/", func(w http.ResponseWriter, r *http.Request) {
 			reqCtx := helpers.GetRequestContext(r)
 			user, ok := reqCtx.User.(*model.User)
@@ -750,6 +743,12 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 			}
 			if body.Name == "" || body.FoundryURL == "" || body.FoundryUsername == "" || body.FoundryPassword == "" {
 				helpers.WriteError(w, http.StatusBadRequest, "name, foundryUrl, foundryUsername, and foundryPassword are all required")
+				return
+			}
+
+			// SSRF guard: these URLs are later handed to a headless Chrome.
+			if err := urlguard.Validate(r.Context(), body.FoundryURL, cfg.FoundryURLAllowlist); err != nil {
+				helpers.WriteError(w, http.StatusBadRequest, fmt.Sprintf("Invalid foundryUrl: %v", err))
 				return
 			}
 
@@ -780,7 +779,7 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				return
 			}
 
-			helpers.WriteJSON(w, http.StatusCreated, map[string]interface{}{
+			helpers.WriteJSON(w, http.StatusCreated, map[string]any{
 				"id":              cred.ID,
 				"name":            cred.Name,
 				"foundryUrl":      cred.FoundryURL,
@@ -790,7 +789,6 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 			})
 		})
 
-		// GET /auth/credentials — List credentials (never returns passwords)
 		r.Get("/", func(w http.ResponseWriter, r *http.Request) {
 			reqCtx := helpers.GetRequestContext(r)
 			user, ok := reqCtx.User.(*model.User)
@@ -805,9 +803,9 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				return
 			}
 
-			var result []map[string]interface{}
+			var result []map[string]any
 			for _, c := range creds {
-				result = append(result, map[string]interface{}{
+				result = append(result, map[string]any{
 					"id":              c.ID,
 					"name":            c.Name,
 					"foundryUrl":      c.FoundryURL,
@@ -818,13 +816,12 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				})
 			}
 			if result == nil {
-				result = []map[string]interface{}{}
+				result = []map[string]any{}
 			}
 
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{"credentials": result})
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{"credentials": result})
 		})
 
-		// PATCH /auth/credentials/:id — Update credential
 		r.Patch("/{id}", func(w http.ResponseWriter, r *http.Request) {
 			reqCtx := helpers.GetRequestContext(r)
 			user, ok := reqCtx.User.(*model.User)
@@ -846,19 +843,22 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				return
 			}
 
-			var body map[string]interface{}
+			var body map[string]any
 			json.NewDecoder(r.Body).Decode(&body)
 
 			if name, ok := body["name"].(string); ok && name != "" {
 				cred.Name = name
 			}
 			if url, ok := body["foundryUrl"].(string); ok {
+				if err := urlguard.Validate(ctx, url, cfg.FoundryURLAllowlist); err != nil {
+					helpers.WriteError(w, http.StatusBadRequest, fmt.Sprintf("Invalid foundryUrl: %v", err))
+					return
+				}
 				cred.FoundryURL = url
 			}
 			if username, ok := body["foundryUsername"].(string); ok {
 				cred.FoundryUsername = username
 			}
-			// world is optional and clearable: an empty string unsets the default world.
 			if world, ok := body["world"].(string); ok {
 				cred.World = strings.TrimSpace(world)
 			}
@@ -885,7 +885,7 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				return
 			}
 
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{
 				"id":              cred.ID,
 				"name":            cred.Name,
 				"foundryUrl":      cred.FoundryURL,
@@ -895,7 +895,6 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 			})
 		})
 
-		// DELETE /auth/credentials/:id
 		r.Delete("/{id}", func(w http.ResponseWriter, r *http.Request) {
 			reqCtx := helpers.GetRequestContext(r)
 			user, ok := reqCtx.User.(*model.User)
@@ -922,19 +921,16 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				return
 			}
 
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{
 				"success": true,
 				"message": "Credential deleted",
 			})
 		})
 	})
 
-	// Known Clients routes
 	r.Route("/known-clients", func(r chi.Router) {
 		r.Use(middleware.SessionOnlyMiddleware(db))
 
-		// GET /auth/known-clients — List all known clients with online/offline status,
-		// their connection tokens, and which token is currently active.
 		r.Get("/", func(w http.ResponseWriter, r *http.Request) {
 			reqCtx := helpers.GetRequestContext(r)
 			user, ok := reqCtx.User.(*model.User)
@@ -946,11 +942,10 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 			clients, err := db.KnownClientStore().FindAllByUser(r.Context(), user.ID)
 			if err != nil {
 				log.Error().Err(err).Int64("userId", user.ID).Msg("FindAllByUser(KnownClients) failed")
-				helpers.WriteError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to list known clients: %s", err))
+				helpers.WriteError(w, http.StatusInternalServerError, "Failed to list known clients")
 				return
 			}
 
-			// Fetch all tokens for this user, then group by clientId.
 			allTokens, err := db.ConnectionTokenStore().FindAllByUser(r.Context(), user.ID)
 			if err != nil {
 				log.Error().Err(err).Int64("userId", user.ID).Msg("FindAllByUser(ConnectionTokens) failed")
@@ -962,17 +957,15 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				tokensByClient[t.ClientID] = append(tokensByClient[t.ClientID], t)
 			}
 
-			result := make([]map[string]interface{}, 0, len(clients))
+			result := make([]map[string]any, 0, len(clients))
 			for _, c := range clients {
 				activeTokenID := manager.LookupClientConnectionTokenID(r.Context(), c.ClientID)
 
-				// Build lightweight token list (no tokenHash, allowedIps as plain string).
 				tokens := tokensByClient[c.ClientID]
 				if tokens == nil {
 					tokens = []*model.ConnectionToken{}
 				}
-				// Legacy: tokens created before the clientId bug fix have clientId="".
-				// If the active token isn't already in the list, check the "" bucket.
+				// A token with clientId="" is found by its ID.
 				if activeTokenID != 0 {
 					found := false
 					for _, t := range tokens {
@@ -991,10 +984,9 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 					}
 				}
 
-				// Build lightweight token views with plain-string fields.
-				tokenViews := make([]map[string]interface{}, 0, len(tokens))
+				tokenViews := make([]map[string]any, 0, len(tokens))
 				for _, t := range tokens {
-					tokenViews = append(tokenViews, map[string]interface{}{
+					tokenViews = append(tokenViews, map[string]any{
 						"id":         t.ID,
 						"name":       t.Name,
 						"clientId":   t.ClientID,
@@ -1005,7 +997,7 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 					})
 				}
 
-				row := map[string]interface{}{
+				row := map[string]any{
 					"id":                       c.ID,
 					"clientId":                 c.ClientID,
 					"worldId":                  c.WorldID.String,
@@ -1034,17 +1026,12 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				result = append(result, row)
 			}
 
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{"clients": result})
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{"clients": result})
 		})
 
-		// PATCH /auth/known-clients/:id/credential — set the explicit
-		// Credential link used by AutoStartForKnownClient. The dashboard
-		// "Set credential" dropdown calls this. Required when the user has
-		// multiple credentials and wants auto-start enabled — without this
-		// link the auto-start path falls back to "the user's first credential"
-		// which only works for single-Foundry-server deployments.
-		//
-		// Body: { "credentialId": <number|null> }
+		// Sets the Credential link AutoStartForKnownClient uses. Required once a
+		// user has more than one credential: without it the auto-start path takes
+		// the first credential, which suits only a single-Foundry-server setup.
 		r.Patch("/{id}/credential", func(w http.ResponseWriter, r *http.Request) {
 			reqCtx := helpers.GetRequestContext(r)
 			user, ok := reqCtx.User.(*model.User)
@@ -1074,7 +1061,6 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 
 			var credID sql.NullInt64
 			if body.CredentialID != nil {
-				// Validate ownership
 				cred, err := db.CredentialStore().FindByID(r.Context(), *body.CredentialID)
 				if err != nil || cred == nil || cred.UserID != user.ID {
 					helpers.WriteError(w, http.StatusNotFound, "Credential not found")
@@ -1087,12 +1073,11 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				helpers.WriteError(w, http.StatusInternalServerError, "Failed to set credential")
 				return
 			}
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{"success": true})
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{"success": true})
 		})
 
-		// PATCH /auth/known-clients/:id — Update cross-world tunneling settings for a world.
-		// Body: { allowedTargetClients?: string[], remoteScopes?: string[], remoteRequestsPerHour?: number }
-		// These settings apply to all browsers (connection tokens) paired to this world.
+		// Cross-world tunneling settings. They apply to every browser paired to
+		// this world.
 		r.Patch("/{id}", func(w http.ResponseWriter, r *http.Request) {
 			reqCtx := helpers.GetRequestContext(r)
 			user, ok := reqCtx.User.(*model.User)
@@ -1106,7 +1091,6 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				return
 			}
 
-			// Verify ownership
 			known, err := db.KnownClientStore().FindByID(r.Context(), rowID)
 			if err != nil || known == nil || known.UserID != user.ID {
 				helpers.WriteError(w, http.StatusNotFound, "Known client not found")
@@ -1123,10 +1107,8 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				return
 			}
 
-			// A world can never be a cross-world target of itself. Strip any
-			// self-reference before validating/persisting so it can't be stored.
-			// The dashboard already hides self from the target picker; this
-			// guards direct API calls and heals legacy rows on next edit.
+			// A world is never its own cross-world target. Stripped before the write,
+			// which covers direct API calls and heals a legacy row on the next edit.
 			if body.AllowedTargetClients != nil {
 				cleaned := make([]string, 0, len(body.AllowedTargetClients))
 				for _, tcid := range body.AllowedTargetClients {
@@ -1137,8 +1119,7 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				body.AllowedTargetClients = cleaned
 			}
 
-			// Validate allowedTargetClients all belong to this user.
-			// "*" is a wildcard meaning all worlds — skip the lookup for it.
+			// "*" is the all-worlds wildcard, so it needs no lookup.
 			for _, tcid := range body.AllowedTargetClients {
 				if tcid == "*" {
 					continue
@@ -1150,15 +1131,18 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				}
 			}
 
-			// Validate remoteScopes are known scope strings.
 			for _, sc := range body.RemoteScopes {
-				if !model.IsValidScope(sc) {
+				if !model.IsAcceptedScope(sc) {
 					helpers.WriteError(w, http.StatusBadRequest, fmt.Sprintf("unknown scope %q", sc))
 					return
 				}
 			}
+			// An empty (non-nil) list clears the scopes, thus only a filled list
+			// goes through the normalizer, which returns nil for an empty one.
+			if len(body.RemoteScopes) > 0 {
+				body.RemoteScopes = model.NormalizeScopes(body.RemoteScopes)
+			}
 
-			// Only overwrite fields that were explicitly provided.
 			allowedTargets := known.AllowedTargetClients
 			if body.AllowedTargetClients != nil {
 				allowedTargets = csvNullString(body.AllowedTargetClients)
@@ -1176,13 +1160,11 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				helpers.WriteError(w, http.StatusInternalServerError, "Failed to update cross-world settings")
 				return
 			}
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{"success": true})
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{"success": true})
 		})
 
-		// PATCH /auth/known-clients/:id/auto-start — toggle whether the relay
-		// will spawn a headless session for this client in response to an
-		// incoming remote-request from a sibling client (when this client is
-		// currently offline).
+		// Toggle headless auto-start when a sibling's remote-request finds this
+		// client offline.
 		r.Patch("/{id}/auto-start", func(w http.ResponseWriter, r *http.Request) {
 			reqCtx := helpers.GetRequestContext(r)
 			user, ok := reqCtx.User.(*model.User)
@@ -1196,7 +1178,6 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				return
 			}
 
-			// Verify ownership
 			known, err := db.KnownClientStore().FindByID(r.Context(), rowID)
 			if err != nil || known == nil || known.UserID != user.ID {
 				helpers.WriteError(w, http.StatusNotFound, "Known client not found")
@@ -1215,12 +1196,9 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				helpers.WriteError(w, http.StatusInternalServerError, "Failed to update auto-start setting")
 				return
 			}
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{"success": true})
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{"success": true})
 		})
 
-		// DELETE /auth/known-clients/:id
-		// Force-disconnects any live WebSocket connection for this client, then
-		// deletes the row from the KnownClients table.
 		r.Delete("/{id}", func(w http.ResponseWriter, r *http.Request) {
 			reqCtx := helpers.GetRequestContext(r)
 			user, ok := reqCtx.User.(*model.User)
@@ -1235,8 +1213,6 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				return
 			}
 
-			// Look up the known client row to get its opaque clientId string
-			// (needed to find the live WS connection) and verify ownership.
 			ctx := r.Context()
 			known, err := db.KnownClientStore().FindByID(ctx, rowID)
 			if err != nil {
@@ -1249,8 +1225,12 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				return
 			}
 
-			// Force-disconnect any active WebSocket connection for this clientId,
-			// then delete ALL connection tokens associated with this world.
+			// The token rows go first: a module that connects again at once
+			// after the disconnect must find no token.
+			if _, err := db.ConnectionTokenStore().DeleteAllByClientID(ctx, user.ID, known.ClientID); err != nil {
+				log.Warn().Err(err).Str("clientId", known.ClientID).Msg("Failed to delete connection tokens on known-client delete")
+			}
+
 			disconnected := false
 			if manager != nil {
 				tokenID := manager.LookupClientConnectionTokenID(ctx, known.ClientID)
@@ -1263,21 +1243,14 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				}
 			}
 
-			// Delete all tokens for this world (not just the active one).
-			if _, err := db.ConnectionTokenStore().DeleteAllByClientID(ctx, user.ID, known.ClientID); err != nil {
-				log.Warn().Err(err).Str("clientId", known.ClientID).Msg("Failed to delete connection tokens on known-client delete")
-			}
-
-			// Delete the DB row
 			if err := db.KnownClientStore().Delete(ctx, rowID); err != nil {
 				log.Error().Err(err).Int64("rowId", rowID).Msg("Delete(KnownClient) failed")
 				helpers.WriteError(w, http.StatusInternalServerError, "Failed to delete known client")
 				return
 			}
 
-			// Revoke cross-world permissions that reference the deleted client from
-			// all sibling worlds owned by the same user. Worlds with a wildcard ("*")
-			// allow-list are intentionally unrestricted and are left untouched.
+			// Strip references to the deleted client from sibling worlds. A wildcard
+			// ("*") allow-list is deliberately unrestricted and stays untouched.
 			if siblings, sibErr := db.KnownClientStore().FindAllByUser(ctx, user.ID); sibErr != nil {
 				log.Warn().Err(sibErr).Str("deletedClientId", known.ClientID).Msg("Failed to fetch sibling clients for permission cleanup")
 			} else {
@@ -1286,14 +1259,7 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 					if len(targets) == 0 {
 						continue
 					}
-					hasWildcard := false
-					for _, t := range targets {
-						if t == "*" {
-							hasWildcard = true
-							break
-						}
-					}
-					if hasWildcard {
+					if slices.Contains(targets, "*") {
 						continue
 					}
 					filtered := targets[:0]
@@ -1303,7 +1269,7 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 						}
 					}
 					if len(filtered) == len(targets) {
-						continue // this sibling didn't reference the deleted client
+						continue // this sibling did not reference the deleted client
 					}
 					var newTargets sql.NullString
 					if len(filtered) > 0 {
@@ -1317,7 +1283,7 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				}
 			}
 
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{
 				"success":      true,
 				"message":      "Known client removed",
 				"disconnected": disconnected,
@@ -1325,11 +1291,9 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 		})
 	})
 
-	// Notification Settings routes
 	r.Route("/notification-settings", func(r chi.Router) {
 		r.Use(middleware.SessionOnlyMiddleware(db))
 
-		// GET /auth/notification-settings
 		r.Get("/", func(w http.ResponseWriter, r *http.Request) {
 			reqCtx := helpers.GetRequestContext(r)
 			user, ok := reqCtx.User.(*model.User)
@@ -1345,8 +1309,7 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 			}
 
 			if settings == nil {
-				// Return defaults
-				helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+				helpers.WriteJSON(w, http.StatusOK, map[string]any{
 					"discordWebhookUrl":              "",
 					"notifyEmail":                    "",
 					"notifyOnConnect":                true,
@@ -1365,7 +1328,7 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				return
 			}
 
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{
 				"discordWebhookUrl":              settings.DiscordWebhookURL.String,
 				"notifyEmail":                    settings.NotifyEmail.String,
 				"notifyOnConnect":                settings.NotifyOnConnect,
@@ -1383,7 +1346,6 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 			})
 		})
 
-		// PUT /auth/notification-settings
 		r.Put("/", func(w http.ResponseWriter, r *http.Request) {
 			reqCtx := helpers.GetRequestContext(r)
 			user, ok := reqCtx.User.(*model.User)
@@ -1447,7 +1409,7 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				return
 			}
 
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{
 				"discordWebhookUrl":              settings.DiscordWebhookURL.String,
 				"notifyEmail":                    settings.NotifyEmail.String,
 				"notifyOnConnect":                settings.NotifyOnConnect,
@@ -1464,10 +1426,8 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 			})
 		})
 
-		// POST /auth/notification-settings/test — Send test notification.
-		// Accepts an optional JSON body { discordWebhookUrl, notifyEmail } to
-		// test with unsaved form values. Falls back to saved settings if the
-		// body fields are empty or the body is absent.
+		// An optional body lets the dashboard test unsaved form values; empty or
+		// absent fields fall back to the saved settings.
 		r.Post("/test", func(w http.ResponseWriter, r *http.Request) {
 			reqCtx := helpers.GetRequestContext(r)
 			user, ok := reqCtx.User.(*model.User)
@@ -1476,17 +1436,15 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				return
 			}
 
-			// Decode optional body — non-empty values override saved settings.
 			var body struct {
 				DiscordWebhookURL string `json:"discordWebhookUrl"`
 				NotifyEmail       string `json:"notifyEmail"`
 			}
-			_ = json.NewDecoder(r.Body).Decode(&body) // ignore parse errors — body is optional
+			_ = json.NewDecoder(r.Body).Decode(&body) // ignore parse errors, the body is optional
 
 			webhookURL := body.DiscordWebhookURL
 			notifyEmail := body.NotifyEmail
 
-			// Fall back to saved settings for any field not supplied in the body.
 			if webhookURL == "" || notifyEmail == "" {
 				settings, _ := db.NotificationSettingsStore().FindByUser(r.Context(), user.ID)
 				if settings != nil {
@@ -1514,11 +1472,12 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 			}
 
 			if err := service.SendTestNotification(webhookURL, notifyEmail, notifCfg); err != nil {
-				helpers.WriteError(w, http.StatusInternalServerError, fmt.Sprintf("Test notification failed: %s", err))
+				log.Warn().Err(urlguard.ScrubURLError(err)).Msg("Test notification failed")
+				helpers.WriteError(w, http.StatusInternalServerError, "Test notification failed. Check the destination and try again.")
 				return
 			}
 
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{
 				"success": true,
 				"message": "Test notification sent",
 			})
@@ -1526,14 +1485,9 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 	})
 
 	// Per-scoped-key notification settings
-	// GET    /auth/api-keys/:id/notification-settings
-	// PUT    /auth/api-keys/:id/notification-settings
-	// DELETE /auth/api-keys/:id/notification-settings
-	// POST   /auth/api-keys/:id/notification-settings/test
 	r.Route("/api-keys/{id}/notification-settings", func(r chi.Router) {
 		r.Use(middleware.SessionOnlyMiddleware(db))
 
-		// Helper to look up the key + verify ownership
 		lookupKey := func(w http.ResponseWriter, r *http.Request) (*model.User, *model.ApiKey, bool) {
 			reqCtx := helpers.GetRequestContext(r)
 			user, ok := reqCtx.User.(*model.User)
@@ -1565,8 +1519,7 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				return
 			}
 			if settings == nil {
-				// Default empty config
-				helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+				helpers.WriteJSON(w, http.StatusOK, map[string]any{
 					"apiKeyId":             key.ID,
 					"discordWebhookUrl":    "",
 					"notifyEmail":          "",
@@ -1578,7 +1531,7 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				})
 				return
 			}
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{
 				"apiKeyId":             settings.ApiKeyID,
 				"discordWebhookUrl":    settings.DiscordWebhookURL.String,
 				"notifyEmail":          settings.NotifyEmail.String,
@@ -1626,7 +1579,7 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				helpers.WriteError(w, http.StatusInternalServerError, "Failed to update key notification settings")
 				return
 			}
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{
 				"apiKeyId":             settings.ApiKeyID,
 				"discordWebhookUrl":    settings.DiscordWebhookURL.String,
 				"notifyEmail":          settings.NotifyEmail.String,
@@ -1646,7 +1599,7 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				helpers.WriteError(w, http.StatusInternalServerError, "Failed to delete key notification settings")
 				return
 			}
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{"success": true})
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{"success": true})
 		})
 
 		r.Post("/test", func(w http.ResponseWriter, r *http.Request) {
@@ -1672,17 +1625,18 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				settings.NotifyEmail.String,
 				notifCfg,
 			); err != nil {
-				helpers.WriteError(w, http.StatusInternalServerError, fmt.Sprintf("Test notification failed: %s", err))
+				log.Warn().Err(urlguard.ScrubURLError(err)).Msg("Test notification failed")
+				helpers.WriteError(w, http.StatusInternalServerError, "Test notification failed. Check the destination and try again.")
 				return
 			}
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{
 				"success": true,
 				"message": "Test notification sent",
 			})
 		})
 	})
 
-	// GET /auth/known-clients/{id}/users — stored Foundry users for this world
+	// Stored Foundry users for this world.
 	r.Route("/known-clients/{id}/users", func(r chi.Router) {
 		r.Use(middleware.SessionOnlyMiddleware(db))
 
@@ -1708,15 +1662,11 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				helpers.WriteError(w, http.StatusInternalServerError, "Failed to list known users")
 				return
 			}
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{"users": users})
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{"users": users})
 		})
 	})
 
 	// Per-world notification settings
-	// GET    /auth/known-clients/{id}/notification-settings
-	// PUT    /auth/known-clients/{id}/notification-settings
-	// DELETE /auth/known-clients/{id}/notification-settings
-	// POST   /auth/known-clients/{id}/notification-settings/test
 	r.Route("/known-clients/{id}/notification-settings", func(r chi.Router) {
 		r.Use(middleware.SessionOnlyMiddleware(db))
 
@@ -1751,7 +1701,7 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				return
 			}
 			if settings == nil {
-				helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+				helpers.WriteJSON(w, http.StatusOK, map[string]any{
 					"knownClientId":        kc.ID,
 					"discordWebhookUrl":    "",
 					"notifyEmail":          "",
@@ -1763,7 +1713,7 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				})
 				return
 			}
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{
 				"knownClientId":        settings.KnownClientID,
 				"discordWebhookUrl":    settings.DiscordWebhookURL.String,
 				"notifyEmail":          settings.NotifyEmail.String,
@@ -1812,7 +1762,7 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				helpers.WriteError(w, http.StatusInternalServerError, "Failed to update world notification settings")
 				return
 			}
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{
 				"knownClientId":        settings.KnownClientID,
 				"discordWebhookUrl":    settings.DiscordWebhookURL.String,
 				"notifyEmail":          settings.NotifyEmail.String,
@@ -1833,7 +1783,7 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				helpers.WriteError(w, http.StatusInternalServerError, "Failed to delete world notification settings")
 				return
 			}
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{"success": true})
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{"success": true})
 		})
 
 		r.Post("/test", func(w http.ResponseWriter, r *http.Request) {
@@ -1859,10 +1809,11 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 				settings.NotifyEmail.String,
 				notifCfg,
 			); err != nil {
-				helpers.WriteError(w, http.StatusInternalServerError, fmt.Sprintf("Test notification failed: %s", err))
+				log.Warn().Err(urlguard.ScrubURLError(err)).Msg("Test notification failed")
+				helpers.WriteError(w, http.StatusInternalServerError, "Test notification failed. Check the destination and try again.")
 				return
 			}
-			helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+			helpers.WriteJSON(w, http.StatusOK, map[string]any{
 				"success": true,
 				"message": "Test notification sent",
 			})
@@ -1870,13 +1821,12 @@ func RegisterCredentialRoutes(r chi.Router, db *database.DB, cfg *config.Config,
 	})
 }
 
-// validateIPAllowlist validates a comma-separated list of IP addresses and/or CIDR ranges.
-// Returns an error description if any entry is invalid, empty string if all are valid.
+// validateIPAllowlist returns a description of the first bad entry, or "".
 func validateIPAllowlist(raw string) string {
 	if raw == "" {
 		return ""
 	}
-	for _, entry := range strings.Split(raw, ",") {
+	for entry := range strings.SplitSeq(raw, ",") {
 		entry = strings.TrimSpace(entry)
 		if entry == "" {
 			continue

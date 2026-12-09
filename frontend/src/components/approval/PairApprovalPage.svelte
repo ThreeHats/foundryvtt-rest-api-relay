@@ -4,6 +4,7 @@
   import type { PairRequestDetails, KnownClient } from '../../lib/types';
   import ConfirmModal from '../ui/ConfirmModal.svelte';
   import { scopeDescriptions, dangerDetails } from '../../lib/scopeDescriptions';
+  import { readLimit, LIMIT_HINT } from '../../lib/time';
 
   interface Props {
     code: string;
@@ -19,10 +20,10 @@
   let done = $state(false);
   let upgraded = $state(false);
 
-  // Cross-world settings — pre-populated from requestedRemoteScopes / requestedTargetClients
   let selectedScopes = $state<string[]>([]);
   let selectedTargets = $state<string[]>([]);
-  let rateLimit = $state(0);
+  let rateLimit = $state<number | null>(0);
+  let rateInput = $state<HTMLInputElement | null>(null);
   let showCrossWorld = $state(false);
 
 
@@ -38,10 +39,9 @@
       const requestedTargets = request.requestedTargetClients || [];
       const currentTargets = request.currentAllowedTargetClients || [];
       selectedTargets = [...new Set([...currentTargets, ...requestedTargets])];
-      // "*" (all worlds) supersedes specific targets — don't persist a mixed list.
+      // "*" (all worlds) supersedes specific targets, thus do not persist a mixed list.
       if (selectedTargets.includes('*')) selectedTargets = ['*'];
       rateLimit = request.currentRemoteRequestsPerHour ?? 0;
-      // Pre-expand cross-world section if the world requested any permissions.
       showCrossWorld = selectedScopes.length > 0 || selectedTargets.length > 0;
     } else {
       message = result.error;
@@ -81,12 +81,12 @@
       ? (request.knownClients || []).filter(c => c.clientId !== request.clientId)
       : []
   );
-  // Show a checkbox for every scope that will be persisted (current ∪ requested),
-  // so already-granted scopes aren't selected-but-invisible.
+  // Every scope that approval stores (current ∪ requested) needs a checkbox, so
+  // an already-granted scope is never selected but invisible.
   let displayScopes  = $derived([
     ...new Set([...(request?.currentRemoteScopes || []), ...(request?.requestedRemoteScopes || [])]),
   ]);
-  // Scopes carried over from a prior grant (not in this request) — flagged in the UI.
+  // Carried over from an earlier grant, thus flagged in the UI.
   let preApprovedScopes = $derived(new Set(
     (request?.currentRemoteScopes || []).filter(s => !(request?.requestedRemoteScopes || []).includes(s))
   ));
@@ -96,20 +96,29 @@
   }
 
   async function handleApprove() {
-    processing = true;
     message = '';
+    // The relay reads the limit as a whole number and answers 400, with no
+    // field name, for a different value.
+    const limit = readLimit(rateLimit, 'Rate limit', rateInput);
+    if (!limit.ok) {
+      message = limit.error;
+      messageType = 'error';
+      showCrossWorld = true;
+      return;
+    }
+    processing = true;
     const result = await approvePairRequest(code, {
       remoteScopes: selectedScopes,
       allowedTargetClients: selectedTargets,
-      remoteRequestsPerHour: rateLimit,
+      remoteRequestsPerHour: limit.value ?? 0,
     });
     processing = false;
     if (result.ok) {
       done = true;
       upgraded = !!result.data.upgraded;
       message = upgraded
-        ? 'Cross-world permissions updated! Your Foundry module has been upgraded. This tab will close shortly.'
-        : 'Pairing approved! Your Foundry module will connect shortly. This tab will close shortly.';
+        ? 'Cross-world permissions updated. This tab closes in a moment.'
+        : 'Pairing approved. Your Foundry module connects in a moment. This tab closes after that.';
       messageType = 'success';
       setTimeout(() => window.close(), 3000);
     } else {
@@ -142,7 +151,7 @@
 <ConfirmModal
   open={denyModalOpen}
   title="Deny pairing request"
-  message="Deny this pairing request? The Foundry module will not receive a connection token."
+  message="Deny this pairing request? The Foundry module receives no connection token."
   confirmLabel="Deny"
   dangerous={true}
   onConfirm={handleDeny}
@@ -159,27 +168,26 @@
 
 {#if loading}
   <div class="card">
-    <p class="text-muted">Loading request details...</p>
+    <p class="text-muted">Loading request details…</p>
   </div>
 {:else if !request}
   <div class="card">
     <div class="alert alert-error">
-      {message || 'Pair request not found or has expired.'}
+      {message || 'This pair request does not exist, or it expired.'}
     </div>
   </div>
 {:else if request.status !== 'pending'}
   <div class="card">
     <div class="alert alert-warning">
-      This pair request has already been {request.status}.
+      This pair request is already {request.status}.
     </div>
   </div>
 {:else}
-  <!-- World Info -->
   <div class="card">
     <h3 class="card-title mb-1">World Details</h3>
     {#if request.upgradeOnly}
       <div class="alert alert-info mb-2" style="font-size: 0.85rem;">
-        This world is already paired. Approving will only update its cross-world permissions — no new connection token will be created.
+        This world is already paired. Approval updates the cross-world permissions only. It creates no new connection token.
       </div>
     {/if}
     <div class="info-grid">
@@ -206,7 +214,6 @@
     </div>
   </div>
 
-  <!-- Cross-World Settings -->
   <div class="card">
     <div class="cross-world-header" role="button" tabindex="0"
       onclick={() => showCrossWorld = !showCrossWorld}
@@ -230,24 +237,22 @@
     {#if showCrossWorld}
       <div class="cross-world-body">
         <p class="text-muted" style="font-size: 0.8rem; margin-bottom: 1rem;">
-          Allow this world to make relay requests <em>through</em> the relay to other worlds you own.
-          These settings are optional — leave both sections empty to skip cross-world access.
+          Let this world send requests through the relay to your other worlds.
+          Both sections are optional. Leave them empty and this world gets no cross-world access.
         </p>
 
-        <!-- Target worlds -->
         <div class="section-label">Allowed target worlds</div>
         <p class="text-muted" style="font-size: 0.8rem; margin-bottom: 0.5rem;">
-          Which of your other worlds may this world send remote requests to?
+          Which of your other worlds can this world send remote requests to?
         </p>
 
-        <!-- Wildcard option -->
         <label class="checkbox-label" style="font-weight: 600; margin-bottom: 0.4rem;">
           <input type="checkbox" checked={hasWildcard} onchange={toggleWildcardTarget} />
           Allow all worlds
         </label>
 
         {#if displayClients.length === 0}
-          <p class="text-muted" style="font-size: 0.875rem;">No other paired worlds found.</p>
+          <p class="text-muted" style="font-size: 0.875rem;">You have no other paired worlds.</p>
         {:else}
           <div class="checkbox-list" class:disabled-list={hasWildcard}>
             {#each displayClients as client (client.id)}
@@ -268,18 +273,17 @@
         {/if}
 
         {#if missingTargets}
-          <p class="warn-inline">⚠ Scopes are selected but no target worlds — this world won't be able to make cross-world requests.</p>
+          <p class="warn-inline">⚠ You selected scopes but no target worlds. This world cannot make cross-world requests.</p>
         {:else if missingScopes}
-          <p class="warn-inline">⚠ Target worlds are selected but no scopes — this world won't be able to perform any actions on them.</p>
+          <p class="warn-inline">⚠ You selected target worlds but no scopes. This world cannot act on them.</p>
         {/if}
 
-        <!-- Allowed scopes -->
         <div class="section-label" style="margin-top: 1rem;">Allowed scopes</div>
         <p class="text-muted" style="font-size: 0.8rem; margin-bottom: 0.5rem;">
-          Operations this world may invoke on its allowed target worlds.
+          Operations that this world can run on its allowed target worlds.
         </p>
         {#if displayScopes.length === 0}
-          <p class="text-muted" style="font-size: 0.875rem;">No specific scopes were requested.</p>
+          <p class="text-muted" style="font-size: 0.875rem;">The world requested no scopes.</p>
         {:else}
           <div class="scope-list">
             {#each displayScopes as scope}
@@ -311,20 +315,18 @@
           </div>
         {/if}
 
-        <!-- Rate limit -->
         <div class="form-group" style="margin-top: 1rem; max-width: 260px;">
           <label class="form-label" for="pr-rate-limit">
             Rate limit (remote requests / hour)
           </label>
           <input class="form-input" type="number" id="pr-rate-limit"
-            bind:value={rateLimit} min="0" placeholder="0 = unlimited" />
-          <p class="text-muted" style="font-size: 0.75rem; margin-top: 0.25rem;">0 = unlimited</p>
+            bind:value={rateLimit} bind:this={rateInput} min="0" step="1" placeholder="No limit" />
+          <p class="text-muted" style="font-size: 0.75rem; margin: 0.25rem 0 0;">{LIMIT_HINT}</p>
         </div>
       </div>
     {/if}
   </div>
 
-  <!-- Actions -->
   <div class="card">
     {#if done}
       <div class="alert alert-success">
@@ -333,15 +335,23 @@
     {:else}
       {#if !request.upgradeOnly}
         <p class="text-muted" style="font-size: 0.875rem; margin-bottom: 0.75rem;">
-          Approving will link <strong>{request.worldTitle || request.worldId}</strong> to your relay account.
-          The Foundry module will be able to receive REST API requests forwarded by the relay.
-          You can manage or revoke access at any time from the <strong>Connections</strong> page.
+          Approval links <strong>{request.worldTitle || request.worldId}</strong> to your account, and the relay
+          can then forward REST API requests to that world. Change or revoke the access at any time on the
+          <strong>Connections</strong> page.
         </p>
       {/if}
+      <p class="text-muted" style="font-size: 0.875rem; margin-bottom: 0.75rem;">
+        {#if selectedScopes.length === 0 || selectedTargets.length === 0}
+          Cross-world access after approval: none.
+        {:else}
+          Cross-world access after approval: {selectedScopes.length} scope{selectedScopes.length !== 1 ? 's' : ''} on
+          {hasWildcard ? 'all your other worlds' : `${selectedTargets.length} world${selectedTargets.length !== 1 ? 's' : ''}`}.
+        {/if}
+      </p>
       <div class="flex gap-1">
         <button class="btn btn-primary" onclick={handleApprove} disabled={processing}>
           {#if processing}
-            Processing...
+            Processing…
           {:else if request.upgradeOnly}
             Upgrade Permissions
           {:else}

@@ -107,6 +107,8 @@ services:
       - APP_ENV=production
       - PORT=3010
       - DB_TYPE=sqlite
+      - TRUST_PROXY=true
+      - FRONTEND_URL=https://YOUR_DUCK_DNS_HOSTNAME_DOMAIN.duckdns.org:3010 # replace with your duckdns address
       # Set ADMIN_EMAIL and ADMIN_PASSWORD to secure your admin dashboard.
       # - ADMIN_EMAIL=admin@example.com
       # - ADMIN_PASSWORD=changeme

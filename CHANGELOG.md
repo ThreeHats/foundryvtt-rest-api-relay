@@ -1,6 +1,151 @@
 # Changelog
 
-## [3.4.1] 2026-7-01
+## [4.0.0] 2026-12-09
+
+Read the [4.0.0 migration guide](https://foundryrestapi.com/docs/migration-v4) before you update. It gives the steps for app authors and for self-hosters, and the exact values for each change in this list.
+
+### Highlights
+
+- **Safer keys**. A scoped key can have a list of endpoints that it can call, and a list that it cannot call. `GET /key` tells an app what its key can do.
+- **`POST /batch`** runs up to 25 operations in one call. An operation can depend on the result of the operation before it.
+- **Signed webhooks** send Foundry events to your own URL, thus your app needs no open connection.
+- **An MCP server** (`mcp/`) gives the API to an AI assistant as tools. It can only read until you permit more.
+- **Many new endpoints**: world time, pause, tables, compendiums, journal pages, ownership, fog, targeting, player prompts, roll requests and more.
+- **Larger uploads and longer connections**. `POST /upload` accepts binary data up to 500 MB by default. An event stream and a headless session in use no longer end after 10 minutes.
+- **A security review** closed many gaps. Some of these fixes change the API. The two lists of breaking changes tell you what to do.
+
+### Breaking changes for API users
+
+An app that calls the HTTP API with a scoped key usually needs only a check of its scopes. The step numbers refer to [Steps for app authors](https://foundryrestapi.com/docs/migration-v4#steps-for-app-authors).
+
+- **`/ws/api` accepts only a scoped API key**. A connection token or a master key gets close code 4002. Make a scoped key for the app (step 1).
+- **`/ws/api` applies the scopes, the endpoint rules and the world list of the key to each message**. A message needs the scope of its HTTP route. A subscription needs `events:subscribe`, and an interactive sheet session needs the new scope `sheet:interact` (steps 3 and 6).
+- **`/ws/api` requests count toward the request limits of the key and the account**. Before, `/ws/api` had no limit. A refused request gets a `<type>-result` with an `error`, and the connection stays open (step 7).
+- **Three actions need a scope that they did not need in 3.4.1**. `POST /select` needs `canvas:write`, a `User` write needs `user:write`, and a `Setting` write needs `world:control`. Without the scope, the call gets 403 (step 3).
+- **A new key with the default scopes cannot change D&D 5e data**. The `dnd5e` scope is now `dnd5e:read` and `dnd5e:write`, and only `dnd5e:read` is a default scope. Select `dnd5e:write` for such a key. A key from 3.x keeps its access (step 3).
+- **Actor and scene events have a new shape**. On the SSE streams, fields such as `eventType` and `actorUuid` are at the top level of the event JSON. On `/ws/api`, read `data` where you read `data.data` (step 8).
+- **The chat stream names each event by its type**: `chat-create`, `chat-update` or `chat-delete`. Before, each chat event had the name `chat-create`. Add listeners for the two new names (step 9).
+- **A key that is limited to one Foundry user cannot read the hooks, actor and scene streams**. It gets 403 on SSE and an error message on `/ws/api`. Use a key with no Foundry user for these streams (step 10).
+- **On the combat and roll streams, a key that is limited to one Foundry user gets only what that user can see**. With a module before 4.0.0, it gets no combat event and only the rolls of its user. Update the module (step 11).
+
+### Breaking changes for self-hosters
+
+The step numbers refer to [Steps for self-hosters](https://foundryrestapi.com/docs/migration-v4#steps-for-self-hosters).
+
+- **Make a backup of the database, then stop each 3.x relay before the first 4.0 start**. The first start changes the stored keys. After that, 3.x cannot use the database, and only the backup takes you back (steps 1 and 2).
+- **A Foundry on localhost or on a Tailscale address needs `FOUNDRY_URL_ALLOWLIST` for headless sessions**. The 4.0 compose files set it to `*`, but a 3.x compose file does not. LAN and public addresses need no change. Webhook URLs have `WEBHOOK_URL_ALLOWLIST` (steps 3 and 10).
+- **Behind a reverse proxy, set `TRUST_PROXY=true`**. Without it, the relay sees only the address of the proxy, thus all users share one login limit. The proxy must add the client address to `X-Forwarded-For` (step 4).
+- **Without SMTP, the relay no longer writes the password reset link to the log**. Set `LOG_PASSWORD_RESET_LINK=true` to get the link in the log again. For a lost admin password, you can also use the new `ADMIN_PASSWORD_RESET` (step 5).
+- **SQLite now keeps two more files adjacent to the database file**. A backup must also copy the `-wal` and `-shm` files. As an alternative, stop the relay before the backup (step 6).
+- **Update the Foundry module to 4.0.0 in each world**. A 3.4.1 module still connects, and each 3.4.1 route works with it. A route that is new in 4.0 answers `409` at once with a text that tells you to update the module. A world whose ID changed after it paired must pair again (steps 7 and 8).
+
+### Other behavior changes (most users need no action)
+
+These changes affect only an unusual client or a large deployment. [All changes in detail](https://foundryrestapi.com/docs/migration-v4#all-changes-in-detail) gives the exact values.
+
+- **Removed route:** `GET /proxy-asset/*` is gone, and no route replaces it.
+- **`requestId`** has the new format `<type>_<millis>_<counter>-<hex>`. Compare it as a full string and do not parse it.
+- **Account routes:** `POST /auth/key-request` returns a code of 8 characters, not 6. `POST /auth/regenerate-key` returns no `apiKey`, and `POST /auth/register` returns no `verificationToken`.
+- **Key limits:** a `monthlyLimit` of 0 on a scoped key now means no limit. Set `enabled` to false to block a key.
+- **Stricter input:** the key and pairing routes give 400 for input that 3.4.1 ignored. Examples are a past `expiresAt`, a `monthlyLimit` that is not a whole number, invalid JSON and a field that is too long.
+- **Key and pair requests** give their key or code one time only. The relay deletes a request 24 hours after its expiry time.
+- **Parallel uploads:** `POST /upload` runs at most 2 uploads at one time for one account or one world. One more upload gets 503 with `Retry-After: 30`.
+- **Error codes:** some error answers have a more exact status code. For example, `GET /sheet` with no `clientId` gives 404 when no world is connected.
+- **Per-address limits:** login, registration, password reset, pairing and key requests now count each address correctly. A script that repeats these calls can thus get 429. The status routes of key requests and pair requests permit 120 calls each minute.
+- **Connection limits:** the relay now has limits for message size, slow readers and waiting requests. They apply to WebSockets, streams and cross-world requests. A normal client does not reach them.
+- **Sessions:** a password change or a password reset ends the other sessions of the account. Log in again.
+- **Blocked accounts:** an account cannot connect a world or use `/ws/api` when it is disabled, has no verified email or must reset its credentials. In 3.4.1 the HTTP API already refused such an account.
+- **Pairing:** a connection token now belongs to one world, and a token that reaches no world expires in one hour. A second module connection replaces the first only when it uses the same token.
+- **Dashboard:** one account can hold at most 250 known worlds. The dashboard and the approval pages no longer open in a frame on a different site.
+- **On/off variables** now accept `yes`, `on`, `no` and `off`, thus a line such as `DISABLE_REGISTRATION=yes` now takes effect. `RETURN_RESET_TOKEN` works only when `APP_ENV` is `development` or `test`.
+- **Metrics and admin access:** Prometheus `/metrics` moved to the `ADMIN_INTERNAL_PORT` listener, and `ADMIN_ALLOWED_IPS` guards `/admin` only. An `ADMIN_ALLOWED_IPS` with no valid entry now refuses each `/admin` request.
+- **Postgres compose file:** `docker-compose.postgres.yml` publishes the database port on `127.0.0.1` only. It reads the password from `POSTGRES_PASSWORD` (default `postgres`).
+- **Billing:** the relay does not start with a `STRIPE_SECRET_KEY` and no `STRIPE_WEBHOOK_SECRET`. A restricted Stripe key needs the permission "Subscriptions: Read". A checkout for an account that has an active, trial or past-due subscription gets 409.
+- **Redis:** `MAX_HEADLESS_SESSIONS` is the limit for each account, and the new `MAX_HEADLESS_SESSIONS_FLEET` is the limit for the whole deployment. All instances must use the same `ADMIN_JWT_SECRET`.
+- **Admin API:** `POST /admin/api/users/{id}/revoke-keys` replaces `rotate-key`. The test runner is off until you set `ADMIN_ENABLE_TEST_RUNNER=true`. Three admin routes now answer 404, 501 or 500 where they answered 200.
+- **`POST /create`:** with module 4.0.0, the `folder` inside `data` applies when the request has no `folder` parameter. Before, the document went to the root. With `override`, a request that names no folder leaves the document in its folder.
+- **`POST /create-folder`:** a request with no `name` gets `'name' or 'path' is required`. Before, the text was `'name' is required`.
+
+### Added
+
+- `GET /get` takes `fields`, a comma list of dot paths such as `name,system.attributes.hp`. The answer then has only those fields, with `_id` and `uuid`. With a module before 4.0.0, the answer has the full document.
+- `GET /search` takes `hasPlayerOwner`, `ownerActive` and `assignedCharacter`. They keep only the documents of players, for example the player characters. A module before 4.0.0 ignores them.
+- `POST /create-folder` takes `path`, for example `Campaign/NPCs/Town`. It makes each folder that is absent. This needs module 4.0.0.
+- `POST /batch` runs up to 25 operations in sequence in one call. The API reference gives its limits.
+- Signed webhooks (`/webhooks`): the relay sends Foundry events to your URL and signs each delivery. The key needs `webhooks:manage` and `events:subscribe`. See the Webhooks page.
+- An MCP server (`mcp/`) for AI assistants. It can only read until you set `MCP_ALLOW_DESTRUCTIVE`.
+- Endpoint rules for each key: `endpointAllowlist` and `endpointDenylist`, on `POST /auth/api-keys`, on `PATCH /auth/api-keys/{id}` and on the dashboard key form. A request that the rules refuse gets 403.
+- `GET /key` returns the scopes, worlds, Foundry user and limits of the calling key. `DELETE /key` deletes the calling key.
+- 60 new endpoints. The API reference gives the parameters of each one.
+  - **Batch and key:** `POST /batch`, `GET /key`, `DELETE /key`, `GET /audit-log`.
+  - **Documents:** `PATCH /patch`, `POST /filter`, `POST /add-item`, `POST /add-resource`, `GET /ownership`, `PUT /ownership`, `DELETE /ownership`.
+  - **Actors:** `GET /actors/summary`, `POST /actors/{actorId}/hp`.
+  - **Journal pages:** `GET` and `POST /journals/{uuid}/pages`, `GET`, `PATCH` and `DELETE /journals/{uuid}/pages/{pageId}`, `PUT /journals/{uuid}/pages/order`.
+  - **Roll tables:** `GET` and `POST /tables`, `GET`, `PATCH` and `DELETE /tables/{tableId}`, `GET /tables/{tableId}/results`, `POST /tables/{tableId}/roll`, `POST /tables/{tableId}/reset`.
+  - **Compendiums:** `GET /compendium`, `GET /compendium/index`, `POST /compendium/index/rebuild`, `GET /compendium/{pack}/{id}`.
+  - **World time:** `GET /time`, `PUT /time`, `PUT /time/date`, `POST /time/advance`, `POST /time/advance-to`, `POST /pause`, `POST /resume`.
+  - **Canvas:** `POST /spawn-token`, `POST /canvas/ping`, `PUT /canvas/walls/{wallId}/door`, `POST /fog/reveal`, `POST /fog/hide`, `POST /fog/reset`, `GET /targets`, `PUT /targets`, `DELETE /targets`.
+  - **Encounters:** `PATCH /encounters/{encounterId}/combatants/{combatantId}/initiative`, `POST /encounters/{encounterId}/combatants/{combatantId}/reroll`.
+  - **Players:** `POST /players/prompt`, `GET /players/prompt/{promptId}`, `POST /players/show-image`, `POST /rolls/request`, `GET /rolls/request/{rollRequestId}`.
+  - **Webhooks:** `GET` and `POST /webhooks`, `PATCH` and `DELETE /webhooks/{webhookId}`.
+  - **Export:** `GET /chat/export`, `GET /environment-export`.
+- The scopes `webhooks:manage`, `world:control`, `sheet:interact`, `player:interact` and `environment:export`. None of them is a default scope.
+- The dnd5e `use-*` routes take `advantage`, `disadvantage`, `bonus` and `placeTemplate`. `GET /scene/image` takes `actorUuid` and then shows what the token of that actor sees.
+- An audit log of the API calls of your account: `GET /audit-log`.
+- Rate limit headers on each response: `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` for the per-minute limit, and `X-RateLimit-Monthly-Limit` and `X-RateLimit-Monthly-Remaining` for the monthly limit. A 429 from the per-minute limit has `Retry-After`.
+- New response fields: `maxUploadSizeMB` in `GET /api/status` and for each world in `GET /clients`, `bootId` in `GET /api/health`, `lastUsedAt` in `GET /auth/api-keys`, `x-required-scope` in `openapi.json`, and `hp` in combat events (module 4.0.0).
+- For operators: `ADMIN_PASSWORD_RESET` sets a lost admin password at start. New alerts report repeated failed admin logins to one account and a Stripe configuration fault (`stripe_config_fault`).
+
+### Changed
+
+- `docker-compose.local.yml` sets `PER_MINUTE_REQUEST_LIMIT` to 0, thus a local relay has no request limit by default. The default of the relay itself stays 300 for each key.
+- `POST /upload` sends the file to Foundry in parts, and relay memory no longer grows with the file. `MAX_UPLOAD_SIZE_MB` now defaults to 500. A module before 4.0.0 takes a file of at most 250 MB.
+- `MAX_JSON_BODY_SIZE_MB` now has an effect on every route but upload and batch. The default is 250 MB, which 3.4.1 accepted, thus the default needs no action.
+- With module 4.0.0, `GET /scene/image` renders a scene that the GM client does not show. Such a render has the background, the foreground and the tiles only, and the response has `X-Image-Offscreen: true`. Before, the call gave an error.
+- `POST /create`, `PUT /update` and `DELETE /delete` wait 30 seconds for the module, not 10. Thus a write of a large document no longer gets 408 after 10 seconds.
+- A headless session start stops at once with a clear error in two cases. The Foundry user is not a Gamemaster, or a different relay has the pairing of the world. Before, the start waited 5 minutes.
+- Dashboard: the key form asks for a player for each world of the key. The key approval page has an "All worlds" option and refuses an empty selection. The upgrade button shows the price from Stripe. The credential reset and the account deletion use in-app dialogs.
+- The relay logs a warning at start when it sends mail and `FRONTEND_URL` is not set. A self-hosted relay must set `FRONTEND_URL` to its own address, or the links in mail go to `https://foundryrestapi.com`. A reset that an admin starts in the admin panel now uses the address of the admin panel in that case.
+
+### Fixed
+
+- Behind a reverse proxy with `TRUST_PROXY=true`, the relay records the address of the browser of each world. Before, it recorded the address of the proxy, thus `/clients` showed the proxy and the reconnect rule compared proxy addresses.
+- An event stream now works through nginx with its default buffer settings. The log has no color codes when the output is not a terminal, for example in `docker compose logs`.
+- The `disable_registration` switch on the Ops tab of the admin panel now stops registration. Before, it did nothing.
+- `POST /upload` with binary data now works, and a large upload no longer stops after 30 seconds. A `multipart/form-data` body gets 415: send the file as binary data or as JSON.
+- An SSE stream no longer ends 10 minutes after it opens. A headless session no longer ends 10 minutes after its start while API calls, events or an upload use it.
+- A route with a timeout above 30 seconds, such as `GET /download`, gets its full timeout.
+- Filters that 3.4.1 ignored now take effect: `userId` on `GET /rolls/subscribe` and on the `roll-events` channel, `whisperOnly` on `GET /chat/subscribe`, and `userId` on `POST /upload`. Send the Foundry user ID, not the user name.
+- The expiry and the monthly limit that you set on the dashboard or on the key approval page now take effect. Release 3.4.1 dropped them. Look at each key and set them again.
+- `POST /start-encounter` now adds the tokens in `tokens` to the encounter. The dnd5e `use-*` routes no longer wait for a click on the canvas. Thus a call with no person at the screen no longer times out.
+- Headless sessions: login works on Foundry 14.366 and later, and the relay starts a new browser after Chrome stops. A failed start no longer blocks `/clients` and `/session`. The session count stays correct after a redeploy.
+- When the database cannot answer, the relay no longer reports a bad token or a bad key. It closes the WebSocket with code 1011 or answers 500. Thus the module and your app keep their credentials and try again.
+- SQLite now waits for a busy database. In 3.4.1 a locked database failed at once.
+- When the relay stops, it closes each WebSocket with code 4005 and ends each stream at once. A second stop signal stops it immediately. The Foundry module connects again without a new pairing.
+- `/ws/api`: a request gets an error at once when its world disconnects. A client that does not read its messages closes with code 1013. `execute-js` and `macro-execute` now send the owner notification, as the HTTP routes do.
+- Self-hosted links: `approvalUrl`, `pairUrl` and the dashboard curl example use the address of your own relay, not foundryrestapi.com.
+- Request counts: the relay makes up a monthly reset that it missed while it was down. An edit of a key or an account no longer sets the counts back. A request refused with 'Too many concurrent requests' no longer runs in Foundry.
+- Pairing: the cross-world permissions of a world no longer go to a different world with the same world ID. A denied pair request no longer keeps them.
+- Browser apps: `POST /session-handshake` accepts its `x-foundry-url`, `x-username` and `x-world-name` headers from a page on a different origin. On a relay with more than one instance, a forwarded request no longer fails after 20 seconds.
+- Notification mail now works when `SMTP_FROM` has a display name, and with an SMTP server that offers no AUTH. Alert mail has the subject prefix `[ALERT]`.
+- Billing: the relay now reads each subscription from Stripe. Thus a late or repeated event no longer sets the wrong plan. A failed event runs again when Stripe retries it. A password change or an admin edit of an account can no longer put an old plan back.
+- Dashboard and admin panel: the key lists show the monthly limit and the usage. The Connections page updates at once. `ADMIN_AUDIT_LOG_RETENTION_DAYS` and the headless session limit of one user now take effect.
+- The deletion of an account now deletes all its data: the stored Foundry credentials, the known worlds and their Foundry users, the notification settings, the sessions, the pairing data and the logs of connections and API calls. Release 3.4.1 deleted only the account, its keys and its connection tokens. The log of the admin panel stays, and it ends after `ADMIN_AUDIT_LOG_RETENTION_DAYS`. The deletion of one key now also deletes the notification settings of that key.
+
+### Security
+
+- **A key could do more than its owner permitted**. On some routes, on the event streams and on `/ws/api`, a key acted at GM level. It could also reach worlds outside its list. Each route now applies all the limits of the key.
+- **One account could reach a different account**. A caller needed only the ID of a world, a session or a token. It could then send actions to that world, end the session or disconnect it. The relay now checks the account on each call.
+- **A deleted or changed key kept its access for some time**. A delete, a disable, an expiry or a scope change of a key now closes its `/ws/api` connections and its event streams. After you change a key, connect again.
+- **Callers could get past the limits**. A key past its monthly limit still got most of its requests. A client could send a false address to get past the per-address limits. A stream now ends when its key or account reaches the monthly limit.
+- **A user-supplied URL could make the relay call internal addresses**. The relay now checks each Foundry URL, each webhook URL and each redirect. See Outbound Request Security in the configuration page.
+- **Secrets were in the log and in the database**. The log had password reset links, pairing codes, key request codes and a Discord webhook URL. The database had the plaintext of scoped keys. The relay no longer logs or stores them.
+- **The admin panel had gaps**. The test report needed no login, and ten failed logins locked the operator out. Now a correct password always works, and a failed login past `ADMIN_LOCKOUT_THRESHOLD` gets 429 for `ADMIN_LOCKOUT_MINUTES`.
+- A search with a key that is limited to one Foundry user counts only the documents that the user can see. Before, hidden documents took places in `limit`. This needs module 4.0.0.
+- Smaller fixes: alert mail escapes its text, and a Foundry login name cannot move a log file out of the log directory. Admin answers hold no database error text. Go 1.26.6 closes six standard-library advisories.
+
+
+## [3.4.1] 2026-07-01
 
 ### Added
 - **Diagnostic logging for headless auto-start**: when a request to an offline world doesn't spawn a headless session, the relay now logs exactly why at every decision point instead of silently returning `404 No connected Foundry clients found`. Covered cases: headless disabled (`ALLOW_HEADLESS=false`) logged at startup and per request; no `clientId` to target (the common trip-up — the `x-client-id` header is not read, so the id must be a `?clientId=<world>` query param or the API key must be bound to a single client); client not a known client for the account; auto-start not enabled in the Connections tab; no credential assigned; the assigned credential missing/unowned; and password decryption failing (e.g. `CREDENTIALS_ENCRYPTION_KEY` changed since the credential was saved). Each blocked reason is greppable via a stable `Headless auto-start blocked: …` message. Logs include `clientId`/`userId`/`credentialId` but never passwords, tokens, or API keys.

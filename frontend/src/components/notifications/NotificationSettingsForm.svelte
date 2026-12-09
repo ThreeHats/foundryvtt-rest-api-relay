@@ -18,6 +18,10 @@
   let smtpAvailable = $state(false);
 
   let loading = $state(true);
+  // The form holds default values until the stored settings load. A save of
+  // the defaults would erase the stored destinations, thus the form shows only
+  // after a load that succeeded.
+  let loadError = $state('');
   let saving = $state(false);
   let testing = $state(false);
   let message = $state('');
@@ -29,8 +33,13 @@
 
   async function loadSettings() {
     loading = true;
+    loadError = '';
     const result = await fetchNotificationSettings();
     loading = false;
+    if (!result.ok) {
+      loadError = result.error || 'The settings did not load.';
+      return;
+    }
     if (result.ok) {
       notifyOnNewClientConnect = result.data.notifyOnNewClientConnect;
       notifyOnConnect = result.data.notifyOnConnect;
@@ -86,7 +95,7 @@
     testing = true;
     message = '';
 
-    // Pass the current (unsaved) form values so the user can test before saving.
+    // The unsaved form values go with the call, so a test needs no save first.
     const result = await testNotification({
       discordWebhookUrl: discordWebhookUrl.trim() || undefined,
       notifyEmail: notifyEmail.trim() || undefined,
@@ -95,7 +104,7 @@
     testing = false;
 
     if (result.ok) {
-      message = 'Test notification sent!';
+      message = 'Test notification sent.';
       messageType = 'success';
       setTimeout(() => { message = ''; }, 3000);
     } else {
@@ -111,7 +120,10 @@
   <h3 class="card-title mb-2">Notification Settings</h3>
 
   {#if loading}
-    <p class="text-muted">Loading settings...</p>
+    <p class="text-muted">Loading settings…</p>
+  {:else if loadError}
+    <div class="alert alert-error">The settings did not load: {loadError}</div>
+    <button class="btn btn-secondary mt-1" type="button" onclick={loadSettings}>Try again</button>
   {:else}
     <form onsubmit={handleSave}>
       <div class="form-group">
@@ -123,15 +135,15 @@
           </label>
           <label class="checkbox-label">
             <input type="checkbox" bind:checked={notifyOnConnect} />
-            <span>Any Foundry client connects or reconnects</span>
+            <span>Any Foundry world connects or reconnects</span>
           </label>
           <label class="checkbox-label">
             <input type="checkbox" bind:checked={notifyOnDisconnect} />
-            <span>A Foundry client disconnects</span>
+            <span>A Foundry world disconnects</span>
           </label>
           <label class="checkbox-label">
             <input type="checkbox" bind:checked={notifyOnMetadataMismatch} />
-            <span>A suspicious connection occurs</span>
+            <span>A connection arrives with world data that does not match</span>
           </label>
           <label class="checkbox-label">
             <input type="checkbox" bind:checked={notifyOnSettingsChange} />
@@ -139,11 +151,11 @@
           </label>
           <label class="checkbox-label">
             <input type="checkbox" bind:checked={notifyOnExecuteJs} />
-            <span>An execute-js call is made</span>
+            <span>An application makes an execute-js call</span>
           </label>
           <label class="checkbox-label">
             <input type="checkbox" bind:checked={notifyOnMacroExecute} />
-            <span>A macro-execute call is made</span>
+            <span>An application makes a macro-execute call</span>
           </label>
           <label class="checkbox-label">
             <input type="checkbox" bind:checked={notifyOnCrossWorldRequests} />
@@ -159,14 +171,14 @@
             <input type="checkbox" bind:checked={logCrossWorldRequests} />
             <span>Log cross-world requests</span>
           </label>
-          <p class="form-hint">Store a record of each cross-world API call made by your connection tokens. Disable to stop logging (existing logs are unaffected).</p>
+          <p class="form-hint">Store a record of every cross-world call that your worlds make. Turn this off to stop new records. The relay keeps the records it already holds.</p>
         </div>
       </div>
 
       <div class="form-group">
         <label class="form-label" for="ns-discord">Discord Webhook URL</label>
         <input class="form-input" type="url" id="ns-discord" bind:value={discordWebhookUrl} placeholder="https://discord.com/api/webhooks/..." />
-        <p class="form-hint">Receive notifications as Discord messages. Create a webhook in your Discord server under Settings &rarr; Integrations &rarr; Webhooks.</p>
+        <p class="form-hint">Send notifications to Discord. Create the webhook in your Discord server under Settings &rarr; Integrations &rarr; Webhooks.</p>
       </div>
 
       <div class="form-group">
@@ -181,9 +193,9 @@
         />
         <p class="form-hint">
           {#if smtpAvailable}
-            Receive notifications via email.
+            Send notifications to this address.
           {:else}
-            Email notifications require SMTP to be configured on the relay server.
+            Email notifications work only after the relay operator sets up SMTP.
           {/if}
         </p>
       </div>
@@ -200,7 +212,7 @@
               min="0"
               bind:value={notificationDebounceWindowSecs}
             />
-            <p class="form-hint">Suppress duplicate notifications of the same event for the same client within this window. Set to 0 to disable.</p>
+            <p class="form-hint">Hold back a repeat notification for the same event and the same world inside this window. Set 0 for no hold.</p>
           </div>
           <div class="frequency-row">
             <label class="form-label-sm" for="ns-batch">Cross-world batch window (seconds)</label>
@@ -218,10 +230,10 @@
 
       <div class="flex gap-1 mt-2">
         <button class="btn btn-primary" type="submit" disabled={saving}>
-          {saving ? 'Saving...' : 'Save Settings'}
+          {saving ? 'Saving…' : 'Save Settings'}
         </button>
         <button class="btn btn-secondary" type="button" onclick={handleTest} disabled={testing}>
-          {testing ? 'Sending...' : 'Send Test'}
+          {testing ? 'Sending…' : 'Send Test'}
         </button>
       </div>
 

@@ -1,8 +1,11 @@
 package handler
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -13,27 +16,24 @@ import (
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/model"
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/ws"
 	"github.com/go-chi/chi/v5"
+	"github.com/jmoiron/sqlx"
 	"github.com/rs/zerolog/log"
 )
 
-// RegisterPairRequestRoutes registers routes for the OAuth device-flow world pairing.
+// Device-flow world pairing: the module posts world metadata for a code, the
+// user approves it in the web UI, the module polls until approved, then
+// exchanges the pairing code at POST /auth/pair.
 //
-// Normal pairing flow:
-//  1. Foundry module POSTs /auth/pair-request with world metadata → gets {code, pairUrl}
-//  2. Module opens pairUrl in a browser tab
-//  3. User logs into the relay web UI, optionally configures cross-world settings, clicks Approve
-//  4. Module polls /auth/pair-request/{code}/status until status="approved"
-//  5. Module exchanges pairingCode via the existing POST /auth/pair endpoint
-//
-// Upgrade-only flow (upgradeOnly=true):
-//   - Same steps 1–4, but step 5 is skipped — no new token is created.
-//   - The approval handler updates the already-paired world's KnownClient directly.
-//   - The status poll returns {status:"approved", upgraded:true} without a pairingCode.
+// upgradeOnly skips that last exchange and mints no token: the approval handler
+// updates the paired world's KnownClient directly, and the poll answers
+// {status:"approved", upgraded:true} with no pairingCode.
 func RegisterPairRequestRoutes(r chi.Router, db *database.DB, cfg *config.Config, manager *ws.ClientManager) {
+	statusPollLimiter := newStatusPollLimiter("PAIR_REQUEST_STATUS_RATE_LIMIT")
+
 	r.Route("/pair-request", func(r chi.Router) {
 
-		// POST /auth/pair-request — Create pending pair request (NO AUTH, RATE LIMITED)
-		r.With(middleware.KeyRequestRateLimiter.Middleware).Post("/", func(w http.ResponseWriter, r *http.Request) {
+		// No auth, rate limited.
+		r.With(middleware.KeyRequestRateLimiter.Middleware, middleware.BodyLimit(deviceRequestMaxBodyBytes)).Post("/", func(w http.ResponseWriter, r *http.Request) {
 			var body struct {
 				ClientID               string   `json:"clientId"`
 				WorldID                string   `json:"worldId"`
@@ -55,14 +55,31 @@ func RegisterPairRequestRoutes(r chi.Router, db *database.DB, cfg *config.Config
 				return
 			}
 
-			// Validate any requested scopes against the canonical list.
-			if invalid := model.ValidateScopes(body.RequestedRemoteScopes); invalid != "" {
+			if msg := firstTooLong(
+				textLimit{"clientId", body.ClientID, maxDeviceNameLen},
+				textLimit{"worldId", body.WorldID, maxDeviceNameLen},
+				textLimit{"worldTitle", body.WorldTitle, maxDeviceNameLen},
+				textLimit{"systemId", body.SystemID, maxDeviceNameLen},
+				textLimit{"systemTitle", body.SystemTitle, maxDeviceNameLen},
+				textLimit{"systemVersion", body.SystemVersion, maxDeviceNameLen},
+				textLimit{"foundryVersion", body.FoundryVersion, maxDeviceNameLen},
+			); msg != "" {
+				helpers.WriteError(w, http.StatusBadRequest, msg)
+				return
+			}
+			if msg := listTooLong("requestedTargetClients", body.RequestedTargetClients); msg != "" {
+				helpers.WriteError(w, http.StatusBadRequest, msg)
+				return
+			}
+
+			normalizedScopes, invalid := model.ValidateAndNormalizeScopes(body.RequestedRemoteScopes)
+			if invalid != "" {
 				helpers.WriteError(w, http.StatusBadRequest, "Invalid scope: "+invalid)
 				return
 			}
-			// Strip wildcard from requestedTargetClients — a pairing module should never
-			// be able to pre-select "all worlds" in the approval UI. Only the account
-			// owner can grant wildcard access through the dashboard's own settings editor.
+			body.RequestedRemoteScopes = normalizedScopes
+			// A pairing module must never pre-select "all worlds": only the account
+			// owner grants the wildcard, in the dashboard settings editor.
 			{
 				filtered := body.RequestedTargetClients[:0]
 				for _, t := range body.RequestedTargetClients {
@@ -109,8 +126,8 @@ func RegisterPairRequestRoutes(r chi.Router, db *database.DB, cfg *config.Config
 				return
 			}
 
-			pairURL := cfg.FrontendURL + "/pair/" + code
-			helpers.WriteJSON(w, http.StatusCreated, map[string]interface{}{
+			pairURL := requestHTTPBase(r) + "/pair/" + code
+			helpers.WriteJSON(w, http.StatusCreated, map[string]any{
 				"code":        code,
 				"pairUrl":     pairURL,
 				"upgradeOnly": body.UpgradeOnly,
@@ -119,8 +136,11 @@ func RegisterPairRequestRoutes(r chi.Router, db *database.DB, cfg *config.Config
 			})
 		})
 
-		// GET /auth/pair-request/{code}/status — Poll for device flow (NO AUTH, RATE LIMITED)
-		r.With(middleware.KeyRequestRateLimiter.Middleware).Get("/{code}/status", func(w http.ResponseWriter, r *http.Request) {
+		// No auth, per-IP rate limit. The module polls every 3s (20/min per flow)
+		// and aborts on any non-OK response, so the 120/min default stays six times
+		// above one flow and never breaks pairing. It caps the free unauthenticated
+		// traffic an IP can drive here.
+		r.With(statusPollLimiter.Middleware).Get("/{code}/status", func(w http.ResponseWriter, r *http.Request) {
 			code := chi.URLParam(r, "code")
 			ctx := r.Context()
 
@@ -131,49 +151,57 @@ func RegisterPairRequestRoutes(r chi.Router, db *database.DB, cfg *config.Config
 			}
 
 			if req.ExpiresAt.Time.Before(time.Now()) && req.Status == model.PairRequestStatusPending {
-				helpers.WriteJSON(w, http.StatusGone, map[string]interface{}{"status": "expired"})
+				helpers.WriteJSON(w, http.StatusGone, map[string]any{"status": "expired"})
 				return
 			}
 
 			switch req.Status {
 			case model.PairRequestStatusPending:
-				helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{"status": "pending"})
+				helpers.WriteJSON(w, http.StatusOK, map[string]any{"status": "pending"})
 			case model.PairRequestStatusApproved:
-				// For upgradeOnly: no pairing code — just signal success.
+				// Claim first: the guarded UPDATE flips exactly one row, so parallel
+				// polls cannot both receive the code.
+				if err := db.PairRequestStore().SetStatus(ctx, req.ID,
+					model.PairRequestStatusApproved, model.PairRequestStatusExchanged); err != nil {
+					if errors.Is(err, model.ErrStateConflict) {
+						helpers.WriteJSON(w, http.StatusConflict, map[string]any{
+							"status":  "exchanged",
+							"message": "Pairing code has already been retrieved",
+						})
+						return
+					}
+					log.Error().Err(err).Int64("requestId", req.ID).Msg("Failed to mark pair request exchanged")
+					helpers.WriteError(w, http.StatusInternalServerError, "Failed to complete pairing")
+					return
+				}
 				if req.UpgradeOnly || !req.PairingCode.Valid {
-					db.PairRequestStore().SetStatus(ctx, req.ID, model.PairRequestStatusExchanged)
-					helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+					helpers.WriteJSON(w, http.StatusOK, map[string]any{
 						"status":   "approved",
 						"upgraded": req.UpgradeOnly,
 					})
 					return
 				}
-				// Normal pairing: return the code once, then mark exchanged.
-				db.PairRequestStore().SetStatus(ctx, req.ID, model.PairRequestStatusExchanged)
-				helpers.WriteJSONUnsanitized(w, http.StatusOK, map[string]interface{}{
+				helpers.WriteJSON(w, http.StatusOK, map[string]any{
 					"status":      "approved",
 					"pairingCode": req.PairingCode.String,
 				})
 			case model.PairRequestStatusExchanged:
-				helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+				helpers.WriteJSON(w, http.StatusOK, map[string]any{
 					"status":  "exchanged",
 					"message": "Pairing code has already been retrieved",
 				})
 			case model.PairRequestStatusDenied:
-				helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{"status": "denied"})
+				helpers.WriteJSON(w, http.StatusOK, map[string]any{"status": "denied"})
 			case model.PairRequestStatusExpired:
-				helpers.WriteJSON(w, http.StatusGone, map[string]interface{}{"status": "expired"})
+				helpers.WriteJSON(w, http.StatusGone, map[string]any{"status": "expired"})
 			default:
-				helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{"status": req.Status})
+				helpers.WriteJSON(w, http.StatusOK, map[string]any{"status": req.Status})
 			}
 		})
 
-		// Authenticated routes — require a valid session token
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.SessionOnlyMiddleware(db))
 
-			// GET /auth/pair-request/{code} — Fetch details for the approval page.
-			// Also returns all known clients so the UI can render target world checkboxes.
 			r.Get("/{code}", func(w http.ResponseWriter, r *http.Request) {
 				reqCtx := helpers.GetRequestContext(r)
 				user, _ := reqCtx.User.(*model.User)
@@ -185,23 +213,27 @@ func RegisterPairRequestRoutes(r chi.Router, db *database.DB, cfg *config.Config
 					return
 				}
 
-				// Fetch known clients for target-world selection in the UI.
-				// Flatten sql.NullString fields so the frontend receives plain strings.
-				knownClients := make([]map[string]interface{}, 0)
+				// Flattened so the frontend receives plain strings.
+				knownClients := make([]map[string]any, 0)
 				var currentAllowedTargetClients []string
 				var currentRemoteScopes []string
 				var currentRemoteRequestsPerHour int
-				// resolvedClientID is the clientId of the world being paired. The
-				// upgrade flow sends only worldId, so req.ClientID is empty and we
-				// resolve it from the matching KnownClient. The approval UI uses it
-				// to exclude this world from its own target list.
+				// The upgrade flow sends worldId only, so resolve the clientId from the
+				// matching KnownClient. The approval UI needs it to exclude this world
+				// from its own target list.
 				var resolvedClientID string
 				if user != nil {
 					if clients, err := db.KnownClientStore().FindAllByUser(r.Context(), user.ID); err == nil {
-						var settingsCapturedByClientID bool
-						var settingsCapturedByWorldID bool
-						for _, c := range clients {
-							knownClients = append(knownClients, map[string]interface{}{
+						// The same lookup as the approve route: the clientId of the
+						// request when it has one, else, for an upgrade only, the
+						// worldId when exactly one world of the account has it. A new
+						// pairing with no clientId is a new world: it gets no grants
+						// of a world that has the same worldId.
+						var current *model.KnownClient
+						worldMatches := 0
+						for i := range clients {
+							c := clients[i]
+							knownClients = append(knownClients, map[string]any{
 								"id":         c.ID,
 								"clientId":   c.ClientID,
 								"worldId":    c.WorldID.String,
@@ -209,23 +241,23 @@ func RegisterPairRequestRoutes(r chi.Router, db *database.DB, cfg *config.Config
 								"customName": c.CustomName.String,
 								"isOnline":   manager.IsClientOnlineAnywhere(r.Context(), c.ClientID),
 							})
-							// Pre-populate cross-world settings for the approval UI: prefer an
-							// exact clientId match, else the FIRST worldId match. Locking the
-							// first worldId match keeps the result independent of iteration
-							// order when two worlds share a worldId slug.
-							if req.ClientID != "" && c.ClientID == req.ClientID {
-								currentAllowedTargetClients = c.GetAllowedTargets()
-								currentRemoteScopes = c.GetRemoteScopes()
-								currentRemoteRequestsPerHour = c.RemoteRequestsPerHour
-								resolvedClientID = c.ClientID
-								settingsCapturedByClientID = true
-							} else if !settingsCapturedByClientID && !settingsCapturedByWorldID && c.WorldID.String == req.WorldID {
-								currentAllowedTargetClients = c.GetAllowedTargets()
-								currentRemoteScopes = c.GetRemoteScopes()
-								currentRemoteRequestsPerHour = c.RemoteRequestsPerHour
-								resolvedClientID = c.ClientID
-								settingsCapturedByWorldID = true
+							if req.ClientID != "" {
+								if c.ClientID == req.ClientID {
+									current = c
+								}
+							} else if c.WorldID.String == req.WorldID {
+								worldMatches++
+								current = c
 							}
+						}
+						if req.ClientID == "" && (worldMatches != 1 || !req.UpgradeOnly) {
+							current = nil
+						}
+						if current != nil {
+							currentAllowedTargetClients = current.GetAllowedTargets()
+							currentRemoteScopes = current.GetRemoteScopes()
+							currentRemoteRequestsPerHour = current.RemoteRequestsPerHour
+							resolvedClientID = current.ClientID
 						}
 					}
 				}
@@ -233,8 +265,7 @@ func RegisterPairRequestRoutes(r chi.Router, db *database.DB, cfg *config.Config
 					resolvedClientID = req.ClientID
 				}
 
-				// A world can't target itself: strip self from the pre-populated
-				// targets so the approval UI never shows it selected or counted.
+				// A world cannot target itself, so the UI must never offer it.
 				if resolvedClientID != "" && len(currentAllowedTargetClients) > 0 {
 					filtered := currentAllowedTargetClients[:0]
 					for _, t := range currentAllowedTargetClients {
@@ -245,7 +276,7 @@ func RegisterPairRequestRoutes(r chi.Router, db *database.DB, cfg *config.Config
 					currentAllowedTargetClients = filtered
 				}
 
-				helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+				helpers.WriteJSON(w, http.StatusOK, map[string]any{
 					"code":                         req.Code,
 					"clientId":                     resolvedClientID,
 					"worldId":                      req.WorldID,
@@ -266,7 +297,6 @@ func RegisterPairRequestRoutes(r chi.Router, db *database.DB, cfg *config.Config
 				})
 			})
 
-			// POST /auth/pair-request/{code}/approve
 			r.Post("/{code}/approve", func(w http.ResponseWriter, r *http.Request) {
 				reqCtx := helpers.GetRequestContext(r)
 				user, ok := reqCtx.User.(*model.User)
@@ -288,39 +318,55 @@ func RegisterPairRequestRoutes(r chi.Router, db *database.DB, cfg *config.Config
 					return
 				}
 				if pairReq.ExpiresAt.Time.Before(time.Now()) {
-					helpers.WriteError(w, http.StatusGone, "Pair request has expired")
+					helpers.WriteError(w, http.StatusGone, "Pair request expired")
 					return
 				}
 
-				// Parse approved cross-world settings from the approval body.
 				var approveBody struct {
 					RemoteScopes          []string `json:"remoteScopes"`
 					AllowedTargetClients  []string `json:"allowedTargetClients"`
 					RemoteRequestsPerHour int      `json:"remoteRequestsPerHour"`
 				}
-				json.NewDecoder(r.Body).Decode(&approveBody)
+				if err := decodeOptionalBody(r, &approveBody); err != nil {
+					helpers.WriteError(w, http.StatusBadRequest, "Invalid request body")
+					return
+				}
 
-				// Look up whether the world is already registered.
-				// Prefer clientId lookup (relay-assigned, used by WS handler) so we update
-				// the exact same record that get-known-clients reads. Fall back to worldId.
+				// The clientId names one world. The worldId is a slug that two
+				// servers of one account can share, thus it never finds the world
+				// of a request that has a clientId: the grants of an upgrade would
+				// go to the wrong server. It finds the world only for an upgrade
+				// from a module that sent no clientId, and only when one world of
+				// the account has that worldId.
 				var existing *model.KnownClient
+				var lookupErr error
+				ambiguousWorld := false
 				if pairReq.ClientID != "" {
-					existing, _ = db.KnownClientStore().FindByClientID(ctx, user.ID, pairReq.ClientID)
+					existing, lookupErr = db.KnownClientStore().FindByClientID(ctx, user.ID, pairReq.ClientID)
+				} else if pairReq.UpgradeOnly {
+					existing, ambiguousWorld, lookupErr = findOnlyWorldByWorldID(ctx, db, user.ID, pairReq.WorldID)
 				}
-				if existing == nil {
-					existing, _ = db.KnownClientStore().FindByWorldID(ctx, user.ID, pairReq.WorldID)
+				// A database fault is not "this world is not paired".
+				if lookupErr != nil {
+					log.Error().Err(lookupErr).Int64("pairRequestId", pairReq.ID).Msg("Failed to look up the world of a pair request")
+					helpers.WriteError(w, http.StatusInternalServerError, "Failed to approve pair request")
+					return
 				}
 
-				// A world can never be granted cross-world access to itself. Strip
-				// any self-reference before persisting (the approval UI already hides
-				// self; this guards direct API calls and legacy data). The upgrade
-				// flow sends only worldId, so pairReq.ClientID is empty — use the
-				// resolved KnownClient's clientId as the authoritative self id too.
+				if ambiguousWorld {
+					helpers.WriteError(w, http.StatusBadRequest, "More than one paired world of this account has this world ID, thus the relay cannot tell which world to upgrade. Update the Foundry module, then send the upgrade request again.")
+					return
+				}
+
+				// Strip any self-reference before the write: this covers direct API calls
+				// and legacy data. An upgrade from a module that sent no clientId gets
+				// the self id from the resolved KnownClient. A fresh pair does not use
+				// that row. The exchange removes the self id for a fresh pair.
 				selfIDs := map[string]bool{}
 				if pairReq.ClientID != "" {
 					selfIDs[pairReq.ClientID] = true
 				}
-				if existing != nil {
+				if existing != nil && pairReq.UpgradeOnly {
 					selfIDs[existing.ClientID] = true
 				}
 				if len(selfIDs) > 0 {
@@ -333,37 +379,87 @@ func RegisterPairRequestRoutes(r chi.Router, db *database.DB, cfg *config.Config
 					approveBody.AllowedTargetClients = filtered
 				}
 
-				approvedScopes := model.ScopesString(approveBody.RemoteScopes)
+				// Each target must be a world of the account, as on the connection
+				// page. "*" is the all-worlds wildcard, thus it needs no lookup.
+				for _, tcid := range approveBody.AllowedTargetClients {
+					if tcid == "*" {
+						continue
+					}
+					kc, err := db.KnownClientStore().FindByClientID(ctx, user.ID, tcid)
+					if err != nil || kc == nil {
+						helpers.WriteError(w, http.StatusBadRequest, fmt.Sprintf("allowedTargetClient %q not found in your known clients", tcid))
+						return
+					}
+				}
+
+				approvedScopes := model.ScopesString(model.NormalizeScopes(approveBody.RemoteScopes))
 				approvedTargets := model.ScopesString(approveBody.AllowedTargetClients)
 
-				// ── Upgrade-only: world is already paired, just update cross-world settings ──
+				// Upgrade-only: already paired, so just update the settings.
 				if pairReq.UpgradeOnly {
 					if existing == nil {
-						helpers.WriteError(w, http.StatusBadRequest, "World is not yet paired — cannot upgrade. Pair first.")
+						helpers.WriteError(w, http.StatusBadRequest, "World is not yet paired, thus the upgrade cannot run. Pair first.")
 						return
 					}
-					if err := db.KnownClientStore().SetCrossWorldSettings(ctx, existing.ID,
-						sql.NullString{String: approvedTargets, Valid: approvedTargets != ""},
-						sql.NullString{String: approvedScopes, Valid: approvedScopes != ""},
-						approveBody.RemoteRequestsPerHour,
-					); err != nil {
-						log.Error().Err(err).Msg("Failed to apply cross-world settings during upgrade")
-						helpers.WriteError(w, http.StatusInternalServerError, "Failed to apply settings")
+					// The claim and the grant write are one transaction. A parallel
+					// deny that wins leaves no grants behind, and no status poll can
+					// read the claim of an upgrade whose grant write then fails.
+					var grantErr error
+					err := db.WithTx(ctx, func(tx *sqlx.Tx) error {
+						clients := db.TxKnownClientStore(tx)
+						if err := db.TxPairRequestStore(tx).SetApproved(ctx, pairReq.ID, "", user.ID); err != nil {
+							return err
+						}
+						grantErr = clients.SetCrossWorldSettings(ctx, existing.ID,
+							sql.NullString{String: approvedTargets, Valid: approvedTargets != ""},
+							sql.NullString{String: approvedScopes, Valid: approvedScopes != ""},
+							approveBody.RemoteRequestsPerHour,
+						)
+						if grantErr != nil {
+							return grantErr
+						}
+						// The update changes no row when the user deleted the world
+						// after the lookup. The claim must not commit then: the
+						// module would read "upgraded" for grants that no row holds.
+						still, err := clients.FindByClientID(ctx, user.ID, existing.ClientID)
+						if err != nil {
+							return err
+						}
+						if still == nil {
+							return errUpgradeWorldGone
+						}
+						return nil
+					})
+					if err != nil {
+						if errors.Is(err, model.ErrStateConflict) {
+							helpers.WriteError(w, http.StatusConflict, "Pair request was already handled by another request")
+							return
+						}
+						if errors.Is(err, errUpgradeWorldGone) {
+							helpers.WriteError(w, http.StatusBadRequest, "World is not yet paired, thus the upgrade cannot run. Pair first.")
+							return
+						}
+						if grantErr != nil {
+							log.Error().Err(err).Msg("Failed to apply cross-world settings during upgrade")
+							helpers.WriteError(w, http.StatusInternalServerError, "Failed to apply settings. Try again.")
+							return
+						}
+						log.Error().Err(err).Msg("Failed to update pair request")
+						helpers.WriteError(w, http.StatusInternalServerError, "Failed to approve pair request")
 						return
 					}
-					db.PairRequestStore().SetApproved(ctx, pairReq.ID, "", user.ID)
-					log.Info().Str("code", code).Str("worldId", pairReq.WorldID).Int64("userId", user.ID).
+					log.Info().Int64("pairRequestId", pairReq.ID).Str("worldId", pairReq.WorldID).Int64("userId", user.ID).
 						Msg("Pair request upgrade approved")
-					helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{"success": true, "upgraded": true})
+					helpers.WriteJSON(w, http.StatusOK, map[string]any{"success": true, "upgraded": true})
 					return
 				}
 
-				// ── Normal pairing: create a PairingCode the module exchanges ──
-				// Do NOT pre-bind clientId from existing KnownClient here. The module
-				// sends its stored clientId at exchange time (existingClientId field in
-				// POST /auth/pair), which is the correct signal for "re-pair same server".
-				// Binding by worldId would wrongly assign the same clientId to a different
-				// Foundry server that happens to share the same worldId.
+				// Do NOT pre-bind a clientId from the KnownClient here. The module sends
+				// its own at exchange time, which is the real "re-pair same server"
+				// signal; binding by worldId would hand one clientId to two servers that
+				// happen to share a slug. For the same reason this step writes no
+				// grants to a KnownClient: the pairing code carries them to the
+				// exchange, which knows the world.
 				var clientID sql.NullString
 
 				pCode, err := generatePairingCode(6)
@@ -372,8 +468,6 @@ func RegisterPairRequestRoutes(r chi.Router, db *database.DB, cfg *config.Config
 					return
 				}
 
-				// Thread cross-world settings through the PairingCode so that
-				// POST /auth/pair can apply them to the KnownClient after creation.
 				pairingCode := &model.PairingCode{
 					UserID:   user.ID,
 					Code:     pCode,
@@ -393,29 +487,25 @@ func RegisterPairRequestRoutes(r chi.Router, db *database.DB, cfg *config.Config
 					return
 				}
 
-				// If the world is already known, apply cross-world settings immediately
-				// (covers the case where the user is re-pairing and wants to grant access).
-				if existing != nil && (approvedScopes != "" || approvedTargets != "") {
-					_ = db.KnownClientStore().SetCrossWorldSettings(ctx, existing.ID,
-						sql.NullString{String: approvedTargets, Valid: approvedTargets != ""},
-						sql.NullString{String: approvedScopes, Valid: approvedScopes != ""},
-						approveBody.RemoteRequestsPerHour,
-					)
-				}
-
 				if err := db.PairRequestStore().SetApproved(ctx, pairReq.ID, pCode, user.ID); err != nil {
+					// The PairingCode above is orphaned; it reaches nobody and expires.
+					if errors.Is(err, model.ErrStateConflict) {
+						helpers.WriteError(w, http.StatusConflict, "Pair request was already handled by another request")
+						return
+					}
 					log.Error().Err(err).Msg("Failed to update pair request")
 					helpers.WriteError(w, http.StatusInternalServerError, "Failed to approve pair request")
 					return
 				}
 
-				log.Info().Str("code", code).Str("worldId", pairReq.WorldID).Int64("userId", user.ID).
+				// The code is a one-time credential: it exchanges for a connection
+				// token, thus it never goes to the log.
+				log.Info().Int64("pairRequestId", pairReq.ID).Str("worldId", pairReq.WorldID).Int64("userId", user.ID).
 					Msg("Pair request approved")
 
-				helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{"success": true})
+				helpers.WriteJSON(w, http.StatusOK, map[string]any{"success": true})
 			})
 
-			// POST /auth/pair-request/{code}/deny
 			r.Post("/{code}/deny", func(w http.ResponseWriter, r *http.Request) {
 				code := chi.URLParam(r, "code")
 				pairReq, err := db.PairRequestStore().FindByCode(r.Context(), code)
@@ -427,12 +517,46 @@ func RegisterPairRequestRoutes(r chi.Router, db *database.DB, cfg *config.Config
 					helpers.WriteError(w, http.StatusBadRequest, "Pair request is not pending")
 					return
 				}
-				db.PairRequestStore().SetStatus(r.Context(), pairReq.ID, model.PairRequestStatusDenied)
-				helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+				if err := db.PairRequestStore().SetStatus(r.Context(), pairReq.ID,
+					model.PairRequestStatusPending, model.PairRequestStatusDenied); err != nil {
+					if errors.Is(err, model.ErrStateConflict) {
+						helpers.WriteError(w, http.StatusConflict, "Pair request was already handled by another request")
+						return
+					}
+					log.Error().Err(err).Msg("Failed to mark pair request denied")
+					helpers.WriteError(w, http.StatusInternalServerError, "Failed to record denial")
+					return
+				}
+				helpers.WriteJSON(w, http.StatusOK, map[string]any{
 					"success": true,
 					"message": "Pair request denied",
 				})
 			})
 		})
 	})
+}
+
+var errUpgradeWorldGone = errors.New("the world of the upgrade has no row")
+
+// findOnlyWorldByWorldID gives the world of the account with this worldId when
+// there is one such world. With two or more, ambiguous is true and the world
+// is nil: the worldId alone cannot tell which server asks.
+func findOnlyWorldByWorldID(ctx context.Context, db *database.DB, userID int64, worldID string) (world *model.KnownClient, ambiguous bool, err error) {
+	if worldID == "" {
+		return nil, false, nil
+	}
+	all, err := db.KnownClientStore().FindAllByUser(ctx, userID)
+	if err != nil {
+		return nil, false, err
+	}
+	for _, kc := range all {
+		if kc.WorldID.String != worldID {
+			continue
+		}
+		if world != nil {
+			return nil, true, nil
+		}
+		world = kc
+	}
+	return world, false, nil
 }

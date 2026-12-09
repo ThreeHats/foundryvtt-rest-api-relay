@@ -3,58 +3,51 @@ package model
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
 
-// TokenSourceDashboard means the connection token was minted via the dashboard
-// pairing flow (a real GM ran through the pair code UI).
+// ErrConnectionTokenNotFound covers both "absent" and "owned by another user".
+// Callers MUST NOT distinguish them: an id alone must never confirm existence.
+var ErrConnectionTokenNotFound = errors.New("connection token not found")
+
+// Minted by the dashboard pairing flow: a real GM used the pair code UI.
 const TokenSourceDashboard = "dashboard"
 
-// TokenSourceHeadless means the connection token was minted by the relay's own
-// headless worker for a ChromeDP-managed Foundry session. These are typically
-// short-lived and revoked at session end.
+// Minted by the headless worker.
 const TokenSourceHeadless = "headless"
 
-// ConnectionToken represents a token used to authenticate Foundry module connections.
-// db tags use camelCase to match Sequelize-created SQLite columns.
+// db tags are camelCase to match the Sequelize-created columns.
 type ConnectionToken struct {
 	ID         int64          `db:"id" json:"id"`
 	UserID     int64          `db:"userId" json:"userId"`
 	TokenHash  string         `db:"tokenHash" json:"-"`
 	Name       string         `db:"name" json:"name"`
 	AllowedIPs sql.NullString `db:"allowedIps" json:"allowedIps"`
-	// AllowedTargetClients lists the clientIds this token may invoke
-	// remote-request operations against. CSV. Empty = no cross-world access.
+	// CSV of remote-request targets. Empty = no cross-world access.
 	AllowedTargetClients sql.NullString `db:"allowedTargetClients" json:"allowedTargetClients"`
-	// RemoteScopes lists the scope strings (from internal/model/scopes.go) that
-	// remote-request operations may invoke against allowed targets. CSV.
-	// Empty = no cross-world access (matches AllowedTargetClients default).
+	// CSV of scopes held on allowed targets. Empty = no cross-world access.
 	RemoteScopes sql.NullString `db:"remoteScopes" json:"remoteScopes"`
-	// RemoteRequestsPerHour is the per-token rate limit for cross-world
-	// remote-request operations. 0 = unlimited (default).
+	// Per-token cross-world rate limit. 0 = unlimited.
 	RemoteRequestsPerHour int `db:"remoteRequestsPerHour" json:"remoteRequestsPerHour"`
-	// ClientID links this token to the KnownClient (world) it was paired for.
-	// Empty for tokens created before this field was added.
-	ClientID   string         `db:"clientId" json:"clientId"`
-	// Source identifies who minted the token: "dashboard" (TokenSourceDashboard)
-	// for normal pair flow, "headless" (TokenSourceHeadless) for relay-managed
-	// per-session tokens for ChromeDP instances.
-	Source     string         `db:"source" json:"source"`
-	LastUsedAt *SQLiteTime    `db:"lastUsedAt" json:"lastUsedAt"`
-	CreatedAt  SQLiteTime     `db:"createdAt" json:"createdAt"`
-	UpdatedAt  SQLiteTime     `db:"updatedAt" json:"updatedAt"`
+	// The pairing's world. Empty on a token older than this field.
+	ClientID string `db:"clientId" json:"clientId"`
+	// TokenSourceDashboard or TokenSourceHeadless.
+	Source     string      `db:"source" json:"source"`
+	LastUsedAt *SQLiteTime `db:"lastUsedAt" json:"lastUsedAt"`
+	CreatedAt  SQLiteTime  `db:"createdAt" json:"createdAt"`
+	UpdatedAt  SQLiteTime  `db:"updatedAt" json:"updatedAt"`
 }
 
-// GetAllowedTargets returns the parsed list of clientIds this token can target.
-// Empty list means no cross-world capability.
 func (t *ConnectionToken) GetAllowedTargets() []string {
 	if !t.AllowedTargetClients.Valid || t.AllowedTargetClients.String == "" {
 		return nil
 	}
 	out := []string{}
-	for _, s := range strings.Split(t.AllowedTargetClients.String, ",") {
+	for s := range strings.SplitSeq(t.AllowedTargetClients.String, ",") {
 		s = strings.TrimSpace(s)
 		if s != "" {
 			out = append(out, s)
@@ -63,28 +56,22 @@ func (t *ConnectionToken) GetAllowedTargets() []string {
 	return out
 }
 
-// CanTarget returns true if the given clientId is in this token's allow-list.
-// The special value "*" grants access to all target clients.
+// CanTarget: "*" in the allow-list matches every target.
 func (t *ConnectionToken) CanTarget(clientID string) bool {
 	if clientID == "" {
 		return false
 	}
-	for _, allowed := range t.GetAllowedTargets() {
-		if allowed == "*" || allowed == clientID {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(t.GetAllowedTargets(), func(allowed string) bool {
+		return allowed == "*" || allowed == clientID
+	})
 }
 
-// GetRemoteScopes returns the parsed list of scopes this token has for
-// remote-request operations on allowed targets.
 func (t *ConnectionToken) GetRemoteScopes() []string {
 	if !t.RemoteScopes.Valid || t.RemoteScopes.String == "" {
 		return nil
 	}
 	out := []string{}
-	for _, s := range strings.Split(t.RemoteScopes.String, ",") {
+	for s := range strings.SplitSeq(t.RemoteScopes.String, ",") {
 		s = strings.TrimSpace(s)
 		if s != "" {
 			out = append(out, s)
@@ -93,35 +80,30 @@ func (t *ConnectionToken) GetRemoteScopes() []string {
 	return out
 }
 
-// HasRemoteScope returns true if the given scope string is in this token's
-// remote-scopes list. Used by the remote-request handler to gate which actions
-// the token can invoke on allowed targets.
 func (t *ConnectionToken) HasRemoteScope(scope string) bool {
 	if scope == "" {
 		return false
 	}
-	for _, granted := range t.GetRemoteScopes() {
-		if granted == scope {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(t.GetRemoteScopes(), scope)
 }
 
-// ConnectionTokenStore defines operations on connection tokens.
 type ConnectionTokenStore interface {
 	FindByTokenHash(ctx context.Context, hash string) (*ConnectionToken, error)
 	FindByID(ctx context.Context, id int64) (*ConnectionToken, error)
 	FindAllByUser(ctx context.Context, userID int64) ([]*ConnectionToken, error)
 	Create(ctx context.Context, token *ConnectionToken) error
 	UpdatePermissions(ctx context.Context, id int64, name string, allowedIPs, allowedTargetClients, remoteScopes sql.NullString, remoteRequestsPerHour int) error
-	Delete(ctx context.Context, id int64) error
+	// The userID predicate is the ownership check and is NOT optional; without it
+	// one account could delete another's token.
+	Delete(ctx context.Context, id int64, userID int64) error
 	DeleteAllByUser(ctx context.Context, userID int64) (int64, error)
 	DeleteAllByClientID(ctx context.Context, userID int64, clientID string) (int64, error)
+	// BindClientID writes the clientId of the first world that used the token.
+	// It binds only an unbound row, thus a bound token cannot be re-pointed.
+	BindClientID(ctx context.Context, id int64, clientID string) (bool, error)
 	UpdateLastUsed(ctx context.Context, id int64) error
 }
 
-// SQLConnectionTokenStore implements ConnectionTokenStore with sqlx.
 type SQLConnectionTokenStore struct {
 	DB     DBTX
 	DBType string
@@ -203,8 +185,7 @@ func (s *SQLConnectionTokenStore) Create(ctx context.Context, token *ConnectionT
 	return nil
 }
 
-// UpdatePermissions edits a token's name, IP allowlist, allowed targets, and remote scopes
-// without re-pairing. Used by the dashboard PATCH endpoint.
+// UpdatePermissions edits a token in place, with no re-pairing.
 func (s *SQLConnectionTokenStore) UpdatePermissions(ctx context.Context, id int64, name string, allowedIPs, allowedTargetClients, remoteScopes sql.NullString, remoteRequestsPerHour int) error {
 	now := NewSQLiteTime(time.Now())
 	query := fmt.Sprintf(`UPDATE %s SET name = $1, %s = $2, %s = $3, %s = $4, %s = $5, %s = $6 WHERE id = $7`,
@@ -216,9 +197,21 @@ func (s *SQLConnectionTokenStore) UpdatePermissions(ctx context.Context, id int6
 	return err
 }
 
-func (s *SQLConnectionTokenStore) Delete(ctx context.Context, id int64) error {
-	_, err := s.DB.ExecContext(ctx, fmt.Sprintf("DELETE FROM %s WHERE id = $1", s.tableName()), id)
-	return err
+func (s *SQLConnectionTokenStore) Delete(ctx context.Context, id int64, userID int64) error {
+	result, err := s.DB.ExecContext(ctx,
+		fmt.Sprintf("DELETE FROM %s WHERE id = $1 AND %s = $2", s.tableName(), s.col("user_id")),
+		id, userID)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrConnectionTokenNotFound
+	}
+	return nil
 }
 
 func (s *SQLConnectionTokenStore) DeleteAllByClientID(ctx context.Context, userID int64, clientID string) (int64, error) {
@@ -241,6 +234,18 @@ func (s *SQLConnectionTokenStore) DeleteAllByUser(ctx context.Context, userID in
 	}
 	n, _ := result.RowsAffected()
 	return n, nil
+}
+
+func (s *SQLConnectionTokenStore) BindClientID(ctx context.Context, id int64, clientID string) (bool, error) {
+	now := NewSQLiteTime(time.Now())
+	query := fmt.Sprintf("UPDATE %s SET %s = $1, %s = $2 WHERE id = $3 AND (%s IS NULL OR %s = '')",
+		s.tableName(), s.col("client_id"), s.col("updated_at"), s.col("client_id"), s.col("client_id"))
+	result, err := s.DB.ExecContext(ctx, query, clientID, now, id)
+	if err != nil {
+		return false, err
+	}
+	n, _ := result.RowsAffected()
+	return n > 0, nil
 }
 
 func (s *SQLConnectionTokenStore) UpdateLastUsed(ctx context.Context, id int64) error {

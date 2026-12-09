@@ -26,7 +26,6 @@ type ConnectionLog struct {
 	CreatedAt      SQLiteTime     `db:"createdAt" json:"createdAt"`
 }
 
-// ConnectionLogStore defines operations on connection logs.
 type ConnectionLogStore interface {
 	Create(ctx context.Context, log *ConnectionLog) error
 	FindByUser(ctx context.Context, userID int64, limit, offset int) ([]*ConnectionLog, error)
@@ -34,7 +33,6 @@ type ConnectionLogStore interface {
 	CleanupOlderThan(ctx context.Context, days int) (int64, error)
 }
 
-// SQLConnectionLogStore implements ConnectionLogStore with sqlx.
 type SQLConnectionLogStore struct {
 	DB     DBTX
 	DBType string
@@ -117,11 +115,11 @@ func (s *SQLConnectionLogStore) FindFiltered(ctx context.Context, filters Activi
 	}
 	fetchN := filters.Offset + limit
 
-	args := []interface{}{}
+	args := []any{}
 	where := ""
 	argN := 1
 
-	addAnd := func(clause string, vals ...interface{}) {
+	addAnd := func(clause string, vals ...any) {
 		if where == "" {
 			where = " WHERE "
 		} else {

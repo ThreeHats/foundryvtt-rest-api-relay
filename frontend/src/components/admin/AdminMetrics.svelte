@@ -4,7 +4,7 @@
   import type { AdminMetricsOverview } from '../../lib/types';
 
   let overview = $state<AdminMetricsOverview | null>(null);
-  let endpoints = $state<Array<{ endpoint: string; count: number }>>([]);
+  let endpoints = $state<Array<{ path: string; count: number }>>([]);
   let topUsers = $state<Array<{ userId: number; count: number }>>([]);
   let intervalId: ReturnType<typeof setInterval> | undefined;
 

@@ -1,25 +1,55 @@
 import { writable } from 'svelte/store';
 
-// Whether billing/subscription features are enabled on this relay instance.
-// Set to true only when the server is configured with a Stripe secret key.
-// Self-hosted instances default to false — no subscription UI is shown.
+// Follows STRIPE_SECRET_KEY on the relay. False hides every subscription control.
 export const billingEnabled = writable<boolean>(false);
 
-// Whether headless browser sessions are enabled on this relay instance.
-// Defaults to true — the Docker image ships with ALLOW_HEADLESS=true.
-// Set ALLOW_HEADLESS=false on the server to disable and hide all headless UI.
+// Follows ALLOW_HEADLESS on the relay. False hides every headless-session control.
 export const headlessEnabled = writable<boolean>(true);
 
-// Fetches server configuration from /api/status. Called once on app mount.
-export async function loadServerConfig(): Promise<void> {
+export interface SubscriptionPrice {
+  amount: number;
+  currency: string;
+  interval: string;
+}
+
+// The Stripe price of the subscription. Null when billing is off or the relay cannot get the price.
+export const subscriptionPrice = writable<SubscriptionPrice | null>(null);
+
+// Follows ADMIN_SESSION_MAX_HOURS on the relay. Null until the status arrives.
+export const adminSessionMaxHours = writable<number | null>(null);
+
+// The scope catalog of the relay. The default set comes from there, thus
+// model.DefaultScopes stays the only source. An empty list grants nothing.
+export const relayScopes = writable<{ all: string[]; default: string[] }>({ all: [], default: [] });
+
+let statusRequest: Promise<void> | null = null;
+
+// Fetches /api/status once per page load. After a failure, the next call tries again.
+export function loadServerConfig(): Promise<void> {
+  if (!statusRequest) {
+    statusRequest = fetchServerConfig().then(ok => {
+      if (!ok) statusRequest = null;
+    });
+  }
+  return statusRequest;
+}
+
+async function fetchServerConfig(): Promise<boolean> {
   try {
     const res = await fetch('/api/status');
-    if (res.ok) {
-      const data = await res.json();
-      billingEnabled.set(data.billingEnabled === true);
-      headlessEnabled.set(data.headlessEnabled !== false); // default true if field absent
+    if (!res.ok) return false;
+    const data = await res.json();
+    billingEnabled.set(data.billingEnabled === true);
+    headlessEnabled.set(data.headlessEnabled !== false);
+    subscriptionPrice.set(data.price ?? null);
+    if (typeof data.adminSessionMaxHours === 'number') adminSessionMaxHours.set(data.adminSessionMaxHours);
+    const catalog = data.scopes;
+    if (Array.isArray(catalog?.all) && Array.isArray(catalog?.default)) {
+      relayScopes.set({ all: catalog.all, default: catalog.default });
     }
+    return true;
   } catch {
-    // Network error — leave billingEnabled as false, headlessEnabled as true (safe defaults)
+    // A network error keeps the safe defaults above.
+    return false;
   }
 }

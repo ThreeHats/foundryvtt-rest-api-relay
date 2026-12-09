@@ -2,16 +2,94 @@ package service
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/smtp"
+	"sync"
 	"time"
 
+	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/urlguard"
 	"github.com/rs/zerolog/log"
 )
 
-// ClientConnectionInfo holds metadata about a client connection for notifications.
+// notifyTimeout bounds one Discord webhook request, redirects included.
+const notifyTimeout = 10 * time.Second
+
+// Discord URLs are user-supplied, so an SSRF guard gates them and the client
+// refuses redirects and rebound DNS into private address space. The policy
+// starts at public-only; WEBHOOK_URL_ALLOWLIST ADDS exceptions at startup, it
+// never confines notifications to the hosts it names.
+var (
+	notifyMu        sync.RWMutex
+	notifyAllowlist = urlguard.ParseAllowlistFor("", "webhook URL", "WEBHOOK_URL_ALLOWLIST")
+	notifyClient    = urlguard.NewSafeHTTPClient(notifyAllowlist, notifyTimeout)
+)
+
+// SetNotificationURLAllowlist must run at startup, before any notification fires.
+func SetNotificationURLAllowlist(allowlist urlguard.Allowlist) {
+	notifyMu.Lock()
+	defer notifyMu.Unlock()
+	notifyAllowlist = allowlist
+	notifyClient = urlguard.NewSafeHTTPClient(allowlist, notifyTimeout)
+}
+
+func notifyPolicy() (urlguard.Allowlist, *http.Client) {
+	notifyMu.RLock()
+	defer notifyMu.RUnlock()
+	return notifyAllowlist, notifyClient
+}
+
+// postDiscordWebhook is the single exit for Discord notifications, so no call
+// site can forget the SSRF guard.
+func postDiscordWebhook(webhookURL string, payload map[string]any) error {
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("marshal discord payload: %w", err)
+	}
+
+	allowlist, client := notifyPolicy()
+	ctx, cancel := context.WithTimeout(context.Background(), notifyTimeout)
+	defer cancel()
+	if err := urlguard.Validate(ctx, webhookURL, allowlist); err != nil {
+		return fmt.Errorf("discord webhook URL rejected: %w", urlguard.ScrubURLError(err))
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, webhookURL, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("discord webhook request: %w", urlguard.ScrubURLError(err))
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("discord webhook request: %w", urlguard.ScrubURLError(err))
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 400 {
+		return fmt.Errorf("discord webhook returned status %d", resp.StatusCode)
+	}
+	return nil
+}
+
+func discordEmbedPayload(title, description string, color int) map[string]any {
+	return map[string]any{
+		"embeds": []map[string]any{
+			{
+				"title":       title,
+				"description": description,
+				"color":       color,
+				"timestamp":   time.Now().UTC().Format(time.RFC3339),
+				"footer": map[string]string{
+					"text": "Foundry REST API Relay",
+				},
+			},
+		},
+	}
+}
+
 type ClientConnectionInfo struct {
 	ClientID       string
 	WorldID        string
@@ -22,7 +100,6 @@ type ClientConnectionInfo struct {
 	CustomName     string
 }
 
-// NotificationConfig holds SMTP and notification configuration.
 type NotificationConfig struct {
 	SMTPHost    string
 	SMTPPort    int
@@ -32,9 +109,7 @@ type NotificationConfig struct {
 	FrontendURL string
 }
 
-// SendConnectionNotification sends a notification about a new client connection.
-// Sends to Discord webhook and/or email depending on settings.
-// This should be called asynchronously (in a goroutine).
+// SendConnectionNotification blocks; call it in a goroutine.
 func SendConnectionNotification(discordWebhookURL, notifyEmail string, smtpCfg *NotificationConfig, info ClientConnectionInfo) {
 	if discordWebhookURL != "" {
 		if err := sendDiscordNotification(discordWebhookURL, info, "connect"); err != nil {
@@ -49,9 +124,7 @@ func SendConnectionNotification(discordWebhookURL, notifyEmail string, smtpCfg *
 	}
 }
 
-// SendDisconnectNotification sends a notification about a client disconnection.
-// Mirror of SendConnectionNotification but with a different event type and styling.
-// Should be called asynchronously.
+// SendDisconnectNotification blocks; call it in a goroutine.
 func SendDisconnectNotification(discordWebhookURL, notifyEmail string, smtpCfg *NotificationConfig, info ClientConnectionInfo) {
 	if discordWebhookURL != "" {
 		if err := sendDiscordNotification(discordWebhookURL, info, "disconnect"); err != nil {
@@ -66,7 +139,6 @@ func SendDisconnectNotification(discordWebhookURL, notifyEmail string, smtpCfg *
 	}
 }
 
-// SendTestNotification sends a test notification to verify settings.
 func SendTestNotification(discordWebhookURL, notifyEmail string, smtpCfg *NotificationConfig) error {
 	testInfo := ClientConnectionInfo{
 		ClientID:   "test-connection",
@@ -119,37 +191,7 @@ func sendDiscordNotification(webhookURL string, info ClientConnectionInfo, event
 		description += fmt.Sprintf("\n**Custom Name:** %s", info.CustomName)
 	}
 
-	payload := map[string]interface{}{
-		"embeds": []map[string]interface{}{
-			{
-				"title":       title,
-				"description": description,
-				"color":       color,
-				"timestamp":   time.Now().UTC().Format(time.RFC3339),
-				"footer": map[string]string{
-					"text": "Foundry REST API Relay",
-				},
-			},
-		},
-	}
-
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return fmt.Errorf("marshal discord payload: %w", err)
-	}
-
-	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Post(webhookURL, "application/json", bytes.NewReader(body))
-	if err != nil {
-		return fmt.Errorf("discord webhook request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= 400 {
-		return fmt.Errorf("discord webhook returned status %d", resp.StatusCode)
-	}
-
-	return nil
+	return postDiscordWebhook(webhookURL, discordEmbedPayload(title, description, color))
 }
 
 func sendEmailNotification(to string, cfg *NotificationConfig, info ClientConnectionInfo, eventType string) error {
@@ -186,55 +228,31 @@ If this was not expected, log in to your dashboard to rotate the connection toke
 		cfg.SMTPFrom, to, subject, body)
 
 	addr := fmt.Sprintf("%s:%d", cfg.SMTPHost, cfg.SMTPPort)
-	auth := smtp.PlainAuth("", cfg.SMTPUser, cfg.SMTPPass, cfg.SMTPHost)
+	sender, auth := smtpSenderAndAuth(cfg)
 
-	if err := smtp.SendMail(addr, auth, cfg.SMTPFrom, []string{to}, []byte(msg)); err != nil {
+	if err := smtp.SendMail(addr, auth, sender, []string{to}, []byte(msg)); err != nil {
 		return fmt.Errorf("send email: %w", err)
 	}
 
 	return nil
 }
 
-// --- Generic helpers used by the unified Dispatcher ---
-
-// sendDiscordEmbed sends a single Discord embed to the given webhook URL.
-// Generic version used by the notification dispatcher.
-func sendDiscordEmbed(webhookURL, title, description string, color int) error {
-	payload := map[string]interface{}{
-		"embeds": []map[string]interface{}{
-			{
-				"title":       title,
-				"description": description,
-				"color":       color,
-				"timestamp":   time.Now().UTC().Format(time.RFC3339),
-				"footer": map[string]string{
-					"text": "Foundry REST API Relay",
-				},
-			},
-		},
+// smtpSenderAndAuth gives the envelope sender and the SMTP login. SMTP_FROM
+// can have a display name ("Relay <noreply@example.com>"), but MAIL FROM takes
+// the address only. With no SMTP_USER there is no login: a server that offers
+// no AUTH refuses a login attempt.
+func smtpSenderAndAuth(cfg *NotificationConfig) (string, smtp.Auth) {
+	var auth smtp.Auth
+	if cfg.SMTPUser != "" {
+		auth = smtp.PlainAuth("", cfg.SMTPUser, cfg.SMTPPass, cfg.SMTPHost)
 	}
-
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return fmt.Errorf("marshal discord payload: %w", err)
-	}
-
-	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Post(webhookURL, "application/json", bytes.NewReader(body))
-	if err != nil {
-		return fmt.Errorf("discord webhook request: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= 400 {
-		return fmt.Errorf("discord webhook returned status %d", resp.StatusCode)
-	}
-
-	return nil
+	return extractEmailAddress(cfg.SMTPFrom), auth
 }
 
-// sendEmail sends a plain-text email via the configured SMTP server.
-// Generic version used by the notification dispatcher.
+func sendDiscordEmbed(webhookURL, title, description string, color int) error {
+	return postDiscordWebhook(webhookURL, discordEmbedPayload(title, description, color))
+}
+
 func sendEmail(to, subject, body string, cfg *NotificationConfig) error {
 	if cfg == nil || cfg.SMTPHost == "" {
 		return fmt.Errorf("SMTP not configured")
@@ -244,9 +262,9 @@ func sendEmail(to, subject, body string, cfg *NotificationConfig) error {
 		cfg.SMTPFrom, to, subject, body)
 
 	addr := fmt.Sprintf("%s:%d", cfg.SMTPHost, cfg.SMTPPort)
-	auth := smtp.PlainAuth("", cfg.SMTPUser, cfg.SMTPPass, cfg.SMTPHost)
+	sender, auth := smtpSenderAndAuth(cfg)
 
-	if err := smtp.SendMail(addr, auth, cfg.SMTPFrom, []string{to}, []byte(msg)); err != nil {
+	if err := smtp.SendMail(addr, auth, sender, []string{to}, []byte(msg)); err != nil {
 		return fmt.Errorf("send email: %w", err)
 	}
 

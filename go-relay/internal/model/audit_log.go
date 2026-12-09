@@ -8,8 +8,7 @@ import (
 	"time"
 )
 
-// AdminAuditLog records administrative actions taken via the admin dashboard.
-// Used for security audit trail and accountability.
+// AdminAuditLog is the security audit trail of the admin dashboard actions.
 type AdminAuditLog struct {
 	ID          int64          `db:"id" json:"id"`
 	AdminUserID int64          `db:"adminUserId" json:"adminUserId"`
@@ -21,7 +20,6 @@ type AdminAuditLog struct {
 	CreatedAt   SQLiteTime     `db:"createdAt" json:"createdAt"`
 }
 
-// AuditLogFilters narrows audit log queries.
 type AuditLogFilters struct {
 	AdminUserID int64
 	Action      string
@@ -32,7 +30,6 @@ type AuditLogFilters struct {
 	Limit       int
 }
 
-// AuditLogStore defines operations on admin audit logs.
 type AuditLogStore interface {
 	Create(ctx context.Context, entry *AdminAuditLog) error
 	FindAll(ctx context.Context, filters AuditLogFilters) ([]*AdminAuditLog, int64, error)
@@ -40,7 +37,6 @@ type AuditLogStore interface {
 	CleanupOlderThan(ctx context.Context, days int) (int64, error)
 }
 
-// SQLAuditLogStore implements AuditLogStore with sqlx.
 type SQLAuditLogStore struct {
 	DB     DBTX
 	DBType string
@@ -90,7 +86,7 @@ func (s *SQLAuditLogStore) Create(ctx context.Context, entry *AdminAuditLog) err
 
 func (s *SQLAuditLogStore) FindAll(ctx context.Context, filters AuditLogFilters) ([]*AdminAuditLog, int64, error) {
 	where := []string{}
-	args := []interface{}{}
+	args := []any{}
 	idx := 1
 
 	if filters.AdminUserID != 0 {

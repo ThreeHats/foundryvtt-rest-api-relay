@@ -6,8 +6,10 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,19 +23,17 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// DB wraps the database connection and provides model operations.
 type DB struct {
 	sqlDB  *sqlx.DB
 	dbType string
 }
 
-// New creates a new database connection based on configuration.
 func New(cfg *config.Config) (*DB, error) {
 	db := &DB{dbType: cfg.DBType}
 
 	switch cfg.DBType {
 	case "sqlite":
-		log.Info().Msg("Using SQLite database")
+		log.Info().Msg("SQLite database connected")
 		dbPath := os.Getenv("SQLITE_PATH")
 		if dbPath == "" {
 			if err := os.MkdirAll(cfg.DataDir, 0755); err != nil {
@@ -43,15 +43,14 @@ func New(cfg *config.Config) (*DB, error) {
 		}
 		log.Info().Str("path", dbPath).Msg("SQLite database path")
 
-		sqlDB, err := sqlx.Connect("sqlite", dbPath+"?_journal_mode=WAL&_busy_timeout=5000&_synchronous=NORMAL")
+		sqlDB, err := sqlx.Connect("sqlite", SQLiteDSN(dbPath))
 		if err != nil {
 			return nil, fmt.Errorf("connect sqlite: %w", err)
 		}
-		// SQLite needs single writer — limit connections to avoid SQLITE_BUSY
+		// SQLite needs a single writer: limit connections to avoid SQLITE_BUSY
 		sqlDB.SetMaxOpenConns(1)
-		// Use Unsafe so sqlx doesn't fail on column/struct mismatches.
-		// Sequelize-created SQLite uses camelCase columns; Go struct tags use snake_case.
-		// MapperFunc normalizes both to lowercase for matching.
+		// Sequelize made camelCase columns; Go tags are snake_case. Unsafe + a
+		// lowercasing MapperFunc make the two match.
 		sqlDB = sqlDB.Unsafe()
 		sqlDB.MapperFunc(func(s string) string {
 			return strings.ToLower(strings.ReplaceAll(s, "_", ""))
@@ -63,7 +62,7 @@ func New(cfg *config.Config) (*DB, error) {
 		if cfg.DBUrl == "" {
 			return nil, fmt.Errorf("DATABASE_URL environment variable is not set")
 		}
-		log.Info().Msg("Using PostgreSQL database")
+		log.Info().Msg("PostgreSQL database connected")
 
 		sqlDB, err := sqlx.Connect("pgx", cfg.DBUrl)
 		if err != nil {
@@ -73,7 +72,7 @@ func New(cfg *config.Config) (*DB, error) {
 		sqlDB.SetMaxIdleConns(10)
 		sqlDB.SetConnMaxLifetime(5 * time.Minute)
 		sqlDB.SetConnMaxIdleTime(2 * time.Minute)
-		// Sequelize-created Postgres uses camelCase columns; normalize for matching.
+		// Sequelize made camelCase columns; normalize for the match.
 		sqlDB = sqlDB.Unsafe()
 		sqlDB.MapperFunc(func(s string) string {
 			return strings.ToLower(strings.ReplaceAll(s, "_", ""))
@@ -83,7 +82,6 @@ func New(cfg *config.Config) (*DB, error) {
 	}
 }
 
-// Close closes the database connection.
 func (db *DB) Close() error {
 	if db.sqlDB != nil {
 		return db.sqlDB.Close()
@@ -91,7 +89,6 @@ func (db *DB) Close() error {
 	return nil
 }
 
-// Migrate creates tables if they don't exist.
 func (db *DB) Migrate() error {
 	ctx := context.Background()
 
@@ -118,6 +115,7 @@ func (db *DB) migrateSQLite(ctx context.Context) error {
 			"maxHeadlessSessions" INTEGER,
 			role TEXT DEFAULT 'user',
 			disabled INTEGER DEFAULT 0,
+			"lastUsedAt" TEXT,
 			"createdAt" TEXT DEFAULT (datetime('now')),
 			"updatedAt" TEXT DEFAULT (datetime('now'))
 		)`,
@@ -134,6 +132,7 @@ func (db *DB) migrateSQLite(ctx context.Context) error {
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			"userId" INTEGER NOT NULL,
 			key TEXT NOT NULL UNIQUE,
+			"keyPrefix" TEXT DEFAULT '',
 			name TEXT NOT NULL,
 			"scopedClientId" TEXT,
 			"scopedUserId" TEXT,
@@ -147,6 +146,7 @@ func (db *DB) migrateSQLite(ctx context.Context) error {
 			"passwordAuthTag" TEXT,
 			"expiresAt" TEXT,
 			enabled INTEGER DEFAULT 1,
+			"lastUsedAt" TEXT,
 			"createdAt" TEXT DEFAULT (datetime('now')),
 			"updatedAt" TEXT DEFAULT (datetime('now'))
 		)`,
@@ -244,6 +244,9 @@ func (db *DB) migrateSQLite(ctx context.Context) error {
 			"approvedKeyId" INTEGER,
 			"approvedById" INTEGER,
 			"exchangeCode" TEXT,
+			"encryptedApiKey" TEXT,
+			"encryptedApiKeyIv" TEXT,
+			"encryptedApiKeyTag" TEXT,
 			"expiresAt" TEXT NOT NULL,
 			"createdAt" TEXT DEFAULT (datetime('now')),
 			"updatedAt" TEXT DEFAULT (datetime('now'))
@@ -349,6 +352,46 @@ func (db *DB) migrateSQLite(ctx context.Context) error {
 			UNIQUE("knownClientId", "userId"),
 			FOREIGN KEY("knownClientId") REFERENCES KnownClients(id) ON DELETE CASCADE
 		)`,
+		// secret is the HMAC-SHA256 signing key, encrypted with AES-256-GCM
+		// (secretIv/secretTag) because the relay must recover the plaintext to sign
+		// each delivery. Pre-migration rows hold plaintext with an empty secretIv;
+		// readers accept both. Empty scopedClientIds means every client.
+		`CREATE TABLE IF NOT EXISTS Webhooks (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			"userId" INTEGER NOT NULL,
+			"apiKeyId" INTEGER,
+			"scopedClientIds" TEXT NOT NULL DEFAULT '',
+			url TEXT NOT NULL,
+			events TEXT NOT NULL,
+			label TEXT NOT NULL DEFAULT '',
+			secret TEXT NOT NULL,
+			"secretIv" TEXT NOT NULL DEFAULT '',
+			"secretTag" TEXT NOT NULL DEFAULT '',
+			enabled INTEGER NOT NULL DEFAULT 1,
+			"consecutiveFailures" INTEGER NOT NULL DEFAULT 0,
+			"lastStatus" INTEGER,
+			"lastError" TEXT,
+			"lastDeliveryAt" TEXT,
+			"createdAt" TEXT DEFAULT (datetime('now')),
+			"updatedAt" TEXT DEFAULT (datetime('now'))
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_webhooks_user ON Webhooks("userId")`,
+		// Capped to AUDIT_LOG_MAX_ROWS by the hourly cron prune.
+		`CREATE TABLE IF NOT EXISTS ApiAuditLogs (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			"userId" INTEGER NOT NULL,
+			"keyId" INTEGER,
+			"keyPrefix" TEXT NOT NULL DEFAULT '',
+			"clientId" TEXT,
+			method TEXT NOT NULL,
+			path TEXT NOT NULL,
+			action TEXT,
+			status INTEGER NOT NULL,
+			"latencyMs" INTEGER NOT NULL DEFAULT 0,
+			"createdAt" TEXT DEFAULT (datetime('now'))
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_api_audit_user ON ApiAuditLogs("userId")`,
+		`CREATE INDEX IF NOT EXISTS idx_api_audit_created ON ApiAuditLogs("createdAt")`,
 	}
 
 	for _, m := range migrations {
@@ -357,7 +400,6 @@ func (db *DB) migrateSQLite(ctx context.Context) error {
 		}
 	}
 
-	// Add columns that may be missing from existing tables
 	sqliteAlterMigrations := []string{
 		`ALTER TABLE ApiKeys ADD COLUMN scopes TEXT DEFAULT ''`,
 		`ALTER TABLE ApiKeys ADD COLUMN "scopedClientIds" TEXT DEFAULT ''`,
@@ -368,9 +410,8 @@ func (db *DB) migrateSQLite(ctx context.Context) error {
 		`ALTER TABLE Users ADD COLUMN disabled INTEGER DEFAULT 0`,
 		`ALTER TABLE Users ADD COLUMN "apiKeyRotationRequired" INTEGER DEFAULT 0`,
 		`ALTER TABLE Users ADD COLUMN "apiKeyHash" TEXT`,
-		// Drop the plaintext apiKey column. Users with apiKeyRotationRequired=1
-		// will regenerate via the password-based regenerate-key endpoint and get
-		// a fresh key whose hash is stored in apiKeyHash.
+		// Drop the plaintext apiKey column; apiKeyRotationRequired=1 forces the
+		// user through regenerate-key, which stores only apiKeyHash.
 		`ALTER TABLE Users DROP COLUMN "apiKey"`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_api_key_hash ON Users("apiKeyHash") WHERE "apiKeyHash" IS NOT NULL`,
 		// Connection token permissions for cross-world tunneling
@@ -378,8 +419,7 @@ func (db *DB) migrateSQLite(ctx context.Context) error {
 		`ALTER TABLE ConnectionTokens ADD COLUMN "remoteScopes" TEXT DEFAULT ''`,
 		`ALTER TABLE ConnectionTokens ADD COLUMN "remoteRequestsPerHour" INTEGER DEFAULT 0`,
 		`ALTER TABLE ConnectionTokens ADD COLUMN source TEXT DEFAULT 'dashboard'`,
-		// Link each token to the KnownClient (world) it was paired for.
-		// Enables the dashboard to group browsers under their world.
+		// Links each token to its pairing's world, so the dashboard can group browsers.
 		`ALTER TABLE ConnectionTokens ADD COLUMN "clientId" TEXT DEFAULT ''`,
 		// Pairing code can be bound to an existing clientId for "add browser" flows
 		`ALTER TABLE PairingCodes ADD COLUMN "clientId" TEXT`,
@@ -388,22 +428,21 @@ func (db *DB) migrateSQLite(ctx context.Context) error {
 		`ALTER TABLE PairingCodes ADD COLUMN "remoteRequestsPerHour" INTEGER DEFAULT 0`,
 		// KnownClients can opt-in to auto-start headless on incoming remote-request
 		`ALTER TABLE KnownClients ADD COLUMN "autoStartOnRemoteRequest" INTEGER DEFAULT 0`,
-		// Optional explicit link to a stored Credential. When set, the headless
-		// auto-start flow uses this credential. When NULL, falls back to the
-		// user's first credential (works for single-Foundry-server deployments).
+		// Credential for headless auto-start. NULL falls back to the user's first
+		// credential, which suits a single-Foundry-server deployment.
 		`ALTER TABLE KnownClients ADD COLUMN "credentialId" INTEGER`,
-		// Cross-world tunneling settings: moved from per-token to per-world (KnownClient).
-		// All tokens for a world inherit these permissions; enforcement reads from KnownClient.
+		// Cross-world tunneling permissions live per-world, not per-token; every
+		// token of a world inherits them and enforcement reads KnownClient.
 		`ALTER TABLE KnownClients ADD COLUMN "allowedTargetClients" TEXT DEFAULT ''`,
 		`ALTER TABLE KnownClients ADD COLUMN "remoteScopes" TEXT DEFAULT ''`,
 		`ALTER TABLE KnownClients ADD COLUMN "remoteRequestsPerHour" INTEGER DEFAULT 0`,
-		// Connection log browser name — the name of the connection token used to authenticate.
+		// Browser name = name of the connection token that authenticated.
 		`ALTER TABLE ConnectionLogs ADD COLUMN "tokenName" TEXT`,
 		// PairRequests cross-world fields
 		`ALTER TABLE PairRequests ADD COLUMN "requestedRemoteScopes" TEXT`,
 		`ALTER TABLE PairRequests ADD COLUMN "requestedTargetClients" TEXT`,
 		`ALTER TABLE PairRequests ADD COLUMN "upgradeOnly" INTEGER DEFAULT 0`,
-		// PairRequests relay clientId — used to exclude the source world from allowed target worlds on the approval page
+		// Excludes the source world from the target list on the approval page.
 		`ALTER TABLE PairRequests ADD COLUMN "clientId" TEXT DEFAULT ''`,
 		// Extended notification toggles for account-level NotificationSettings
 		`ALTER TABLE NotificationSettings ADD COLUMN "notifyOnDisconnect" INTEGER DEFAULT 1`,
@@ -411,7 +450,6 @@ func (db *DB) migrateSQLite(ctx context.Context) error {
 		`ALTER TABLE NotificationSettings ADD COLUMN "notifyOnSettingsChange" INTEGER DEFAULT 1`,
 		`ALTER TABLE NotificationSettings ADD COLUMN "notifyOnExecuteJs" INTEGER DEFAULT 1`,
 		`ALTER TABLE NotificationSettings ADD COLUMN "notifyOnMacroExecute" INTEGER DEFAULT 0`,
-		// Per-key notification settings table
 		`CREATE TABLE IF NOT EXISTS ApiKeyNotificationSettings (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			"apiKeyId" INTEGER NOT NULL UNIQUE,
@@ -424,7 +462,7 @@ func (db *DB) migrateSQLite(ctx context.Context) error {
 			"createdAt" TEXT DEFAULT (datetime('now')),
 			"updatedAt" TEXT DEFAULT (datetime('now'))
 		)`,
-		// Dashboard session tokens — replaces master-key-as-bearer for the dashboard
+		// Dashboard session tokens: the bearer credential of a dashboard login.
 		`CREATE TABLE IF NOT EXISTS Sessions (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			"userId" INTEGER NOT NULL,
@@ -453,14 +491,13 @@ func (db *DB) migrateSQLite(ctx context.Context) error {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_remote_req_user ON RemoteRequestLogs("userId")`,
 		`CREATE INDEX IF NOT EXISTS idx_remote_req_created ON RemoteRequestLogs("createdAt")`,
-		// D7: hash scoped API keys — add keyHash column and index
+		// Hash the scoped API keys: keyHash plus its index.
 		`ALTER TABLE ApiKeys ADD COLUMN "keyHash" TEXT`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_api_keys_key_hash ON ApiKeys("keyHash") WHERE "keyHash" IS NOT NULL`,
 		// v3.0: extended notification settings
 		`ALTER TABLE NotificationSettings ADD COLUMN "notifyOnNewClientConnect" INTEGER DEFAULT 1`,
 		`ALTER TABLE NotificationSettings ADD COLUMN "notificationDebounceWindowSecs" INTEGER DEFAULT 0`,
 		`ALTER TABLE NotificationSettings ADD COLUMN "remoteRequestBatchWindowSecs" INTEGER DEFAULT 300`,
-		// Per-world notification settings table
 		`CREATE TABLE IF NOT EXISTS KnownClientNotificationSettings (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			"knownClientId" INTEGER NOT NULL UNIQUE,
@@ -495,11 +532,17 @@ func (db *DB) migrateSQLite(ctx context.Context) error {
 			"errorsTotal" INTEGER NOT NULL DEFAULT 0,
 			"savedAt"     TEXT DEFAULT (datetime('now'))
 		)`,
-		// Log cross-world request toggle
+		// State that every instance shares and that a backup must carry, one row
+		// for each key. Refer to relay_state.go.
+		`CREATE TABLE IF NOT EXISTS RelayState (
+			"key"       TEXT PRIMARY KEY,
+			"value"     TEXT NOT NULL,
+			"updatedAt" TEXT DEFAULT (datetime('now'))
+		)`,
 		`ALTER TABLE NotificationSettings ADD COLUMN "logCrossWorldRequests" INTEGER NOT NULL DEFAULT 1`,
-		// Notify on cross-world requests toggle (opt-out; default on)
+		// Toggle for the cross-world request notification. It is opt-out, and the default is on
 		`ALTER TABLE NotificationSettings ADD COLUMN "notifyOnCrossWorldRequests" INTEGER NOT NULL DEFAULT 1`,
-		// Drop credential columns from ApiKeys — credentials moved to KnownClients
+		// Drop credential columns from ApiKeys: credentials moved to KnownClients
 		`ALTER TABLE ApiKeys DROP COLUMN "foundryUrl"`,
 		`ALTER TABLE ApiKeys DROP COLUMN "foundryUsername"`,
 		`ALTER TABLE ApiKeys DROP COLUMN "encryptedFoundryPassword"`,
@@ -509,72 +552,82 @@ func (db *DB) migrateSQLite(ctx context.Context) error {
 		// Per-client user scoping: JSON map of clientId → userId
 		`ALTER TABLE ApiKeys ADD COLUMN "scopedUserIds" TEXT`,
 		// Rename dailyLimit → monthlyLimit (and related columns) to match updated model.
-		// These are no-ops if the column doesn't exist or was already renamed.
+		// These statements do nothing when the column is absent or already renamed.
 		`ALTER TABLE ApiKeys RENAME COLUMN "dailyLimit" TO "monthlyLimit"`,
 		`ALTER TABLE ApiKeys RENAME COLUMN "requestsToday" TO "requestsThisMonth"`,
 		`ALTER TABLE ApiKeys RENAME COLUMN "lastRequestDate" TO "lastResetDate"`,
 		`ALTER TABLE KeyRequests RENAME COLUMN "suggestedDailyLimit" TO "suggestedMonthlyLimit"`,
-		// Server fingerprint: stable per-server identity for re-pair matching.
-		// Allows the relay to reuse clientIds across re-pairings from the same
-		// physical Foundry server, even when worldId slugs collide.
+		// Stable per-server identity, so re-pairs from one Foundry server reuse a
+		// clientId even when worldId slugs collide.
 		`ALTER TABLE KnownClients ADD COLUMN "serverFingerprint" TEXT`,
 		// Public URL: browser Origin header captured at WebSocket connect time.
 		`ALTER TABLE KnownClients ADD COLUMN "publicUrl" TEXT DEFAULT ''`,
-		// Retire the v3.0 UNIQUE(userId, worldId) index: two Foundry servers may
-		// now share a worldId under one account, each with its own clientId. A
-		// plain index replaces it for lookup performance.
+		// Two Foundry servers may share a worldId under one account, so the v3.0
+		// UNIQUE(userId, worldId) index becomes a plain index.
 		`DROP INDEX IF EXISTS idx_kc_user_world`,
 		`CREATE INDEX IF NOT EXISTS idx_kc_user_world_lookup ON KnownClients("userId", "worldId")`,
 		// Optional default world for headless auto-start.
 		`ALTER TABLE Credentials ADD COLUMN world TEXT NOT NULL DEFAULT ''`,
-		// An earlier build added the column without a default; normalize those
-		// NULLs to '' so they scan into the non-nullable Go string field.
+		// An earlier build added this with no default; NULLs cannot scan into the
+		// non-nullable Go string.
 		`UPDATE Credentials SET world = '' WHERE world IS NULL`,
+		// Optional per-key endpoint allowlist/denylist (comma-separated path
+		// patterns, where a trailing '*' is a prefix match). Empty or NULL means no restriction.
+		`ALTER TABLE ApiKeys ADD COLUMN "endpointAllowlist" TEXT`,
+		`ALTER TABLE ApiKeys ADD COLUMN "endpointDenylist" TEXT`,
+		// Last-used timestamps for the account (Users) and scoped keys (ApiKeys).
+		`ALTER TABLE Users ADD COLUMN "lastUsedAt" TEXT`,
+		`ALTER TABLE ApiKeys ADD COLUMN "lastUsedAt" TEXT`,
+		// New rows store no plaintext key, so display needs its own prefix column.
+		`ALTER TABLE ApiKeys ADD COLUMN "keyPrefix" TEXT DEFAULT ''`,
+		// Encrypted one-time copy of an approved key for the device flow.
+		`ALTER TABLE KeyRequests ADD COLUMN "encryptedApiKey" TEXT`,
+		`ALTER TABLE KeyRequests ADD COLUMN "encryptedApiKeyIv" TEXT`,
+		`ALTER TABLE KeyRequests ADD COLUMN "encryptedApiKeyTag" TEXT`,
+		// Legacy rows keep a plaintext secret with an empty secretIv; readers accept both.
+		`ALTER TABLE Webhooks ADD COLUMN "scopedClientIds" TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE Webhooks ADD COLUMN "secretIv" TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE Webhooks ADD COLUMN "secretTag" TEXT NOT NULL DEFAULT ''`,
+		// A webhook with no creating key came from a master key, and no key can
+		// manage it now. It runs on every start. The WHERE clause makes it a no-op
+		// after the first.
+		`UPDATE Webhooks SET enabled = 0 WHERE "apiKeyId" IS NULL AND enabled = 1`,
+		// The automation rules feature is gone.
+		`DROP INDEX IF EXISTS idx_automation_rules_user`,
+		`DROP TABLE IF EXISTS AutomationRules`,
 	}
 	for _, m := range sqliteAlterMigrations {
 		_, _ = db.sqlDB.ExecContext(ctx, m) // ignore "duplicate column" errors
 	}
 
-	// One-time force-rotation migration: mark ALL existing users as requiring rotation.
-	// This runs once on first upgrade — we detect "first run" by checking if any user
-	// exists without apiKeyRotationRequired set. We use a dedicated migration flag row.
+	// One-time force-rotation of every existing user's key.
 	forceRotationIfNeeded(ctx, db.sqlDB, "sqlite")
 
-	// One-time data fix: an earlier bug in KnownClients.Upsert had `is_online=$11`
-	// where $11 was a timestamp value, so the isOnline column was corrupted with
-	// timestamp strings. sqlx fails to scan those into Go bool. We clear the table
-	// since the rows have no metadata (created during pairing) — they'll be
-	// recreated on the next WS connect.
+	// Rows with a timestamp in the boolean isOnline column break sqlx scans and
+	// carry nothing worth keeping: pairing and the next WS connect rebuild them.
 	cleanupCorruptedKnownClients(ctx, db.sqlDB, "sqlite")
 
-	// One-time schema cleanup: remove the legacy plaintext apiKey column from
-	// Users. SQLite 3.37.x can't DROP COLUMN on a UNIQUE column, so we recreate
-	// the table. This is idempotent: if the column is already gone, the migration
-	// is skipped (and the SchemaMigrations check ensures it runs at most once).
+	// SQLite 3.37.x cannot DROP COLUMN on a UNIQUE column, so this recreates Users.
 	removeUsersAPIKeyColumn(ctx, db.sqlDB)
 
-	// Backfill keyHash for scoped API keys that pre-date the hash migration.
 	backfillAPIKeyHashes(ctx, db.sqlDB, "sqlite")
 
-	// One-time data fix: a prior INSERT column-order bug stored ScopedClientIDs
-	// in the scopes column and Scopes in scopedClientIds. Rows affected have
-	// NULL in scopes (which sqlx cannot scan into a non-nullable string).
+	// Must run after the hash backfill above.
+	scrubApiKeyPlaintext(ctx, db.sqlDB, "sqlite")
+
+	migrateRenamedScopes(ctx, db.sqlDB, "sqlite")
+
 	fixNullScopesInApiKeys(ctx, db.sqlDB, "sqlite")
 
-	// v3.0: purge unknown-world rows (the UNIQUE(userId, worldId) index this
-	// once created is retired — see the alter migrations).
 	purgeUnknownWorldRows(ctx, db.sqlDB, "sqlite")
 
-	// v3.1: grandfather existing accounts — mark all unverified users as verified
-	// since email verification was introduced after these accounts were created.
 	backfillEmailVerified(ctx, db.sqlDB, "sqlite")
 
 	return nil
 }
 
-// cleanupCorruptedKnownClients deletes any KnownClients rows where isOnline is
-// not a valid boolean (0 or 1). Called once on startup, idempotent via
-// SchemaMigrations tracking.
+// cleanupCorruptedKnownClients deletes KnownClients rows whose isOnline is not
+// 0 or 1. Idempotent via SchemaMigrations.
 func cleanupCorruptedKnownClients(ctx context.Context, sqlDB *sqlx.DB, dbType string) {
 	migrationName := "cleanup_corrupted_known_clients_2026"
 	tableName := "SchemaMigrations"
@@ -593,14 +646,12 @@ func cleanupCorruptedKnownClients(ctx context.Context, sqlDB *sqlx.DB, dbType st
 		knownClientsTable = `"KnownClients"`
 	}
 
-	// Delete rows where isOnline isn't 0 or 1. SQLite is loose about types so we
-	// use CAST to compare. PostgreSQL uses BOOLEAN so this query is a no-op there.
+	// SQLite is loosely typed, hence the CAST.
 	var deleteQuery string
 	if dbType == "sqlite" {
 		deleteQuery = fmt.Sprintf(`DELETE FROM %s WHERE CAST("isOnline" AS TEXT) NOT IN ('0', '1')`, knownClientsTable)
 	} else {
-		// On Postgres, isOnline is BOOLEAN — corruption isn't possible since the
-		// driver enforces type. Skip for safety.
+		// Postgres types isOnline as BOOLEAN, so it cannot go corrupt.
 		_, _ = sqlDB.ExecContext(ctx, fmt.Sprintf(`INSERT INTO %s (name) VALUES ($1)`, tableName), migrationName)
 		return
 	}
@@ -615,16 +666,18 @@ func cleanupCorruptedKnownClients(ctx context.Context, sqlDB *sqlx.DB, dbType st
 		}
 	}
 
-	// Also reset isOnline=FALSE on remaining rows in case any stuck "online" through restart
+	// The surviving rows can still say "online". This runs one time only,
+	// with the cleanup above: the marker below stops it at a later start.
 	_, _ = sqlDB.ExecContext(ctx, fmt.Sprintf(`UPDATE %s SET "isOnline" = FALSE`, knownClientsTable))
 
-	// Mark migration as applied
 	_, _ = sqlDB.ExecContext(ctx, fmt.Sprintf(`INSERT INTO %s (name) VALUES ($1)`, tableName), migrationName)
 }
 
-// removeUsersAPIKeyColumn recreates the Users table without the legacy plaintext
-// apiKey column. SQLite 3.37.x cannot DROP COLUMN on a UNIQUE-constrained column,
-// so we use the table-recreation pattern instead. Idempotent via SchemaMigrations.
+// removeUsersAPIKeyColumn drops the legacy plaintext apiKey column by recreating
+// Users: SQLite 3.37.x cannot DROP COLUMN on a UNIQUE column.
+//
+// The new table must have every Users column that the ALTER list adds before
+// this step. A column that is absent here is gone until the next start.
 func removeUsersAPIKeyColumn(ctx context.Context, sqlDB *sqlx.DB) {
 	const migrationName = "remove_users_api_key_column_2026"
 
@@ -634,21 +687,18 @@ func removeUsersAPIKeyColumn(ctx context.Context, sqlDB *sqlx.DB) {
 		return // Already applied
 	}
 
-	// Check whether the apiKey column still exists before doing anything.
 	var hasCol int
 	_ = sqlDB.GetContext(ctx, &hasCol,
 		`SELECT COUNT(*) FROM pragma_table_info('Users') WHERE name = 'apiKey'`)
 	if hasCol == 0 {
-		// Column already gone — mark done and return.
 		_, _ = sqlDB.ExecContext(ctx, `INSERT INTO SchemaMigrations (name) VALUES ($1)`, migrationName)
 		return
 	}
 
-	// Recreate Users without the apiKey column using individual statements.
-	// (SQLite drivers don't support multi-statement ExecContext.)
+	// One statement at a time: the SQLite driver rejects multi-statement Exec.
 	tx, err := sqlDB.BeginTx(ctx, nil)
 	if err != nil {
-		log.Error().Err(err).Msg("Failed to begin transaction for Users apiKey removal")
+		log.Error().Err(err).Msg("Failed to start transaction for Users apiKey removal")
 		return
 	}
 	stmts := []string{
@@ -672,7 +722,8 @@ func removeUsersAPIKeyColumn(ctx context.Context, sqlDB *sqlx.DB) {
 			role TEXT DEFAULT 'user',
 			disabled INTEGER DEFAULT 0,
 			"apiKeyRotationRequired" INTEGER DEFAULT 0,
-			"apiKeyHash" TEXT
+			"apiKeyHash" TEXT,
+			"lastUsedAt" TEXT
 		)`,
 		`INSERT INTO Users_migrate_tmp
 			SELECT id, email, password, "requestsThisMonth", "stripeCustomerId",
@@ -680,7 +731,7 @@ func removeUsersAPIKeyColumn(ctx context.Context, sqlDB *sqlx.DB) {
 			       "createdAt", "updatedAt", "requestsToday", "lastRequestDate",
 			       "maxHeadlessSessions", "emailVerified", "verificationTokenHash",
 			       "verificationTokenExpiresAt", role, disabled, "apiKeyRotationRequired",
-			       "apiKeyHash"
+			       "apiKeyHash", "lastUsedAt"
 			FROM Users`,
 		`DROP TABLE Users`,
 		`ALTER TABLE Users_migrate_tmp RENAME TO Users`,
@@ -693,7 +744,6 @@ func removeUsersAPIKeyColumn(ctx context.Context, sqlDB *sqlx.DB) {
 			return
 		}
 	}
-	// Record migration completion using a parameterized query (not string concatenation).
 	if _, err := tx.ExecContext(ctx, `INSERT INTO SchemaMigrations (name) VALUES ($1)`, migrationName); err != nil {
 		_ = tx.Rollback()
 		log.Error().Err(err).Msg("Failed to record migration completion")
@@ -706,9 +756,8 @@ func removeUsersAPIKeyColumn(ctx context.Context, sqlDB *sqlx.DB) {
 	log.Info().Msg("Removed legacy apiKey column from Users table")
 }
 
-// backfillAPIKeyHashes populates the keyHash column for any scoped API keys
-// that were created before the keyHash migration. This runs once at startup;
-// subsequent creates already store the hash via Create().
+// backfillAPIKeyHashes populates keyHash for scoped API keys older than the
+// hash migration. Later creates store the hash themselves.
 func backfillAPIKeyHashes(ctx context.Context, sqlDB *sqlx.DB, dbType string) {
 	tableName := "ApiKeys"
 	hashCol := `"keyHash"`
@@ -716,7 +765,6 @@ func backfillAPIKeyHashes(ctx context.Context, sqlDB *sqlx.DB, dbType string) {
 		tableName = `"ApiKeys"`
 	}
 
-	// Fetch rows where keyHash is still empty.
 	rows, err := sqlDB.QueryContext(ctx, fmt.Sprintf(`SELECT id, key FROM %s WHERE %s IS NULL OR %s = ''`, tableName, hashCol, hashCol))
 	if err != nil {
 		return
@@ -730,7 +778,8 @@ func backfillAPIKeyHashes(ctx context.Context, sqlDB *sqlx.DB, dbType string) {
 	var toUpdate []row
 	for rows.Next() {
 		var r row
-		if err := rows.Scan(&r.ID, &r.Key); err == nil && r.Key != "" {
+		// A placeholder is not a key. Its hash would make it one.
+		if err := rows.Scan(&r.ID, &r.Key); err == nil && r.Key != "" && !model.IsKeyPlaceholder(r.Key) {
 			toUpdate = append(toUpdate, r)
 		}
 	}
@@ -746,11 +795,224 @@ func backfillAPIKeyHashes(ctx context.Context, sqlDB *sqlx.DB, dbType string) {
 	}
 }
 
-// fixNullScopesInApiKeys repairs rows where the scopes column is NULL due to a prior
-// INSERT column-order bug that swapped the scopes and scopedClientIds bindings.
-// Affected rows have NULL in scopes (causing sqlx scan panics) and the actual scope
-// string stored in scopedClientIds. This migration is naturally idempotent — once
-// scopes is set to a non-NULL value the WHERE condition no longer matches.
+// scrubApiKeyPlaintext replaces key material in the legacy ApiKeys.key column
+// with a per-row placeholder. The column is NOT NULL UNIQUE, so it cannot be
+// emptied. It held either the plaintext key or a copy of the hash that auth
+// once matched, and either lets a database reader authenticate. Idempotent.
+//
+// The placeholder must be random. A 3.x binary accepts a presented value that
+// equals this column, and row ids are sequential. Thus a placeholder that a
+// caller can compute from the row id is a working key on a 3.x instance that
+// reads the same database.
+//
+// The random data comes from Go, not from SQL, thus the statements are the
+// same on SQLite and on Postgres. Only the table name differs.
+//
+// backfillAPIKeyHashes MUST run first, or a row with plaintext and no hash
+// loses the only copy of its key.
+func scrubApiKeyPlaintext(ctx context.Context, sqlDB *sqlx.DB, dbType string) {
+	tableName := "ApiKeys"
+	if dbType != "sqlite" {
+		tableName = `"ApiKeys"`
+	}
+	placeholderLike := model.KeyPlaceholderPrefix + "%"
+
+	// Prefixes derive from the plaintext, so fill them before it goes. On a
+	// failure the plaintext stays, and the next start tries again.
+	if _, err := sqlDB.ExecContext(ctx, fmt.Sprintf(
+		`UPDATE %s SET "keyPrefix" = substr(key, 1, 8)
+			WHERE ("keyPrefix" IS NULL OR "keyPrefix" = '') AND key <> ''
+			AND ("keyHash" IS NULL OR key <> "keyHash") AND key NOT LIKE $1`,
+		tableName), placeholderLike); err != nil {
+		log.Error().Err(err).Msg("scrubApiKeyPlaintext: failed to fill the key prefixes. The legacy key column stays as it is until the next start")
+		return
+	}
+
+	// Two kinds of row need a new placeholder:
+	//   - a row with key material. Only a row with a usable hash qualifies: a
+	//     row without one holds the sole copy of its key.
+	//   - a row that holds the prefix and its own row id, which a caller can
+	//     guess. Such a value is no key material, thus the hash does not matter.
+	// $1 is the LIKE pattern of a placeholder and $2 is the placeholder prefix.
+	needsScrub := `(("keyHash" IS NOT NULL AND "keyHash" <> '' AND key NOT LIKE $1)
+			OR key = CAST($2 AS TEXT) || CAST(id AS TEXT))`
+
+	var ids []int64
+	if err := sqlDB.SelectContext(ctx, &ids, fmt.Sprintf(
+		`SELECT id FROM %s WHERE %s ORDER BY id`, tableName, needsScrub),
+		placeholderLike, model.KeyPlaceholderPrefix); err != nil {
+		log.Error().Err(err).Msg("scrubApiKeyPlaintext: failed to list the rows of the legacy key column")
+		return
+	}
+	if len(ids) == 0 {
+		return
+	}
+
+	// One transaction: a start that fails part way leaves no row changed, and
+	// the next start does the full set again.
+	tx, err := sqlDB.BeginTxx(ctx, nil)
+	if err != nil {
+		log.Error().Err(err).Msg("scrubApiKeyPlaintext: failed to start the transaction")
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// The condition is in the UPDATE again, thus a second instance that starts
+	// at the same time does not replace a placeholder that is already random.
+	update := fmt.Sprintf(`UPDATE %s SET key = $3 WHERE id = $4 AND %s`, tableName, needsScrub)
+	var scrubbed int64
+	for _, id := range ids {
+		placeholder, err := model.NewKeyPlaceholder()
+		if err != nil {
+			log.Error().Err(err).Msg("scrubApiKeyPlaintext: failed to make a placeholder")
+			return
+		}
+		result, err := tx.ExecContext(ctx, update, placeholderLike, model.KeyPlaceholderPrefix, placeholder, id)
+		if err != nil {
+			log.Error().Err(err).Int64("keyId", id).Msg("scrubApiKeyPlaintext: failed to clear the legacy key column")
+			return
+		}
+		if n, _ := result.RowsAffected(); n > 0 {
+			scrubbed += n
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		log.Error().Err(err).Msg("scrubApiKeyPlaintext: failed to commit")
+		return
+	}
+	if scrubbed > 0 {
+		log.Info().Int64("count", scrubbed).Msg("Removed key material from the legacy ApiKeys.key column")
+	}
+}
+
+// renamedScopes maps a removed scope to the scopes that replace it. An empty
+// list drops the scope. A list of two or more splits it.
+//
+// The entries here are scopes the input boundaries refuse. A scope the relay
+// still accepts on input lives in model.LegacyScopeAliases, which init() adds
+// below: the rename then has one definition and two consumers.
+var renamedScopes = []struct {
+	from string
+	to   []string
+}{
+	{"player:prompt", []string{model.ScopePlayerInteract}},
+	{"display:control", []string{model.ScopePlayerInteract}},
+	{"automation:manage", nil},
+}
+
+func init() {
+	for _, from := range slices.Sorted(maps.Keys(model.LegacyScopeAliases)) {
+		renamedScopes = append(renamedScopes, struct {
+			from string
+			to   []string
+		}{from, model.LegacyScopeAliases[from]})
+	}
+}
+
+// rewriteScopeList applies renamedScopes to one comma-separated list, keeping
+// order and de-duplicating (two removed scopes can share a replacement, and a
+// list can hold both an old scope and its replacement).
+func rewriteScopeList(csv string) (string, bool) {
+	parts := strings.Split(csv, ",")
+	out := make([]string, 0, len(parts))
+	seen := make(map[string]bool, len(parts))
+	changed := false
+	add := func(scope string) {
+		if scope == "" || seen[scope] {
+			return
+		}
+		seen[scope] = true
+		out = append(out, scope)
+	}
+	for _, part := range parts {
+		scope := strings.TrimSpace(part)
+		renamed := false
+		for _, r := range renamedScopes {
+			if scope != r.from {
+				continue
+			}
+			renamed = true
+			changed = true
+			for _, replacement := range r.to {
+				add(replacement)
+			}
+			break
+		}
+		if !renamed {
+			add(scope)
+		}
+	}
+	return strings.Join(out, ","), changed
+}
+
+// migrateRenamedScopes rewrites stored scope lists holding a removed scope.
+// Without it those keys 403 on every request, and the admin panel cannot repair
+// them either, because it rejects the stale scope on update. Idempotent.
+func migrateRenamedScopes(ctx context.Context, sqlDB *sqlx.DB, dbType string) {
+	targets := []struct{ table, column string }{
+		{"ApiKeys", "scopes"},
+		{"ConnectionTokens", "remoteScopes"},
+		{"KnownClients", "remoteScopes"},
+		{"KeyRequests", "requestedScopes"},
+		{"PairingCodes", "remoteScopes"},
+		{"PairRequests", "requestedRemoteScopes"},
+	}
+
+	for _, target := range targets {
+		table := target.table
+		if dbType != "sqlite" {
+			table = `"` + target.table + `"`
+		}
+		column := model.Col(dbType, target.column)
+
+		conditions := make([]string, 0, len(renamedScopes))
+		args := make([]any, 0, len(renamedScopes))
+		for i, r := range renamedScopes {
+			// Match a whole element, not a substring: "dnd5e" is a prefix of "dnd5e:read".
+			// REPLACE covers a list stored with spaces after the commas.
+			conditions = append(conditions, fmt.Sprintf(
+				"(',' || REPLACE(%s, ' ', '') || ',') LIKE $%d", column, i+1))
+			args = append(args, "%,"+r.from+",%")
+		}
+		query := fmt.Sprintf(`SELECT id, %s FROM %s WHERE %s`,
+			column, table, strings.Join(conditions, " OR "))
+
+		rows, err := sqlDB.QueryContext(ctx, query, args...)
+		if err != nil {
+			log.Warn().Err(err).Str("table", target.table).Msg("migrateRenamedScopes: failed to read scope lists")
+			continue
+		}
+		type update struct {
+			id     int64
+			scopes string
+		}
+		var updates []update
+		for rows.Next() {
+			var id int64
+			var stored sql.NullString
+			if err := rows.Scan(&id, &stored); err != nil {
+				continue
+			}
+			if rewritten, changed := rewriteScopeList(stored.String); changed {
+				updates = append(updates, update{id: id, scopes: rewritten})
+			}
+		}
+		_ = rows.Close()
+
+		for _, u := range updates {
+			if _, err := sqlDB.ExecContext(ctx, fmt.Sprintf(
+				`UPDATE %s SET %s = $1 WHERE id = $2`, table, column), u.scopes, u.id); err != nil {
+				log.Warn().Err(err).Str("table", target.table).Int64("id", u.id).Msg("migrateRenamedScopes: failed to write the new scope list")
+			}
+		}
+		if len(updates) > 0 {
+			log.Info().Str("table", target.table).Int("count", len(updates)).Msg("Rewrote scope lists that held a removed scope")
+		}
+	}
+}
+
+// fixNullScopesInApiKeys repairs rows left by an INSERT column-order bug that
+// swapped scopes and scopedClientIds, leaving NULL scopes that sqlx cannot scan.
 func fixNullScopesInApiKeys(ctx context.Context, sqlDB *sqlx.DB, dbType string) {
 	tableName := "ApiKeys"
 	scopedClientIdsCol := `"scopedClientIds"`
@@ -770,9 +1032,8 @@ func fixNullScopesInApiKeys(ctx context.Context, sqlDB *sqlx.DB, dbType string) 
 	}
 }
 
-// backfillEmailVerified grandfathers all existing users as email-verified.
-// Email verification was introduced in v3.1 but pre-existing accounts had
-// emailVerified=false from Sequelize's default. This runs once at startup.
+// backfillEmailVerified grandfathers pre-v3.1 accounts, which hold the
+// Sequelize default of false.
 func backfillEmailVerified(ctx context.Context, sqlDB *sqlx.DB, dbType string) {
 	const migrationName = "backfill_email_verified_v3_1"
 	smTable := "SchemaMigrations"
@@ -803,16 +1064,12 @@ func backfillEmailVerified(ctx context.Context, sqlDB *sqlx.DB, dbType string) {
 	_, _ = sqlDB.ExecContext(ctx, fmt.Sprintf(`INSERT INTO %s (name) VALUES ($1)`, smTable), migrationName)
 }
 
-// backfillUserAPIKeyHashes generates a fresh master API key hash for any Users row
-// whose apiKeyHash is NULL. This happens for Sequelize-era accounts where the
-// plaintext apiKey column was dropped before its SHA-256 hash was stored.
-// Without apiKeyHash, WebSocket connection-token validation always fails because
-// the user lookup returns an empty identifier.
-//
-// The generated key is random — the user never knew it and doesn't need to. It
-// exists only so the relay can use apiKeyHash as a stable per-account identifier
-// in ClientManager and Redis. If the user later needs to use their master API key
-// directly, they can regenerate it from the dashboard (which shows it once).
+// backfillUserAPIKeyHashes gives a fresh hash to Sequelize-era rows whose
+// apiKeyHash is NULL, where a migration dropped the plaintext column before the
+// hash existed. Without it, WS connection-token validation always fails: the
+// user lookup returns an empty identifier. The key itself is random and unknown
+// to the user; only apiKeyHash matters, as the per-account id in ClientManager
+// and Redis. The dashboard can regenerate a usable key on demand.
 func backfillUserAPIKeyHashes(ctx context.Context, sqlDB *sqlx.DB, dbType string) {
 	const migrationName = "backfill_user_api_key_hashes_v3_1"
 	smTable := "SchemaMigrations"
@@ -828,7 +1085,6 @@ func backfillUserAPIKeyHashes(ctx context.Context, sqlDB *sqlx.DB, dbType string
 		return
 	}
 
-	// Find all users with no apiKeyHash.
 	rows, err := sqlDB.QueryContext(ctx, fmt.Sprintf(`SELECT id FROM %s WHERE "apiKeyHash" IS NULL OR "apiKeyHash" = ''`, usersTable))
 	if err != nil {
 		log.Warn().Err(err).Msg("backfillUserAPIKeyHashes: failed to query users")
@@ -846,7 +1102,6 @@ func backfillUserAPIKeyHashes(ctx context.Context, sqlDB *sqlx.DB, dbType string
 	_ = rows.Close()
 
 	for _, id := range ids {
-		// GenerateAPIKey returns 64 random hex chars (32 bytes via crypto/rand).
 		rawKey, err := model.GenerateAPIKey()
 		if err != nil {
 			log.Warn().Err(err).Int64("userId", id).Msg("backfillUserAPIKeyHashes: failed to generate key")
@@ -870,12 +1125,9 @@ func backfillUserAPIKeyHashes(ctx context.Context, sqlDB *sqlx.DB, dbType string
 	_, _ = sqlDB.ExecContext(ctx, fmt.Sprintf(`INSERT INTO %s (name) VALUES ($1)`, smTable), migrationName)
 }
 
-// purgeUnknownWorldRows is the v3.0 migration that deletes all KnownClients
-// rows with NULL worldId (unknown-world orphans from v2.x). It originally also
-// created a UNIQUE index on (userId, worldId); that index is retired — two
-// Foundry servers may now share a worldId under one account, each with its own
-// clientId — and is dropped by the always-run alter migrations above. The
-// historical migration marker name is kept for idempotency.
+// purgeUnknownWorldRows deletes KnownClients rows with a NULL worldId (v2.x
+// orphans). It once also made a UNIQUE(userId, worldId) index, since retired and
+// dropped by the alter migrations. The marker name stays for idempotency.
 func purgeUnknownWorldRows(ctx context.Context, sqlDB *sqlx.DB, dbType string) {
 	const migrationName = "add_world_id_unique_constraint_v3"
 	smTable := "SchemaMigrations"
@@ -902,12 +1154,9 @@ func purgeUnknownWorldRows(ctx context.Context, sqlDB *sqlx.DB, dbType string) {
 	log.Info().Msg("purgeUnknownWorldRows migration applied")
 }
 
-// forceRotationIfNeeded sets apiKeyRotationRequired=1 for all existing users on first run.
-// It uses the schema_migrations-like approach: a row in a metadata table that marks whether
-// this migration has already been applied. To keep it simple, we use a dedicated column flag
-// check on an idempotent approach: only run if the migration hasn't been marked complete.
+// forceRotationIfNeeded sets apiKeyRotationRequired=1 for every existing user,
+// once, tracked by a metadata row.
 func forceRotationIfNeeded(ctx context.Context, sqlDB *sqlx.DB, dbType string) {
-	// Create the migration tracking table if needed
 	if dbType == "sqlite" {
 		_, _ = sqlDB.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS SchemaMigrations (
 			name TEXT PRIMARY KEY,
@@ -920,7 +1169,6 @@ func forceRotationIfNeeded(ctx context.Context, sqlDB *sqlx.DB, dbType string) {
 		)`)
 	}
 
-	// Check if the force-rotation migration has already been applied
 	var count int
 	var tableName string
 	if dbType == "sqlite" {
@@ -933,7 +1181,6 @@ func forceRotationIfNeeded(ctx context.Context, sqlDB *sqlx.DB, dbType string) {
 		return // Already applied
 	}
 
-	// Apply: mark ALL existing users as requiring rotation
 	var usersTable string
 	if dbType == "sqlite" {
 		usersTable = "Users"
@@ -943,13 +1190,12 @@ func forceRotationIfNeeded(ctx context.Context, sqlDB *sqlx.DB, dbType string) {
 	result, err := sqlDB.ExecContext(ctx, fmt.Sprintf(`UPDATE %s SET "apiKeyRotationRequired" = TRUE`, usersTable))
 	if err != nil {
 		log.Warn().Err(err).Msg("Failed to apply force_master_key_rotation migration (this is OK on first install)")
-		// Still mark as applied to avoid retry loops on fresh installs where the column doesn't exist yet
+		// A fresh install lacks the column; marking it applied stops a retry loop.
 	} else {
 		affected, _ := result.RowsAffected()
 		log.Info().Int64("usersAffected", affected).Msg("Force master key rotation applied to existing users")
 	}
 
-	// Mark migration as applied
 	_, _ = sqlDB.ExecContext(ctx, fmt.Sprintf(`INSERT INTO %s (name) VALUES ($1)`, tableName), "force_master_key_rotation_2026")
 }
 
@@ -970,6 +1216,7 @@ func (db *DB) migratePostgres(ctx context.Context) error {
 			"maxHeadlessSessions" INTEGER,
 			role VARCHAR(20) DEFAULT 'user',
 			disabled BOOLEAN DEFAULT FALSE,
+			"lastUsedAt" TIMESTAMPTZ,
 			"createdAt" TIMESTAMPTZ DEFAULT NOW(),
 			"updatedAt" TIMESTAMPTZ DEFAULT NOW()
 		)`,
@@ -986,19 +1233,16 @@ func (db *DB) migratePostgres(ctx context.Context) error {
 			id SERIAL PRIMARY KEY,
 			user_id INTEGER NOT NULL,
 			key VARCHAR(64) NOT NULL UNIQUE,
+			"keyPrefix" TEXT DEFAULT '',
 			name VARCHAR(255) NOT NULL,
 			scoped_client_id VARCHAR(255),
 			scoped_user_id VARCHAR(255),
 			monthly_limit INTEGER,
 			requests_this_month INTEGER DEFAULT 0,
 			last_reset_date DATE,
-			foundry_url TEXT,
-			foundry_username VARCHAR(255),
-			encrypted_foundry_password TEXT,
-			password_iv VARCHAR(255),
-			password_auth_tag VARCHAR(255),
 			expires_at TIMESTAMPTZ,
 			enabled BOOLEAN DEFAULT TRUE,
+			"lastUsedAt" TIMESTAMPTZ,
 			created_at TIMESTAMPTZ DEFAULT NOW(),
 			updated_at TIMESTAMPTZ DEFAULT NOW()
 		)`,
@@ -1096,6 +1340,9 @@ func (db *DB) migratePostgres(ctx context.Context) error {
 			approved_key_id INTEGER,
 			approved_by_id INTEGER,
 			exchange_code VARCHAR(255),
+			"encryptedApiKey" TEXT,
+			"encryptedApiKeyIv" TEXT,
+			"encryptedApiKeyTag" TEXT,
 			expires_at TIMESTAMPTZ NOT NULL,
 			created_at TIMESTAMPTZ DEFAULT NOW(),
 			updated_at TIMESTAMPTZ DEFAULT NOW()
@@ -1197,6 +1444,42 @@ func (db *DB) migratePostgres(ctx context.Context) error {
 			UNIQUE("knownClientId", "userId"),
 			FOREIGN KEY("knownClientId") REFERENCES "KnownClients"(id) ON DELETE CASCADE
 		)`,
+		// See the SQLite migration above for the secret-encryption rationale.
+		`CREATE TABLE IF NOT EXISTS "Webhooks" (
+			id SERIAL PRIMARY KEY,
+			"userId" INTEGER NOT NULL,
+			"apiKeyId" INTEGER,
+			"scopedClientIds" TEXT NOT NULL DEFAULT '',
+			url TEXT NOT NULL,
+			events TEXT NOT NULL,
+			label TEXT NOT NULL DEFAULT '',
+			secret TEXT NOT NULL,
+			"secretIv" TEXT NOT NULL DEFAULT '',
+			"secretTag" TEXT NOT NULL DEFAULT '',
+			enabled BOOLEAN NOT NULL DEFAULT TRUE,
+			"consecutiveFailures" INTEGER NOT NULL DEFAULT 0,
+			"lastStatus" INTEGER,
+			"lastError" TEXT,
+			"lastDeliveryAt" TIMESTAMPTZ,
+			"createdAt" TIMESTAMPTZ DEFAULT NOW(),
+			"updatedAt" TIMESTAMPTZ DEFAULT NOW()
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_webhooks_user ON "Webhooks"("userId")`,
+		`CREATE TABLE IF NOT EXISTS "ApiAuditLogs" (
+			id SERIAL PRIMARY KEY,
+			"userId" INTEGER NOT NULL,
+			"keyId" INTEGER,
+			"keyPrefix" TEXT NOT NULL DEFAULT '',
+			"clientId" TEXT,
+			method TEXT NOT NULL,
+			path TEXT NOT NULL,
+			action TEXT,
+			status INTEGER NOT NULL,
+			"latencyMs" BIGINT NOT NULL DEFAULT 0,
+			"createdAt" TIMESTAMPTZ DEFAULT NOW()
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_api_audit_user ON "ApiAuditLogs"("userId")`,
+		`CREATE INDEX IF NOT EXISTS idx_api_audit_created ON "ApiAuditLogs"("createdAt")`,
 	}
 
 	for _, m := range migrations {
@@ -1205,7 +1488,6 @@ func (db *DB) migratePostgres(ctx context.Context) error {
 		}
 	}
 
-	// Add columns that may be missing from Sequelize-created tables
 	alterMigrations := []string{
 		`ALTER TABLE "Users" ADD COLUMN IF NOT EXISTS "maxHeadlessSessions" INTEGER`,
 		`ALTER TABLE "ApiKeys" ADD COLUMN IF NOT EXISTS scopes TEXT DEFAULT ''`,
@@ -1217,8 +1499,7 @@ func (db *DB) migratePostgres(ctx context.Context) error {
 		`ALTER TABLE "Users" ADD COLUMN IF NOT EXISTS disabled BOOLEAN DEFAULT FALSE`,
 		`ALTER TABLE "Users" ADD COLUMN IF NOT EXISTS "apiKeyRotationRequired" BOOLEAN DEFAULT FALSE`,
 		`ALTER TABLE "Users" ADD COLUMN IF NOT EXISTS "apiKeyHash" VARCHAR(64)`,
-		// Pre-production cleanup: drop the legacy plaintext apiKey column.
-		// See SQLite migration above for the rationale.
+		// See the SQLite migration above for the rationale.
 		`ALTER TABLE "Users" DROP COLUMN IF EXISTS "apiKey"`,
 		`ALTER TABLE "Users" DROP COLUMN IF EXISTS api_key`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_api_key_hash ON "Users"("apiKeyHash") WHERE "apiKeyHash" IS NOT NULL`,
@@ -1241,7 +1522,7 @@ func (db *DB) migratePostgres(ctx context.Context) error {
 		`ALTER TABLE "KnownClients" ADD COLUMN IF NOT EXISTS "allowedTargetClients" TEXT DEFAULT ''`,
 		`ALTER TABLE "KnownClients" ADD COLUMN IF NOT EXISTS "remoteScopes" TEXT DEFAULT ''`,
 		`ALTER TABLE "KnownClients" ADD COLUMN IF NOT EXISTS "remoteRequestsPerHour" INTEGER DEFAULT 0`,
-		// Connection log browser name
+		// Browser name = name of the connection token that authenticated.
 		`ALTER TABLE "ConnectionLogs" ADD COLUMN IF NOT EXISTS "tokenName" VARCHAR(255)`,
 		// Extended notification toggles
 		`ALTER TABLE "NotificationSettings" ADD COLUMN IF NOT EXISTS "notifyOnDisconnect" BOOLEAN DEFAULT TRUE`,
@@ -1261,7 +1542,7 @@ func (db *DB) migratePostgres(ctx context.Context) error {
 			"createdAt" TIMESTAMPTZ DEFAULT NOW(),
 			"updatedAt" TIMESTAMPTZ DEFAULT NOW()
 		)`,
-		// Dashboard session tokens — replaces master-key-as-bearer for the dashboard
+		// Dashboard session tokens: the bearer credential of a dashboard login.
 		`CREATE TABLE IF NOT EXISTS "Sessions" (
 			id SERIAL PRIMARY KEY,
 			"userId" INTEGER NOT NULL,
@@ -1290,14 +1571,13 @@ func (db *DB) migratePostgres(ctx context.Context) error {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_remote_req_user ON "RemoteRequestLogs"("userId")`,
 		`CREATE INDEX IF NOT EXISTS idx_remote_req_created ON "RemoteRequestLogs"("createdAt")`,
-		// D7: hash scoped API keys
+		// Hash the scoped API keys.
 		`ALTER TABLE "ApiKeys" ADD COLUMN IF NOT EXISTS "keyHash" VARCHAR(64)`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_api_keys_key_hash ON "ApiKeys"("keyHash") WHERE "keyHash" IS NOT NULL`,
 		// v3.0: extended notification settings
 		`ALTER TABLE "NotificationSettings" ADD COLUMN IF NOT EXISTS "notifyOnNewClientConnect" BOOLEAN DEFAULT TRUE`,
 		`ALTER TABLE "NotificationSettings" ADD COLUMN IF NOT EXISTS "notificationDebounceWindowSecs" INTEGER DEFAULT 0`,
 		`ALTER TABLE "NotificationSettings" ADD COLUMN IF NOT EXISTS "remoteRequestBatchWindowSecs" INTEGER DEFAULT 300`,
-		// Per-world notification settings table
 		`CREATE TABLE IF NOT EXISTS "KnownClientNotificationSettings" (
 			id SERIAL PRIMARY KEY,
 			"knownClientId" INTEGER NOT NULL UNIQUE,
@@ -1332,11 +1612,18 @@ func (db *DB) migratePostgres(ctx context.Context) error {
 			"errorsTotal" INTEGER NOT NULL DEFAULT 0,
 			"savedAt"     TIMESTAMPTZ DEFAULT NOW()
 		)`,
+		// State that every instance shares and that a backup must carry, one row
+		// for each key. Refer to relay_state.go.
+		`CREATE TABLE IF NOT EXISTS "RelayState" (
+			"key"       TEXT PRIMARY KEY,
+			"value"     TEXT NOT NULL,
+			"updatedAt" TIMESTAMPTZ DEFAULT NOW()
+		)`,
 		// Log cross-world request toggle
 		`ALTER TABLE "NotificationSettings" ADD COLUMN IF NOT EXISTS "logCrossWorldRequests" BOOLEAN NOT NULL DEFAULT TRUE`,
-		// Notify on cross-world requests toggle (opt-out; default on)
+		// Toggle for the cross-world request notification. It is opt-out, and the default is on
 		`ALTER TABLE "NotificationSettings" ADD COLUMN IF NOT EXISTS "notifyOnCrossWorldRequests" BOOLEAN NOT NULL DEFAULT TRUE`,
-		// Drop credential columns from ApiKeys — credentials moved to KnownClients
+		// Drop credential columns from ApiKeys: credentials moved to KnownClients
 		`ALTER TABLE "ApiKeys" DROP COLUMN IF EXISTS "foundryUrl"`,
 		`ALTER TABLE "ApiKeys" DROP COLUMN IF EXISTS "foundryUsername"`,
 		`ALTER TABLE "ApiKeys" DROP COLUMN IF EXISTS "encryptedFoundryPassword"`,
@@ -1351,20 +1638,18 @@ func (db *DB) migratePostgres(ctx context.Context) error {
 		`ALTER TABLE "KnownClients" ADD COLUMN IF NOT EXISTS "publicUrl" TEXT DEFAULT ''`,
 		// Optional default world for headless auto-start.
 		`ALTER TABLE "Credentials" ADD COLUMN IF NOT EXISTS world TEXT NOT NULL DEFAULT ''`,
-		// An earlier build added the column without a default; normalize those
-		// NULLs to '' so they scan into the non-nullable Go string field.
+		// An earlier build added this with no default; NULLs cannot scan into the
+		// non-nullable Go string.
 		`UPDATE "Credentials" SET world = '' WHERE world IS NULL`,
-		// PairRequests relay clientId — the CREATE TABLE only covers fresh installs;
-		// existing databases need this ALTER (staging 500'd without it).
+		// CREATE TABLE covers fresh installs only; without this ALTER an existing
+		// database returns 500.
 		`ALTER TABLE "PairRequests" ADD COLUMN IF NOT EXISTS "clientId" VARCHAR(255) NOT NULL DEFAULT ''`,
-		// Retire the v3.0 UNIQUE(userId, worldId) index: two Foundry servers may
-		// now share a worldId under one account, each with its own clientId. A
-		// plain index replaces it for lookup performance.
+		// Two Foundry servers may share a worldId under one account, so the v3.0
+		// UNIQUE(userId, worldId) index becomes a plain index.
 		`DROP INDEX IF EXISTS idx_kc_user_world`,
 		`CREATE INDEX IF NOT EXISTS idx_kc_user_world_lookup ON "KnownClients"("userId", "worldId")`,
-		// Drop snake_case orphan columns left behind by earlier migrations that added
-		// camelCase duplicates via ALTER TABLE before the rename could run. Safe to
-		// re-run — IF EXISTS means they no-op once the column is gone.
+		// Orphans from migrations that added camelCase duplicates before the rename
+		// could run. IF EXISTS makes the re-run a no-op.
 		`ALTER TABLE "Users" DROP COLUMN IF EXISTS api_key_hash`,
 		`ALTER TABLE "Users" DROP COLUMN IF EXISTS max_headless_sessions`,
 		`ALTER TABLE "ConnectionTokens" DROP COLUMN IF EXISTS allowed_target_clients`,
@@ -1380,16 +1665,38 @@ func (db *DB) migratePostgres(ctx context.Context) error {
 		`ALTER TABLE "PairingCodes" DROP COLUMN IF EXISTS client_id`,
 		`ALTER TABLE "PairingCodes" DROP COLUMN IF EXISTS allowed_target_clients`,
 		`ALTER TABLE "PairingCodes" DROP COLUMN IF EXISTS remote_scopes`,
+		// Optional per-key endpoint allowlist/denylist (comma-separated path
+		// patterns, where a trailing '*' is a prefix match). Empty or NULL means no restriction.
+		`ALTER TABLE "ApiKeys" ADD COLUMN IF NOT EXISTS "endpointAllowlist" TEXT`,
+		`ALTER TABLE "ApiKeys" ADD COLUMN IF NOT EXISTS "endpointDenylist" TEXT`,
+		// Last-used timestamps for the account (Users) and scoped keys (ApiKeys).
+		`ALTER TABLE "Users" ADD COLUMN IF NOT EXISTS "lastUsedAt" TIMESTAMPTZ`,
+		`ALTER TABLE "ApiKeys" ADD COLUMN IF NOT EXISTS "lastUsedAt" TIMESTAMPTZ`,
+		// New rows store no plaintext key, so display needs its own prefix column.
+		`ALTER TABLE "ApiKeys" ADD COLUMN IF NOT EXISTS "keyPrefix" TEXT DEFAULT ''`,
+		// Encrypted one-time copy of an approved key for the device flow.
+		`ALTER TABLE "KeyRequests" ADD COLUMN IF NOT EXISTS "encryptedApiKey" TEXT`,
+		`ALTER TABLE "KeyRequests" ADD COLUMN IF NOT EXISTS "encryptedApiKeyIv" TEXT`,
+		`ALTER TABLE "KeyRequests" ADD COLUMN IF NOT EXISTS "encryptedApiKeyTag" TEXT`,
+		// Legacy rows keep a plaintext secret with an empty secretIv; readers accept both.
+		`ALTER TABLE "Webhooks" ADD COLUMN IF NOT EXISTS "scopedClientIds" TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE "Webhooks" ADD COLUMN IF NOT EXISTS "secretIv" TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE "Webhooks" ADD COLUMN IF NOT EXISTS "secretTag" TEXT NOT NULL DEFAULT ''`,
+		// A webhook with no creating key came from a master key, and no key can
+		// manage it now. It runs on every start. The WHERE clause makes it a no-op
+		// after the first.
+		`UPDATE "Webhooks" SET enabled = FALSE WHERE "apiKeyId" IS NULL AND enabled = TRUE`,
+		// The automation rules feature is gone.
+		`DROP INDEX IF EXISTS idx_automation_rules_user`,
+		`DROP TABLE IF EXISTS "AutomationRules"`,
 	}
 	for _, m := range alterMigrations {
 		_, _ = db.sqlDB.ExecContext(ctx, m) // Idempotent: errors expected if column already exists
 	}
 
-	// One-time force-rotation migration
 	forceRotationIfNeeded(ctx, db.sqlDB, "postgres")
 
-	// Rename snake_case columns to camelCase to match Sequelize convention.
-	// These are safe to run repeatedly — they no-op if already renamed.
+	// Rename snake_case columns to the Sequelize camelCase convention. Re-runnable.
 	renames := []struct{ table, from, to string }{
 		// ApiKeys table
 		{"ApiKeys", "user_id", "userId"},
@@ -1466,7 +1773,7 @@ func (db *DB) migratePostgres(ctx context.Context) error {
 		{"KnownClients", "credential_id", "credentialId"},
 		{"KnownClients", "created_at", "createdAt"},
 		{"KnownClients", "updated_at", "updatedAt"},
-		// Users table — rename all snake_case columns created by the initial migration
+		// Users table: rename all snake_case columns created by the initial migration
 		{"Users", "api_key_hash", "apiKeyHash"},
 		{"Users", "requests_this_month", "requestsThisMonth"},
 		{"Users", "requests_today", "requestsToday"},
@@ -1539,33 +1846,28 @@ func (db *DB) migratePostgres(ctx context.Context) error {
 			`ALTER TABLE "%s" RENAME COLUMN "%s" TO "%s"`, r.table, r.from, r.to))
 	}
 
-	// Backfill keyHash for scoped API keys that pre-date the hash migration.
 	backfillAPIKeyHashes(ctx, db.sqlDB, "postgres")
 
-	// One-time data fix: recover NULL scopes caused by a prior INSERT column-order bug.
+	// Must run after the hash backfill above.
+	scrubApiKeyPlaintext(ctx, db.sqlDB, "postgres")
+
+	migrateRenamedScopes(ctx, db.sqlDB, "postgres")
+
 	fixNullScopesInApiKeys(ctx, db.sqlDB, "postgres")
 
-	// v3.0: purge unknown-world rows (the UNIQUE(userId, worldId) index this
-	// once created is retired — see the alter migrations).
 	purgeUnknownWorldRows(ctx, db.sqlDB, "postgres")
 
-	// v3.1: grandfather existing accounts — mark all unverified users as verified
-	// since email verification was introduced after these accounts were created.
 	backfillEmailVerified(ctx, db.sqlDB, "postgres")
 
-	// v3.1: generate apiKeyHash for Sequelize-era accounts that had their
-	// plaintext apiKey column dropped before the hash was computed.
 	backfillUserAPIKeyHashes(ctx, db.sqlDB, "postgres")
 
 	return nil
 }
 
-// CreateAdminUser creates the initial admin user if it doesn't exist,
-// or promotes an existing user with this email to the admin role.
+// CreateAdminUser creates the first admin user, or promotes an existing one.
 func (db *DB) CreateAdminUser(email, password string) error {
 	ctx := context.Background()
 
-	// Check if user exists
 	existing, err := db.UserStore().FindByEmail(ctx, email)
 	if err != nil {
 		return err
@@ -1582,7 +1884,6 @@ func (db *DB) CreateAdminUser(email, password string) error {
 		return nil
 	}
 
-	// Hash password
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), 12)
 	if err != nil {
 		return fmt.Errorf("hash password: %w", err)
@@ -1612,26 +1913,38 @@ func (db *DB) CreateAdminUser(email, password string) error {
 	return nil
 }
 
-// UserStore returns the user store for this database.
+// TxAdminPasswordResetStore gives the record of the applied
+// ADMIN_PASSWORD_RESET value, in the transaction that writes the password.
+func (db *DB) TxAdminPasswordResetStore(tx *sqlx.Tx) model.AdminPasswordResetStore {
+	return &model.SQLAdminPasswordResetStore{DB: tx, DBType: db.dbType}
+}
+
+func (db *DB) AdminPasswordResetStore() model.AdminPasswordResetStore {
+	return &model.SQLAdminPasswordResetStore{DB: db.sqlDB, DBType: db.dbType}
+}
+
 func (db *DB) UserStore() model.UserStore {
 	return &model.SQLUserStore{DB: db.sqlDB, DBType: db.dbType}
 }
 
-// ApiKeyStore returns the API key store for this database.
 func (db *DB) ApiKeyStore() model.ApiKeyStore {
 	return &model.SQLApiKeyStore{DB: db.sqlDB, DBType: db.dbType}
 }
 
-// PasswordResetTokenStore returns the token store for this database.
 func (db *DB) PasswordResetTokenStore() model.PasswordResetTokenStore {
 	return &model.SQLPasswordResetTokenStore{DB: db.sqlDB, DBType: db.dbType}
 }
 
-// WithTx runs fn within a database transaction.
+// SQLiteDSN builds a SQLite connection string. modernc.org/sqlite honours
+// pragmas only in the _pragma=name(value) form.
+func SQLiteDSN(path string) string {
+	return path + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)"
+}
+
 func (db *DB) WithTx(ctx context.Context, fn func(tx *sqlx.Tx) error) error {
 	tx, err := db.sqlDB.BeginTxx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("begin transaction: %w", err)
+		return fmt.Errorf("start transaction: %w", err)
 	}
 	if err := fn(tx); err != nil {
 		tx.Rollback()
@@ -1640,122 +1953,134 @@ func (db *DB) WithTx(ctx context.Context, fn func(tx *sqlx.Tx) error) error {
 	return tx.Commit()
 }
 
-// TxUserStore returns a user store that operates within the given transaction.
+// WithReadSnapshot gives fn one consistent view across several queries. Postgres
+// needs REPEATABLE READ, as READ COMMITTED re-snapshots per statement; SQLite is
+// already serializable and ignores the option.
+func (db *DB) WithReadSnapshot(ctx context.Context, fn func(tx *sqlx.Tx) error) error {
+	opts := &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}
+	tx, err := db.sqlDB.BeginTxx(ctx, opts)
+	if err != nil {
+		return fmt.Errorf("start read snapshot: %w", err)
+	}
+	if err := fn(tx); err != nil {
+		tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+func (db *DB) TxApiAuditLogStore(tx *sqlx.Tx) model.ApiAuditLogStore {
+	return &model.SQLApiAuditLogStore{DB: tx, DBType: db.dbType}
+}
+
 func (db *DB) TxUserStore(tx *sqlx.Tx) model.UserStore {
 	return &model.SQLUserStore{DB: tx, DBType: db.dbType}
 }
 
-// TxApiKeyStore returns an API key store that operates within the given transaction.
 func (db *DB) TxApiKeyStore(tx *sqlx.Tx) model.ApiKeyStore {
 	return &model.SQLApiKeyStore{DB: tx, DBType: db.dbType}
 }
 
-// TxPasswordResetTokenStore returns a token store that operates within the given transaction.
 func (db *DB) TxPasswordResetTokenStore(tx *sqlx.Tx) model.PasswordResetTokenStore {
 	return &model.SQLPasswordResetTokenStore{DB: tx, DBType: db.dbType}
 }
 
-// ConnectionTokenStore returns the connection token store for this database.
 func (db *DB) ConnectionTokenStore() model.ConnectionTokenStore {
 	return &model.SQLConnectionTokenStore{DB: db.sqlDB, DBType: db.dbType}
 }
 
-// PairingCodeStore returns the pairing code store for this database.
 func (db *DB) PairingCodeStore() model.PairingCodeStore {
 	return &model.SQLPairingCodeStore{DB: db.sqlDB, DBType: db.dbType}
 }
 
-// ConnectionLogStore returns the connection log store for this database.
 func (db *DB) ConnectionLogStore() model.ConnectionLogStore {
 	return &model.SQLConnectionLogStore{DB: db.sqlDB, DBType: db.dbType}
 }
 
-// TxConnectionTokenStore returns a connection token store that operates within the given transaction.
 func (db *DB) TxConnectionTokenStore(tx *sqlx.Tx) model.ConnectionTokenStore {
 	return &model.SQLConnectionTokenStore{DB: tx, DBType: db.dbType}
 }
 
-// TxPairingCodeStore returns a pairing code store that operates within the given transaction.
 func (db *DB) TxPairingCodeStore(tx *sqlx.Tx) model.PairingCodeStore {
 	return &model.SQLPairingCodeStore{DB: tx, DBType: db.dbType}
 }
 
-// TxConnectionLogStore returns a connection log store that operates within the given transaction.
 func (db *DB) TxConnectionLogStore(tx *sqlx.Tx) model.ConnectionLogStore {
 	return &model.SQLConnectionLogStore{DB: tx, DBType: db.dbType}
 }
 
-// CredentialStore returns the credential store for this database.
 func (db *DB) CredentialStore() model.CredentialStore {
 	return &model.SQLCredentialStore{DB: db.sqlDB, DBType: db.dbType}
 }
 
-// KnownClientStore returns the known client store for this database.
 func (db *DB) KnownClientStore() model.KnownClientStore {
 	return &model.SQLKnownClientStore{DB: db.sqlDB, DBType: db.dbType}
 }
 
-// KeyRequestStore returns the key request store for this database.
+func (db *DB) TxKnownClientStore(tx *sqlx.Tx) model.KnownClientStore {
+	return &model.SQLKnownClientStore{DB: tx, DBType: db.dbType}
+}
+
+func (db *DB) TxPairRequestStore(tx *sqlx.Tx) model.PairRequestStore {
+	return &model.SQLPairRequestStore{DB: tx, DBType: db.dbType}
+}
+
 func (db *DB) KeyRequestStore() model.KeyRequestStore {
 	return &model.SQLKeyRequestStore{DB: db.sqlDB, DBType: db.dbType}
 }
 
-// PairRequestStore returns the pair request store for this database.
 func (db *DB) PairRequestStore() model.PairRequestStore {
 	return &model.SQLPairRequestStore{DB: db.sqlDB, DBType: db.dbType}
 }
 
-// NotificationSettingsStore returns the notification settings store for this database.
 func (db *DB) NotificationSettingsStore() model.NotificationSettingsStore {
 	return &model.SQLNotificationSettingsStore{DB: db.sqlDB, DBType: db.dbType}
 }
 
-// ApiKeyNotificationSettingsStore returns the per-key notification settings store.
 func (db *DB) ApiKeyNotificationSettingsStore() model.ApiKeyNotificationSettingsStore {
 	return &model.SQLApiKeyNotificationSettingsStore{DB: db.sqlDB, DBType: db.dbType}
 }
 
-// KnownClientNotificationSettingsStore returns the per-world notification settings store.
 func (db *DB) KnownClientNotificationSettingsStore() model.KnownClientNotificationSettingsStore {
 	return &model.SQLKnownClientNotificationSettingsStore{DB: db.sqlDB, DBType: db.dbType}
 }
 
-// AuditLogStore returns the admin audit log store for this database.
 func (db *DB) AuditLogStore() model.AuditLogStore {
 	return &model.SQLAuditLogStore{DB: db.sqlDB, DBType: db.dbType}
 }
 
-// JWTDenylistStore returns the JWT denylist store for this database.
 func (db *DB) JWTDenylistStore() model.JWTDenylistStore {
 	return &model.SQLJWTDenylistStore{DB: db.sqlDB, DBType: db.dbType}
 }
 
-// AlertSubscriptionStore returns the alert subscription store for this database.
 func (db *DB) AlertSubscriptionStore() model.AlertSubscriptionStore {
 	return &model.SQLAlertSubscriptionStore{DB: db.sqlDB, DBType: db.dbType}
 }
 
-// AlertConfigStore returns the global alert config store for this database.
 func (db *DB) AlertConfigStore() model.AlertConfigStore {
 	return &model.SQLAlertConfigStore{DB: db.sqlDB, DBType: db.dbType}
 }
 
-// SessionStore returns the dashboard session store for this database.
 func (db *DB) SessionStore() model.SessionStore {
 	return &model.SQLSessionStore{DB: db.sqlDB, DBType: db.dbType}
 }
 
-// RemoteRequestLogStore returns the cross-world audit log store.
 func (db *DB) RemoteRequestLogStore() model.RemoteRequestLogStore {
 	return &model.SQLRemoteRequestLogStore{DB: db.sqlDB, DBType: db.dbType}
 }
 
-// ModuleEventLogStore returns the module event log store.
 func (db *DB) ModuleEventLogStore() model.ModuleEventLogStore {
 	return &model.SQLModuleEventLogStore{DB: db.sqlDB, DBType: db.dbType}
 }
 
-// KnownUserStore returns the known user store for this database.
+func (db *DB) WebhookStore() model.WebhookStore {
+	return &model.SQLWebhookStore{DB: db.sqlDB, DBType: db.dbType}
+}
+
+func (db *DB) ApiAuditLogStore() model.ApiAuditLogStore {
+	return &model.SQLApiAuditLogStore{DB: db.sqlDB, DBType: db.dbType}
+}
+
 func (db *DB) KnownUserStore() model.KnownUserStore {
 	return &model.SQLKnownUserStore{DB: db.sqlDB, DBType: db.dbType}
 }

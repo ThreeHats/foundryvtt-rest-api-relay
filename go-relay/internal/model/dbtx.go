@@ -7,12 +7,11 @@ import (
 	"github.com/jmoiron/sqlx"
 )
 
-// DBTX is the common interface between *sqlx.DB and *sqlx.Tx.
-// Both types satisfy this interface, allowing stores to operate
-// within either a regular connection or a transaction.
+// DBTX is the common interface of *sqlx.DB and *sqlx.Tx, thus a store runs on a
+// plain connection or inside a transaction.
 type DBTX interface {
 	sqlx.ExtContext
-	GetContext(ctx context.Context, dest interface{}, query string, args ...interface{}) error
-	SelectContext(ctx context.Context, dest interface{}, query string, args ...interface{}) error
-	QueryRowContext(ctx context.Context, query string, args ...interface{}) *sql.Row
+	GetContext(ctx context.Context, dest any, query string, args ...any) error
+	SelectContext(ctx context.Context, dest any, query string, args ...any) error
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }

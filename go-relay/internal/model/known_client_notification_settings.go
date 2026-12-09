@@ -26,14 +26,12 @@ type KnownClientNotificationSettings struct {
 	UpdatedAt            SQLiteTime     `db:"updatedAt" json:"updatedAt"`
 }
 
-// KnownClientNotificationSettingsStore defines operations on per-world notification settings.
 type KnownClientNotificationSettingsStore interface {
 	FindByKnownClient(ctx context.Context, knownClientID int64) (*KnownClientNotificationSettings, error)
 	Upsert(ctx context.Context, s *KnownClientNotificationSettings) error
 	Delete(ctx context.Context, knownClientID int64) error
 }
 
-// SQLKnownClientNotificationSettingsStore implements the store with sqlx.
 type SQLKnownClientNotificationSettingsStore struct {
 	DB     DBTX
 	DBType string
@@ -76,7 +74,7 @@ func (s *SQLKnownClientNotificationSettingsStore) Upsert(ctx context.Context, se
 		s.col("updated_at"),
 	}
 	placeholders := "$1, $2, $3, $4, $5, $6, $7, $8, $9, $10"
-	args := []interface{}{
+	args := []any{
 		settings.KnownClientID,
 		settings.UserID,
 		settings.DiscordWebhookURL,

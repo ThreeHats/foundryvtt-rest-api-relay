@@ -8,7 +8,7 @@
   let error = $state('');
 
   async function load() {
-    try { flags = await adminApi.getFeatureFlags(); } catch (e: any) { error = e?.message ?? 'Failed'; }
+    try { flags = await adminApi.getFeatureFlags(); } catch (e: any) { error = e?.message ?? 'The relay could not load the feature flags.'; }
   }
   onMount(load);
 
@@ -19,7 +19,7 @@
   async function toggle(name: keyof AdminFeatureFlags) {
     if (!flags) return;
     if (name === 'maintenance_mode' && !flags[name]) {
-      modalMsg = 'Enable maintenance mode? All non-admin API requests will return 503 until it is disabled.';
+      modalMsg = 'Turn on maintenance mode? Every request returns 503 until you turn it off, except /admin, /api/health and /api/status.';
       modal = { open: true, action: async () => { flags = await adminApi.setFeatureFlag(name, true); } };
       return;
     }

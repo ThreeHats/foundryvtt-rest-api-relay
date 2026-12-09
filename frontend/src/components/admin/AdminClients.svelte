@@ -16,7 +16,7 @@
       total = r.total;
       error = '';
     } catch (e: any) {
-      error = e?.message ?? 'Failed to load';
+      error = e?.message ?? 'The relay could not load the clients.';
     }
   }
 

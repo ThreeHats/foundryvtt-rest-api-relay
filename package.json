@@ -1,6 +1,6 @@
 {
   "name": "foundryvtt-rest-api-relay",
-  "version": "3.4.1",
+  "version": "0.0.0-dev",
   "description": "Message relay server for the foundryvtt-rest-api Foundry Module",
   "private": true,
   "scripts": {
@@ -21,10 +21,22 @@
     "docs:install": "cd docs && pnpm install --ignore-workspace --ignore-scripts",
     "docs:generate": "cd go-relay && go run ./cmd/docgen",
     "docs:examples": "tsx scripts/updateDocsWithExamples.ts",
-    "docs:update": "pnpm run docs:generate && pnpm run docs:examples",
+    "docs:update": "pnpm run docs:generate && pnpm run docs:examples && pnpm run docs:matrix-assets",
     "docs:full": "pnpm run docs:update && cd docs && pnpm build",
     "test": "tsx scripts/runTestsInOrder.ts",
-    "test:generate": "tsx scripts/generateTestFiles.ts"
+    "test:unit": "jest -c jest.unit.config.js",
+    "test:go": "cd go-relay && go test ./...",
+    "test:all": "pnpm test:go && pnpm test:unit && pnpm test",
+    "test:matrix": "scripts/test-matrix.sh",
+    "test:docker": "scripts/test-docker.sh",
+    "test:docker:postgres": "DB_BACKEND=postgres scripts/test-docker.sh",
+    "test:docker:nogpu": "TEST_GPU=off scripts/test-docker.sh",
+    "test:docker:staging": "scripts/test-staging.sh",
+    "test:billing": "scripts/test-billing.sh",
+    "test:proxy": "scripts/test-proxy.sh",
+    "test:matrix:postgres": "DB_BACKENDS=postgres scripts/test-matrix.sh",
+    "docs:diff-matrix": "tsx scripts/diff-matrix.ts",
+    "docs:matrix-assets": "tsx scripts/buildMatrixAssets.ts"
   },
   "author": "ThreeHats",
   "license": "MIT",

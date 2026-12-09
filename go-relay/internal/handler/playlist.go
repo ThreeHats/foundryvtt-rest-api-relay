@@ -4,12 +4,10 @@ import (
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/handler/helpers"
 )
 
-// --- Playlist Control ---
-
 // Get all playlists
 //
-// Returns all playlists in the world with their tracks/sounds,
-// including playing status, mode, and volume information.
+// Returns all playlists in the world with their sounds. Each playlist
+// includes its play state, its mode, and its volume.
 // @tag Playlist
 // @returns Array of playlists with their sounds
 func playlistsGet() helpers.APIRouteConfig {
@@ -21,9 +19,9 @@ func playlistsGet() helpers.APIRouteConfig {
 
 // Play a playlist or specific sound
 //
-// Starts playback of an entire playlist or a specific sound within it.
-// The playlist can be identified by ID or name. Optionally specify a
-// specific sound/track to play within the playlist.
+// Plays a full playlist, or one sound in it. Identify the playlist by
+// ID or by name. To play one track only, also give the sound ID or the
+// sound name.
 // @tag Playlist
 // @returns Playback status confirmation
 func playlistPlay() helpers.APIRouteConfig {
@@ -43,7 +41,7 @@ func playlistPlay() helpers.APIRouteConfig {
 
 // Stop a playlist
 //
-// Stops playback of the specified playlist.
+// Stops the specified playlist.
 // @tag Playlist
 // @returns Stop confirmation
 func playlistStop() helpers.APIRouteConfig {
@@ -61,7 +59,7 @@ func playlistStop() helpers.APIRouteConfig {
 
 // Skip to next track in a playlist
 //
-// Advances to the next sound/track in the specified playlist.
+// Moves to the next sound in the specified playlist.
 // @tag Playlist
 // @returns Next track information
 func playlistNext() helpers.APIRouteConfig {
@@ -79,8 +77,8 @@ func playlistNext() helpers.APIRouteConfig {
 
 // Set volume for a playlist or specific sound
 //
-// Adjusts the volume of an entire playlist or a specific sound within it.
-// Volume is specified as a float between 0 (silent) and 1 (full volume).
+// Sets the volume of a full playlist, or of one sound in it. Give the
+// volume as a float from 0 (silent) to 1 (full volume).
 // @tag Playlist
 // @returns Updated volume level
 func playlistVolume() helpers.APIRouteConfig {
@@ -101,16 +99,10 @@ func playlistVolume() helpers.APIRouteConfig {
 	}
 }
 
-// Play a one-shot sound effect
-//
-// Triggers playback of an audio file by its path. Useful for sound effects,
-// ambient sounds, or any audio that should play once without being part of a playlist.
-// @tag Playlist
-// @returns Playback confirmation
 // Stop a playing sound
 //
-// Stops playback of a currently playing sound by its source path.
-// If no src is provided, stops all currently playing sounds.
+// Stops one active sound, found by its source path. If you omit src, this
+// endpoint stops all active sounds.
 // @tag Playlist
 // @returns Stop confirmation
 func soundStop() helpers.APIRouteConfig {
@@ -125,6 +117,12 @@ func soundStop() helpers.APIRouteConfig {
 	}
 }
 
+// Play a one-shot sound effect
+//
+// Plays an audio file one time by its path. Use this endpoint for sound
+// effects, ambient sounds, or any audio that is not part of a playlist.
+// @tag Playlist
+// @returns Playback confirmation
 func soundPlay() helpers.APIRouteConfig {
 	bq := []helpers.ParamSource{helpers.FromBody, helpers.FromQuery}
 	return helpers.APIRouteConfig{

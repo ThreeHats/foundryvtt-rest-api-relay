@@ -54,20 +54,18 @@
       });
     }
 
-    // Handle email verification link: /verify?token=xxx
     if (window.location.pathname === '/verify' && verifyToken) {
       verifyEmail(verifyToken).then((result) => {
         if (result.ok) {
-          verifyMessage = 'Email verified successfully! You can now use all features.';
+          verifyMessage = 'Email verified.';
           updateUser({ emailVerified: true });
         } else {
-          verifyError = result.error || 'Verification failed. The link may have expired.';
+          verifyError = result.error || 'The link is not valid, or it expired. Sign in, then use Resend email.';
         }
         window.history.replaceState({}, document.title, '/');
       });
     }
 
-    // Check for /approve/:code and /pair/:code routes
     const path = window.location.pathname;
     const approveMatch = path.match(/^\/approve\/([A-Za-z0-9]+)$/);
     if (approveMatch) {
@@ -82,8 +80,7 @@
   });
 
   function handleAuthSuccess() {
-    // Preserve pending approval/pair views so users who logged in via the
-    // link land directly on the right page rather than the dashboard.
+    // A user who signed in from an approval link lands on that page, not the dashboard.
     if (pairCode) {
       appView = 'pair';
     } else if (approveCode) {
@@ -94,14 +91,10 @@
   }
 
   async function handleLogout() {
-    // Best-effort: tell the server to invalidate this session token before
-    // wiping local state. We don't block on the response — if it fails for
-    // any reason, the cleanup loop will eventually expire the row.
+    // Best effort. If the call fails, the relay cleanup loop expires the row.
     try {
       await apiLogout();
-    } catch {
-      // ignore
-    }
+    } catch {}
     clearUser();
     authInitialMode = 'signin';
     authView = 'auth';
@@ -133,7 +126,6 @@
 </script>
 
 {#if $isLoggedIn && ((appView === 'approve' && approveCode) || (appView === 'pair' && pairCode))}
-  <!-- Standalone layout for approve/pair flows — no sidebar -->
   <div class="standalone-layout">
     <header class="standalone-header">
       <span class="standalone-brand">Foundry REST API</span>
@@ -225,7 +217,7 @@
 
       <ul>
         <li><a class="nav-link" href="https://github.com/JustAnotherIdea/foundryvtt-rest-api" target="_blank" rel="noopener">
-          <i class="fa-solid fa-book-open icon"></i> Read Me
+          <i class="fa-solid fa-book-open icon"></i> Foundry Module
         </a></li>
         <li><a class="nav-link" href="/docs" target="_blank" rel="noopener">
           <i class="fa-solid fa-file-lines icon"></i> Documentation

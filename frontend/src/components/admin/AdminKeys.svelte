@@ -16,7 +16,7 @@
       keys = r.keys;
       total = r.total;
     } catch (e: any) {
-      error = e?.message ?? 'Failed';
+      error = e?.message ?? 'The relay could not load the API keys.';
     }
   }
   onMount(load);
@@ -26,7 +26,7 @@
   async function runModal() { modal.open = false; await modal.action(); }
 
   function revoke(id: number) {
-    modalMsg = 'Revoke this API key? It will stop working immediately.';
+    modalMsg = 'Revoke this scoped key? It stops working at once.';
     modal = { open: true, action: async () => { await adminApi.revokeKey(id); await load(); } };
   }
   async function toggle(k: AdminApiKeyView) {
@@ -50,7 +50,7 @@
           <th>Prefix</th>
           <th>Status</th>
           <th>Scopes</th>
-          <th>Today</th>
+          <th>This month</th>
           <th>Created</th>
           <th></th>
         </tr>
@@ -64,7 +64,7 @@
             <td><code>{k.keyPrefix}</code></td>
             <td>{k.enabled ? 'Enabled' : 'Disabled'} {k.isExpired ? '(expired)' : ''}</td>
             <td>{(k.scopes ?? []).join(', ') || '(all)'}</td>
-            <td>{k.requestsToday}</td>
+            <td>{k.requestsThisMonth}{k.monthlyLimit ? ` / ${k.monthlyLimit}` : ''}</td>
             <td>{k.createdAt}</td>
             <td>
               <button onclick={() => toggle(k)}>{k.enabled ? 'Disable' : 'Enable'}</button>
@@ -76,9 +76,9 @@
     </table>
   </div>
   <div class="pagination">
-    <button disabled={offset === 0} onclick={() => { offset = Math.max(0, offset - limit); load(); }}>‹ Prev</button>
+    <button disabled={offset === 0} onclick={() => { offset = Math.max(0, offset - limit); load(); }}>Previous</button>
     <span>{offset + 1}–{Math.min(offset + limit, total)} of {total}</span>
-    <button disabled={offset + limit >= total} onclick={() => { offset += limit; load(); }}>Next ›</button>
+    <button disabled={offset + limit >= total} onclick={() => { offset += limit; load(); }}>Next</button>
   </div>
 </div>
 

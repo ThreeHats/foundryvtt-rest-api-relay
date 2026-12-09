@@ -1,6 +1,8 @@
 package service
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/mail"
 	"net/smtp"
@@ -11,8 +13,15 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// extractEmailAddress parses a "Name <addr>" string and returns just the addr.
-// If parsing fails, returns the input as-is.
+// tokenFingerprint returns the first 8 characters of the SHA-256 of a token. It
+// is the prefix of the hash the database holds, thus an operator can find the
+// row. It cannot give the token back.
+func tokenFingerprint(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])[:8]
+}
+
+// extractEmailAddress returns the addr from "Name <addr>", or the input as-is.
 func extractEmailAddress(from string) string {
 	addr, err := mail.ParseAddress(from)
 	if err != nil {
@@ -21,14 +30,16 @@ func extractEmailAddress(from string) string {
 	return addr.Address
 }
 
-// SendVerificationEmail sends an email verification email, or logs the URL if SMTP is not configured.
+// SendVerificationEmail does nothing when SMTP is not configured. The token is
+// a credential, thus it never goes to the log.
 func SendVerificationEmail(cfg *config.Config, to, verifyToken string) {
-	verifyURL := fmt.Sprintf("%s/auth/verify?token=%s", cfg.FrontendURL, verifyToken)
-
 	if cfg.SMTPHost == "" {
-		log.Info().Str("email", to).Str("verifyURL", verifyURL).Msg("Email verification (SMTP not configured)")
+		log.Warn().Str("email", to).Str("tokenFingerprint", tokenFingerprint(verifyToken)).
+			Msg("SMTP is not configured. The relay did not send the verification message")
 		return
 	}
+
+	verifyURL := fmt.Sprintf("%s/auth/verify?token=%s", cfg.FrontendURL, verifyToken)
 
 	subject := "Verify Your Email Address"
 	body := fmt.Sprintf(`<!DOCTYPE html>
@@ -76,16 +87,35 @@ func SendVerificationEmail(cfg *config.Config, to, verifyToken string) {
 	}()
 }
 
-// SendPasswordResetEmail sends a password reset email, or logs the URL if SMTP is not configured.
-func SendPasswordResetEmail(cfg *config.Config, to, resetToken string) {
+// PasswordResetURL returns the reset link for a base URL. A slash at the end
+// of the base URL has no effect.
+func PasswordResetURL(baseURL, resetToken string) string {
+	return fmt.Sprintf("%s?reset-token=%s", strings.TrimRight(baseURL, "/"), resetToken)
+}
+
+// SendPasswordResetEmail sends no mail when SMTP is not configured. The token
+// is a credential, thus it goes to the log only with LOG_PASSWORD_RESET_LINK=true.
+//
+// baseURL is the origin of the link. The caller selects it, because the link
+// gives the reset token to that origin. The forgot-password route has no
+// authentication, thus it must give cfg.FrontendURL and never a value from the
+// request. Only a caller with an authenticated admin session can give the host
+// of the request. The mail and the log line show the same link.
+func SendPasswordResetEmail(cfg *config.Config, baseURL, to, resetToken string) {
+	resetURL := PasswordResetURL(baseURL, resetToken)
+
 	if cfg.SMTPHost == "" {
-		// Fallback: log the reset URL
-		resetURL := fmt.Sprintf("%s?reset-token=%s", cfg.FrontendURL, resetToken)
-		log.Info().Str("email", to).Str("resetURL", resetURL).Msg("Password reset (SMTP not configured)")
+		// The link is a credential, thus it goes to the log only when the
+		// operator asks for it. 3.x always logged it.
+		if config.EnvBool("LOG_PASSWORD_RESET_LINK", false) {
+			log.Warn().Str("email", to).Str("resetURL", resetURL).
+				Msg("SMTP is not configured. LOG_PASSWORD_RESET_LINK is on: give this password reset link to the user")
+			return
+		}
+		log.Warn().Str("email", to).Str("tokenFingerprint", tokenFingerprint(resetToken)).
+			Msg("SMTP is not configured. The relay did not send the password reset message. Set LOG_PASSWORD_RESET_LINK=true to write the link to the log")
 		return
 	}
-
-	resetURL := fmt.Sprintf("%s?reset-token=%s", cfg.FrontendURL, resetToken)
 
 	subject := "Password Reset Request"
 	body := fmt.Sprintf(`<!DOCTYPE html>

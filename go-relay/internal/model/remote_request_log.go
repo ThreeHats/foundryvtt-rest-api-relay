@@ -11,9 +11,9 @@ import (
 // from one connected Foundry module to another. The relay writes one row per
 // remote-request, regardless of whether it succeeded.
 //
-// This is the audit trail for the WS tunnel pattern: every cross-world action
-// is attributable to a specific source token, target client, and timestamp,
-// and is queryable from the dashboard's "Remote Requests" view.
+// This is the audit trail of the WS tunnel pattern. Every cross-world action
+// points to one source token, one target client, and one timestamp. The
+// "Remote Requests" view on the dashboard can query it.
 type RemoteRequestLog struct {
 	ID             int64          `db:"id" json:"id"`
 	UserID         int64          `db:"userId" json:"userId"`
@@ -27,7 +27,6 @@ type RemoteRequestLog struct {
 	CreatedAt      SQLiteTime     `db:"createdAt" json:"createdAt"`
 }
 
-// RemoteRequestLogStore defines operations on the cross-world audit log.
 type RemoteRequestLogStore interface {
 	Create(ctx context.Context, log *RemoteRequestLog) error
 	FindRecentByUser(ctx context.Context, userID int64, limit, offset int) ([]*RemoteRequestLog, int64, error)
@@ -35,7 +34,6 @@ type RemoteRequestLogStore interface {
 	CleanupOlderThan(ctx context.Context, cutoff time.Time) (int64, error)
 }
 
-// SQLRemoteRequestLogStore implements RemoteRequestLogStore with sqlx.
 type SQLRemoteRequestLogStore struct {
 	DB     DBTX
 	DBType string
@@ -118,11 +116,11 @@ func (s *SQLRemoteRequestLogStore) FindFiltered(ctx context.Context, filters Act
 	}
 	fetchN := filters.Offset + limit
 
-	args := []interface{}{}
+	args := []any{}
 	where := ""
 	argN := 1
 
-	addAnd := func(clause string, vals ...interface{}) {
+	addAnd := func(clause string, vals ...any) {
 		if where == "" {
 			where = " WHERE "
 		} else {

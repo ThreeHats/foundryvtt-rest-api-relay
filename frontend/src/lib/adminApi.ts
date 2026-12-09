@@ -1,9 +1,4 @@
-/**
- * Admin API client.
- *
- * Wraps each /admin/api/* endpoint in a typed function. All requests use
- * `adminFetch` which handles cookie credentials + CSRF.
- */
+/** Typed wrappers for /admin/api/*. Every call rides adminFetch (cookie + CSRF). */
 
 import { adminGet, adminMutate } from './adminAuth';
 import type {
@@ -19,13 +14,19 @@ import type {
   ActivityEvent,
 } from './types';
 
-// --- Users ---
-
 export interface UsersListResponse {
   users: AdminUserView[];
   total: number;
   offset: number;
   limit: number;
+}
+
+export interface RevokeKeysCounts {
+  scopedKeys: number;
+  connectionTokens: number;
+  webhooks: number;
+  sessions: number;
+  clientsDisconnected: number;
 }
 
 export interface UsersListParams {
@@ -42,7 +43,6 @@ export interface UsersListParams {
 }
 
 export const adminApi = {
-  // Users
   listUsers: (params: UsersListParams = {}) => {
     const q = new URLSearchParams();
     q.set('offset', String(params.offset ?? 0));
@@ -62,15 +62,14 @@ export const adminApi = {
     adminMutate<AdminUserView>('PATCH', `/admin/api/users/${id}`, body),
   disableUser: (id: number) => adminMutate<{ message: string }>('POST', `/admin/api/users/${id}/disable`),
   enableUser: (id: number) => adminMutate<{ message: string }>('POST', `/admin/api/users/${id}/enable`),
-  rotateUserKey: (id: number) =>
-    adminMutate<{ message: string; keyPrefix: string }>('POST', `/admin/api/users/${id}/rotate-key`),
+  revokeUserKeys: (id: number) =>
+    adminMutate<{ message: string; deleted: RevokeKeysCounts }>('POST', `/admin/api/users/${id}/revoke-keys`),
   flagUserRotation: (id: number) =>
     adminMutate<{ message: string }>('POST', `/admin/api/users/${id}/force-rotation`),
   sendPasswordReset: (id: number) =>
     adminMutate<{ message: string }>('POST', `/admin/api/users/${id}/send-password-reset`),
   deleteUser: (id: number) => adminMutate<{ message: string }>('DELETE', `/admin/api/users/${id}`),
 
-  // API Keys
   listKeys: (offset = 0, limit = 50) =>
     adminGet<{ keys: AdminApiKeyView[]; total: number; offset: number; limit: number }>(
       `/admin/api/keys?offset=${offset}&limit=${limit}`
@@ -80,13 +79,11 @@ export const adminApi = {
   patchKey: (id: number, body: { enabled?: boolean; scopes?: string[] }) =>
     adminMutate<AdminApiKeyView>('PATCH', `/admin/api/keys/${id}`, body),
 
-  // Connected clients
   listClients: () =>
     adminGet<{ total: number; clients: AdminClientInfo[] }>('/admin/api/clients'),
   disconnectClient: (id: string) =>
     adminMutate<{ message: string }>('POST', `/admin/api/clients/${id}/disconnect`),
 
-  // Audit logs
   listAuditLogs: (params: { offset?: number; limit?: number; action?: string; targetType?: string; adminUserId?: number }) => {
     const q = new URLSearchParams();
     if (params.offset !== undefined) q.set('offset', String(params.offset));
@@ -97,34 +94,28 @@ export const adminApi = {
     return adminGet<{ entries: AdminAuditLogEntry[]; total: number }>(`/admin/api/audit-logs?${q.toString()}`);
   },
 
-  // Headless sessions
   listHeadlessSessions: () =>
     adminGet<{ total: number; sessions: any[] }>('/admin/api/headless-sessions'),
   killHeadlessSession: (id: string) =>
     adminMutate<{ message: string }>('DELETE', `/admin/api/headless-sessions/${id}`),
 
-  // System health
   getHealth: () => adminGet<AdminSystemHealth>('/admin/api/system/health'),
 
-  // Metrics
   getMetricsOverview: () => adminGet<AdminMetricsOverview>('/admin/api/metrics/overview'),
   getMetricsByEndpoint: () =>
     adminGet<{ endpoints: Array<{ path: string; count: number }> }>('/admin/api/metrics/by-endpoint'),
   getTopConsumers: (limit = 10) =>
     adminGet<{ users: Array<{ userId: number; count: number }> }>(`/admin/api/metrics/top-consumers?limit=${limit}`),
 
-  // Operational tools
   getFeatureFlags: () => adminGet<AdminFeatureFlags>('/admin/api/ops/feature-flags'),
   setFeatureFlag: (flag: string, value: boolean) =>
     adminMutate<AdminFeatureFlags>('POST', '/admin/api/ops/feature-flags', { flag, value }),
   forceDisconnect: (id: string) =>
     adminMutate<{ message: string }>('POST', `/admin/api/ops/force-disconnect/${id}`),
 
-  // Subscriptions
   getSubscriptions: () =>
     adminGet<{ statusCounts: Record<string, number>; subscribers: AdminUserView[] }>('/admin/api/subscriptions'),
 
-  // Alert config
   getAlertConfig: () =>
     adminGet<AlertConfig>('/admin/api/alerts/config'),
   saveAlertConfig: (cfg: AlertConfig) =>
@@ -134,7 +125,6 @@ export const adminApi = {
   getRecentAlerts: () =>
     adminGet<{ events: AlertEvent[] }>('/admin/api/alerts/recent'),
 
-  // Activity log
   getActivity: (params: {
     userId?: number;
     type?: string;

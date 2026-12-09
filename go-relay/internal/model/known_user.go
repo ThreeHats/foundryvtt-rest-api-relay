@@ -18,14 +18,12 @@ type KnownUser struct {
 	UpdatedAt     SQLiteTime `db:"updatedAt" json:"updatedAt"`
 }
 
-// KnownUserStore defines operations on stored Foundry users per-world.
 type KnownUserStore interface {
 	// UpsertAll replaces the full user list for the given knownClientId.
 	UpsertAll(ctx context.Context, knownClientID int64, users []*KnownUser) error
 	FindAllByKnownClient(ctx context.Context, knownClientID int64) ([]*KnownUser, error)
 }
 
-// SQLKnownUserStore implements KnownUserStore with sqlx.
 type SQLKnownUserStore struct {
 	DB     DBTX
 	DBType string
@@ -43,7 +41,7 @@ func (s *SQLKnownUserStore) col(name string) string {
 }
 
 // UpsertAll deletes all existing users for the given knownClientId and inserts
-// the new list. This is a full replace — the module always sends the complete list.
+// the new list. This is a full replace: the module always sends the complete list.
 func (s *SQLKnownUserStore) UpsertAll(ctx context.Context, knownClientID int64, users []*KnownUser) error {
 	if _, err := s.DB.ExecContext(ctx,
 		fmt.Sprintf(`DELETE FROM %s WHERE %s = $1`, s.tableName(), s.col("known_client_id")),

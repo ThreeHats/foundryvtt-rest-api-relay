@@ -21,15 +21,15 @@
     loading = false;
 
     message = result.ok
-      ? result.data.message || 'If an account with that email exists, a password reset link has been sent.'
-      : 'If an account with that email exists, a password reset link has been sent.';
+      ? result.data.message || 'If an account with that email address exists, the relay sent a password reset link.'
+      : 'If an account with that email address exists, the relay sent a password reset link.';
     messageType = 'success';
   }
 </script>
 
 <div class="auth-form">
   <h2 class="page-title">Forgot Password</h2>
-  <p class="text-muted mb-2">Enter your email address and we'll send you a link to reset your password.</p>
+  <p class="text-muted mb-2">Enter your email address. The relay sends you a link to reset your password.</p>
   <form onsubmit={handleSubmit}>
     <div class="form-group">
       <label class="form-label" for="forgot-email">Email</label>
@@ -43,7 +43,7 @@
       />
     </div>
     <button class="btn btn-primary" type="submit" disabled={loading}>
-      {loading ? 'Sending...' : 'Send Reset Link'}
+      {loading ? 'Sending…' : 'Send Reset Link'}
     </button>
   </form>
   <p class="mt-2">

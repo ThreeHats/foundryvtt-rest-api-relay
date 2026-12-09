@@ -1,5 +1,6 @@
 <script lang="ts">
   import { adminLogin } from '../../lib/adminAuth';
+  import { adminSessionMaxHours } from '../../lib/config';
 
   interface Props {
     onSuccess: () => void;
@@ -19,16 +20,25 @@
     loading = false;
     if (result.ok) {
       onSuccess();
+    } else if (result.status === 401) {
+      // Stays generic: a precise message tells an attacker which half was wrong.
+      error = 'The email address or the password is not correct.';
+    } else if (result.status === 429) {
+      // Not a wrong password. More attempts make the wait longer.
+      error = 'Too many failed sign-in attempts. Wait, then try again.';
+    } else if (result.status === 403) {
+      error = 'The relay does not permit an admin sign-in from this address.';
+    } else if (result.status === 0) {
+      error = 'The relay did not answer. Check the connection and try again.';
     } else {
-      // Use a generic message to avoid leaking server implementation details.
-      error = 'Invalid credentials. Please check your email and password.';
+      error = 'The sign-in failed. Try again later.';
     }
   }
 </script>
 
 <div class="admin-login">
   <h1><i class="fa-solid fa-shield-halved"></i> Admin Login</h1>
-  <p class="hint">Admin sessions use a separate, short-lived authentication cookie. Sessions expire after 15 minutes of inactivity.</p>
+  <p class="hint">An admin session uses its own cookie, apart from the account session. In production it expires after 15 idle minutes{#if $adminSessionMaxHours}, and after {$adminSessionMaxHours} {$adminSessionMaxHours === 1 ? 'hour' : 'hours'} in all cases{/if}.</p>
 
   <form onsubmit={submit}>
     <label>

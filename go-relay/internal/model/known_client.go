@@ -4,11 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
 
-// KnownClient represents a Foundry VTT client that has connected to the relay.
 type KnownClient struct {
 	ID             int64          `db:"id" json:"id"`
 	UserID         int64          `db:"userId" json:"userId"`
@@ -21,47 +21,37 @@ type KnownClient struct {
 	FoundryVersion sql.NullString `db:"foundryVersion" json:"foundryVersion"`
 	CustomName     sql.NullString `db:"customName" json:"customName"`
 	LastSeenAt     *SQLiteTime    `db:"lastSeenAt" json:"lastSeenAt"`
-	// IsOnline uses LooseBool so corrupted SQLite data (timestamps, strings)
-	// from earlier param-binding bugs doesn't break the entire endpoint.
+	// LooseBool, so corrupt SQLite data from an old binding bug cannot break the
+	// endpoint.
 	IsOnline LooseBool `db:"isOnline" json:"isOnline"`
-	// AutoStartOnRemoteRequest, when true, lets the relay spawn a headless
-	// session for this clientId in response to an incoming remote-request from
-	// a sibling client (when this client is currently offline). Default false:
-	// resource consumption is opt-in per client.
+	// Opt-in (default false): allows a headless spawn when a sibling's
+	// remote-request finds this client offline.
 	AutoStartOnRemoteRequest LooseBool `db:"autoStartOnRemoteRequest" json:"autoStartOnRemoteRequest"`
-	// CredentialID is the optional explicit link to a stored Credential. When
-	// set, the headless auto-start flow uses this credential to log in. When
-	// NULL, the auto-start falls back to the user's first credential — works
-	// for the common single-Foundry-server deployment.
+	// NULL falls back to the user's first credential, which suits a
+	// single-Foundry-server deployment.
 	CredentialID sql.NullInt64 `db:"credentialId" json:"credentialId"`
-	// ServerFingerprint is a random stable ID generated once per world on first
-	// pair and stored as a world-scoped Foundry setting. It lets the relay
-	// distinguish "same server re-pairing" (reuse clientId) from "different
-	// server with the same worldId slug" (mint a new clientId).
+	// A stable per-world ID in a world-scoped Foundry setting, separating a
+	// re-pair of one server (reuse the clientId) from a different server sharing
+	// the worldId slug (mint a new one).
 	ServerFingerprint sql.NullString `db:"serverFingerprint" json:"-"`
-	// PublicUrl is the browser Origin header captured at WebSocket connection time.
-	// Populated when the Foundry module connects to /relay.
+	// The browser Origin header, captured when the module connects to /relay.
 	PublicUrl sql.NullString `db:"publicUrl" json:"publicUrl"`
-	// AllowedTargetClients lists the clientIds this world may invoke
-	// remote-request operations against. CSV. Empty = no cross-world access.
+	// CSV of remote-request targets. Empty = no cross-world access.
 	AllowedTargetClients sql.NullString `db:"allowedTargetClients" json:"allowedTargetClients"`
-	// RemoteScopes lists the scope strings this world holds for remote-request
-	// operations on allowed targets. CSV. Empty = no cross-world access.
+	// CSV of scopes held on allowed targets. Empty = no cross-world access.
 	RemoteScopes sql.NullString `db:"remoteScopes" json:"remoteScopes"`
-	// RemoteRequestsPerHour is the per-world rate limit for cross-world
-	// remote-request operations. 0 = unlimited.
+	// Per-world cross-world rate limit. 0 = unlimited.
 	RemoteRequestsPerHour int        `db:"remoteRequestsPerHour" json:"remoteRequestsPerHour"`
 	CreatedAt             SQLiteTime `db:"createdAt" json:"createdAt"`
 	UpdatedAt             SQLiteTime `db:"updatedAt" json:"updatedAt"`
 }
 
-// GetAllowedTargets returns the parsed list of clientIds this world can target.
 func (c *KnownClient) GetAllowedTargets() []string {
 	if !c.AllowedTargetClients.Valid || c.AllowedTargetClients.String == "" {
 		return nil
 	}
 	out := []string{}
-	for _, s := range strings.Split(c.AllowedTargetClients.String, ",") {
+	for s := range strings.SplitSeq(c.AllowedTargetClients.String, ",") {
 		s = strings.TrimSpace(s)
 		if s != "" {
 			out = append(out, s)
@@ -70,27 +60,22 @@ func (c *KnownClient) GetAllowedTargets() []string {
 	return out
 }
 
-// CanTarget returns true if the given clientId is in this world's allow-list.
-// The special value "*" grants access to all target clients.
+// CanTarget: "*" in the allow-list matches every target.
 func (c *KnownClient) CanTarget(clientID string) bool {
 	if clientID == "" {
 		return false
 	}
-	for _, allowed := range c.GetAllowedTargets() {
-		if allowed == "*" || allowed == clientID {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(c.GetAllowedTargets(), func(allowed string) bool {
+		return allowed == "*" || allowed == clientID
+	})
 }
 
-// GetRemoteScopes returns the parsed list of scopes this world holds for remote-request.
 func (c *KnownClient) GetRemoteScopes() []string {
 	if !c.RemoteScopes.Valid || c.RemoteScopes.String == "" {
 		return nil
 	}
 	out := []string{}
-	for _, s := range strings.Split(c.RemoteScopes.String, ",") {
+	for s := range strings.SplitSeq(c.RemoteScopes.String, ",") {
 		s = strings.TrimSpace(s)
 		if s != "" {
 			out = append(out, s)
@@ -99,50 +84,32 @@ func (c *KnownClient) GetRemoteScopes() []string {
 	return out
 }
 
-// HasRemoteScope returns true if the given scope is granted to this world.
 func (c *KnownClient) HasRemoteScope(scope string) bool {
 	if scope == "" {
 		return false
 	}
-	for _, granted := range c.GetRemoteScopes() {
-		if granted == scope {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(c.GetRemoteScopes(), scope)
 }
 
-// KnownClientStore defines operations on known Foundry clients.
 type KnownClientStore interface {
 	Upsert(ctx context.Context, client *KnownClient) error
 	FindByID(ctx context.Context, id int64) (*KnownClient, error)
 	FindAllByUser(ctx context.Context, userID int64) ([]*KnownClient, error)
 	FindByClientID(ctx context.Context, userID int64, clientID string) (*KnownClient, error)
-	// FindAnyByClientID looks up a known client by clientId WITHOUT a user
-	// filter. Used by the public active-connection probe endpoint, which
-	// needs to verify the clientId exists to return a meaningful answer
-	// without revealing which user owns it.
+	// No user filter: the public liveness probe must confirm a clientId exists
+	// without revealing its owner.
 	FindAnyByClientID(ctx context.Context, clientID string) (*KnownClient, error)
-	// FindByWorldID looks up a known client by (userId, worldId). Used at
-	// pairing time to reuse the existing clientId for a world that has been
-	// paired before.
 	FindByWorldID(ctx context.Context, userID int64, worldID string) (*KnownClient, error)
-	// FindByWorldIDAndPublicUrl looks up a known client by (userId, worldId, publicUrl).
-	// More precise than FindByWorldID: differentiates two Foundry instances that share
-	// a worldId slug but run on different servers (e.g. localhost:30000 vs :30001).
+	// Separates two instances sharing a worldId slug on different servers.
 	FindByWorldIDAndPublicUrl(ctx context.Context, userID int64, worldID, publicUrl string) (*KnownClient, error)
-	// FindByServerFingerprint looks up a known client by (userId, serverFingerprint).
-	// Used at pairing time to reuse the existing clientId when the same physical
-	// Foundry server re-pairs (even if its worldId slug is shared by another server).
+	// Reuses the clientId when the same physical server pairs again, even if
+	// another server shares its worldId slug.
 	FindByServerFingerprint(ctx context.Context, userID int64, fingerprint string) (*KnownClient, error)
-	// FindByWorldIDCrossUser finds any known client with this worldId belonging
-	// to a different user. Used to detect multi-account abuse.
+	// Detects multi-account abuse: the same worldId under a different user.
 	FindByWorldIDCrossUser(ctx context.Context, worldID string, excludeUserID int64) (*KnownClient, error)
 	SetOnline(ctx context.Context, userID int64, clientID string) error
 	SetOffline(ctx context.Context, userID int64, clientID string) error
-	// ResetAllOnline marks every known client as offline. Called at startup
-	// on single-instance deployments to clear stale flags left by a crash or
-	// unclean shutdown. Not safe to call on a running multi-instance cluster.
+	// Clears stale flags at startup. NOT safe on a running multi-instance cluster.
 	ResetAllOnline(ctx context.Context) error
 	SetAutoStartOnRemoteRequest(ctx context.Context, id int64, enabled bool) error
 	SetCredentialID(ctx context.Context, id int64, credentialID sql.NullInt64) error
@@ -150,7 +117,6 @@ type KnownClientStore interface {
 	Delete(ctx context.Context, id int64) error
 }
 
-// SQLKnownClientStore implements KnownClientStore with sqlx.
 type SQLKnownClientStore struct {
 	DB     DBTX
 	DBType string
@@ -170,13 +136,12 @@ func (s *SQLKnownClientStore) col(name string) string {
 func (s *SQLKnownClientStore) Upsert(ctx context.Context, client *KnownClient) error {
 	now := NewSQLiteTime(time.Now())
 
-	// Insert column order MUST stay in lockstep with the args slice below.
 	insertCols := []string{
 		"user_id", "client_id", "world_id", "world_title", "system_id", "system_title",
 		"system_version", "foundry_version", "custom_name", "server_fingerprint",
 		"is_online", "created_at", "updated_at", "last_seen_at", "public_url",
 	}
-	args := []interface{}{
+	args := []any{
 		client.UserID, client.ClientID, client.WorldID, client.WorldTitle, client.SystemID, client.SystemTitle,
 		client.SystemVersion, client.FoundryVersion, client.CustomName, client.ServerFingerprint,
 		bool(client.IsOnline), now, now, now, client.PublicUrl,
@@ -194,9 +159,9 @@ func (s *SQLKnownClientStore) Upsert(ctx context.Context, client *KnownClient) e
 		keyword = "excluded"
 	}
 
-	// Preserve the stored value when the incoming column is empty: the WS-connect
-	// upsert carries no serverFingerprint and "add browser" carries no world/system
-	// metadata, so an unconditional overwrite would null them out. Non-empty updates.
+	// Preserve on empty: a WS-connect upsert carries no serverFingerprint and an
+	// "add browser" carries no world metadata, so an unconditional overwrite would
+	// NULL them.
 	preserveOnEmpty := map[string]bool{
 		"world_id": true, "world_title": true, "system_id": true, "system_title": true,
 		"system_version": true, "foundry_version": true, "custom_name": true,
@@ -204,14 +169,13 @@ func (s *SQLKnownClientStore) Upsert(ctx context.Context, client *KnownClient) e
 	}
 	setClauses := make([]string, 0, len(insertCols))
 	for _, c := range insertCols {
-		// Conflict keys and the immutable created_at are never updated.
 		if c == "user_id" || c == "client_id" || c == "created_at" {
 			continue
 		}
 		col := s.col(c)
 		if preserveOnEmpty[c] {
-			// The existing-row reference must be table-qualified: Postgres rejects
-			// bare column names in DO UPDATE as ambiguous vs EXCLUDED (42702).
+			// Table-qualified: Postgres rejects a bare name in DO UPDATE as ambiguous
+			// against EXCLUDED (42702).
 			setClauses = append(setClauses, fmt.Sprintf("%s=COALESCE(NULLIF(%s.%s, ''), %s.%s)", col, keyword, col, s.tableName(), col))
 		} else {
 			setClauses = append(setClauses, fmt.Sprintf("%s=%s.%s", col, keyword, col))
@@ -239,7 +203,6 @@ func (s *SQLKnownClientStore) Upsert(ctx context.Context, client *KnownClient) e
 		return nil
 	}
 
-	// PostgreSQL
 	return s.DB.QueryRowContext(ctx, query+" RETURNING id", args...).Scan(&client.ID)
 }
 
@@ -322,10 +285,8 @@ func (s *SQLKnownClientStore) FindByWorldIDCrossUser(ctx context.Context, worldI
 }
 
 func (s *SQLKnownClientStore) SetOnline(ctx context.Context, userID int64, clientID string) error {
-	// Use SQLiteTime so the value is formatted via SQLiteTime.Value() (UTC ISO).
-	// Passing raw time.Time would use the database driver's default formatter,
-	// which may include timezone info that doesn't match SQLiteTime.Scan()'s
-	// expectations and breaks roundtrips.
+	// SQLiteTime.Value() writes UTC ISO. A raw time.Time takes the driver's own
+	// formatter, which can add zone information SQLiteTime.Scan() rejects.
 	now := NewSQLiteTime(time.Now())
 	query := fmt.Sprintf(`UPDATE %s SET %s = 1, %s = $1, %s = $2 WHERE %s = $3 AND %s = $4`,
 		s.tableName(), s.col("is_online"), s.col("last_seen_at"), s.col("updated_at"),

@@ -4,7 +4,6 @@
   import type { AdminAuditLogEntry } from '../../lib/types';
   import ActivityLog from '../activity/ActivityLog.svelte';
 
-  // ── Admin audit log (admin actions) section ──
   let entries = $state<AdminAuditLogEntry[]>([]);
   let total = $state(0);
   let offset = $state(0);
@@ -18,7 +17,7 @@
       entries = r.entries;
       total = r.total;
     } catch (e: any) {
-      error = e?.message ?? 'Failed';
+      error = e?.message ?? 'The relay could not load the audit log.';
     }
   }
   onMount(load);
@@ -30,26 +29,24 @@
     return '';
   }
 
-  // Bridge admin activity to ActivityLog's expected { ok, data, error } shape.
-  // adminGet throws on error and returns data directly — wrap so ActivityLog can consume it.
+  // adminGet throws and returns bare data, so wrap it in the { ok, data, error }
+  // shape that ActivityLog expects.
   function adminActivityFetch(params: Record<string, unknown>) {
     return adminApi.getActivity(params as Parameters<typeof adminApi.getActivity>[0])
       .then(data => ({ ok: true as const, data, error: null }))
-      .catch((e: any) => ({ ok: false as const, data: null, error: e?.message ?? 'Failed to load activity' }));
+      .catch((e: any) => ({ ok: false as const, data: null, error: e?.message ?? 'The relay could not load the activity log.' }));
   }
 </script>
 
 <div class="admin-page">
-  <!-- ── User Activity Feed ── -->
   <section class="section-activity">
     <h1>Activity Log</h1>
     <ActivityLog adminMode={true} fetchFn={adminActivityFetch} />
   </section>
 
-  <!-- ── Admin Audit Log ── -->
   <section class="section-audit">
     <h2>Admin Actions ({total})</h2>
-    <p class="muted">Actions taken by admin users on the dashboard (user disables, key deletions, etc.)</p>
+    <p class="muted">Actions that admin users took in this panel, such as a user disable or a key deletion.</p>
 
     <div class="filters">
       <input type="text" bind:value={actionFilter} placeholder="Filter by action (e.g. user.disable)" />
@@ -86,9 +83,9 @@
     </div>
 
     <div class="pagination">
-      <button disabled={offset === 0} onclick={() => { offset = Math.max(0, offset - limit); load(); }}>‹ Prev</button>
+      <button disabled={offset === 0} onclick={() => { offset = Math.max(0, offset - limit); load(); }}>Previous</button>
       <span>{offset + 1}–{Math.min(offset + limit, total)} of {total}</span>
-      <button disabled={offset + limit >= total} onclick={() => { offset += limit; load(); }}>Next ›</button>
+      <button disabled={offset + limit >= total} onclick={() => { offset += limit; load(); }}>Next</button>
     </div>
   </section>
 </div>

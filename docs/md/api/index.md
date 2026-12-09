@@ -10,28 +10,37 @@ This is the API reference for the FoundryVTT REST API Relay server.
 
 ## Available Endpoints
 
-The API is divided into several resource groups:
+The API is divided into these resource groups:
 
 - [Auth](/api/auth/) - Registration, login, API key and connection token management
-- [Canvas](/api/canvas/) - Manipulate canvas embedded documents (tokens, walls, lights, etc.)
-- [Chat](/api/chat/) - Send, retrieve, and subscribe to chat messages (includes SSE streaming)
+- [Canvas](/api/canvas/) - Manipulate canvas documents (tokens, walls, lights, fog, pings)
+- [Chat](/api/chat/) - Send, retrieve, export, and subscribe to chat messages (includes SSE streaming)
 - [Clients](/api/clients/) - List connected Foundry VTT worlds
+- [Compendium](/api/compendium/) - List packs, read pack documents, and query the compendium index
 - [DnD5e](/api/dnd5e/) - D&D 5th Edition specific endpoints
 - [Effects](/api/effects/) - Read and manage active effects on actors and tokens
-- [Encounter](/api/encounter/) - Combat encounter management
+- [Encounter](/api/encounter/) - Combat encounter management, including initiative
 - [Entity](/api/entity/) - General entity manipulation (actors, items, etc.)
 - [Events](/api/events/) - Subscribe to real-time Foundry hook events via SSE
-- [File System](/api/fileSystem/) - File management operations
+- [File System](/api/filesystem/) - File management operations
+- [Filter](/api/filter/) - System-aware document filtering
+- [Journal](/api/journal/) - Read, create, update, and reorder journal pages
 - [Macro](/api/macro/) - Execute and manage macros
+- [Ownership](/api/ownership/) - Get, set, and clear document ownership
+- [Players](/api/players/) - Prompt players and show them images or handouts
 - [Playlist](/api/playlist/) - Control playlists and audio tracks
-- [Roll](/api/roll/) - Perform dice rolls and subscribe to roll events (includes SSE streaming)
+- [Roll](/api/roll/) - Perform dice rolls, request player rolls, and subscribe to roll events (includes SSE streaming)
 - [Scene](/api/scene/) - Create, update, delete, and switch scenes
 - [Search](/api/search/) - Search the Foundry database
 - [Session](/api/session/) - Manage headless Foundry sessions
 - [Sheet](/api/sheet/) - Interact with character sheets
 - [Structure](/api/structure/) - Get information about world structure
+- [Table](/api/table/) - Create, roll, and manage rollable tables
+- [Targets](/api/targets/) - Get, set, and clear token targeting
+- [Time](/api/time/) - Read, set, and advance world time and calendar dates
 - [User](/api/user/) - List and manage Foundry VTT users
 - [Utility](/api/utility/) - Miscellaneous utility endpoints
+- [Webhooks](/api/webhooks/) - Register outbound webhooks for account events
 - [WebSocket](/api/websocket/) - Bidirectional real-time communication via WebSocket
 
 Each endpoint is documented with its path, HTTP method, required and optional parameters, and expected response format.

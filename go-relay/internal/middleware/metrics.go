@@ -18,14 +18,12 @@ import (
 )
 
 var accessLogFieldsPool = sync.Pool{
-	New: func() interface{} { return &AccessLogFields{} },
+	New: func() any { return &AccessLogFields{} },
 }
 
-// AccessLogFields is a mutable holder injected into the request context by
-// MetricsMiddleware BEFORE calling next, so AuthMiddleware (which runs
-// downstream) can backfill the userId and keyPrefix fields. Using a pointer
-// means auth can mutate the struct without needing to propagate a new context
-// back upstream.
+// AccessLogFields is injected before next runs, so the downstream AuthMiddleware
+// can backfill userId and keyPrefix through the pointer without rebuilding the
+// context upstream.
 type AccessLogFields struct {
 	UserID    int64
 	KeyPrefix string
@@ -33,25 +31,18 @@ type AccessLogFields struct {
 
 type accessLogFieldsKeyType struct{}
 
-// AccessLogFieldsKey is exported so AuthMiddleware (same package) can use it.
 var AccessLogFieldsKey = accessLogFieldsKeyType{}
 
-// GetAccessLogFields retrieves the access-log holder from a request context.
-// Returns nil if MetricsMiddleware is not in the chain.
+// GetAccessLogFields returns nil when MetricsMiddleware is not in the chain.
 func GetAccessLogFields(r *http.Request) *AccessLogFields {
 	f, _ := r.Context().Value(AccessLogFieldsKey).(*AccessLogFields)
 	return f
 }
 
-// statusRecorder wraps http.ResponseWriter to capture the status code and the
-// first 512 bytes of error response bodies (for structured access logging).
-//
-// It must also implement http.Hijacker so that WebSocket upgrades work when
-// this middleware is in the chain. Embedding http.ResponseWriter does NOT
-// automatically forward Hijack() — the embedded interface only exposes the
-// methods declared on http.ResponseWriter (Header, Write, WriteHeader). We
-// need to explicitly implement Hijack() and delegate to the underlying writer
-// if it implements http.Hijacker.
+// statusRecorder captures the status code and the first 512 bytes of an error
+// body. It must implement Hijack and Flush explicitly: embedding
+// http.ResponseWriter exposes only that interface's methods, so a WebSocket
+// upgrade or an SSE stream would break behind this middleware.
 type statusRecorder struct {
 	http.ResponseWriter
 	status    int
@@ -63,8 +54,6 @@ func (r *statusRecorder) WriteHeader(code int) {
 	r.ResponseWriter.WriteHeader(code)
 }
 
-// Write captures the first 512 bytes of error responses for log enrichment,
-// then delegates to the underlying writer.
 func (r *statusRecorder) Write(b []byte) (int, error) {
 	if r.status >= 400 && len(r.errorBody) < 512 {
 		remaining := 512 - len(r.errorBody)
@@ -77,8 +66,6 @@ func (r *statusRecorder) Write(b []byte) (int, error) {
 	return r.ResponseWriter.Write(b)
 }
 
-// Hijack implements http.Hijacker so WebSocket upgrades work through this middleware.
-// We delegate to the underlying ResponseWriter if it supports hijacking.
 func (r *statusRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	hijacker, ok := r.ResponseWriter.(http.Hijacker)
 	if !ok {
@@ -87,23 +74,24 @@ func (r *statusRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	return hijacker.Hijack()
 }
 
-// Flush implements http.Flusher so SSE streaming works through this middleware.
+// Unwrap lets http.ResponseController reach the connection. Without it, a
+// handler behind this wrapper cannot move the read or write deadline.
+func (r *statusRecorder) Unwrap() http.ResponseWriter {
+	return r.ResponseWriter
+}
+
 func (r *statusRecorder) Flush() {
 	if flusher, ok := r.ResponseWriter.(http.Flusher); ok {
 		flusher.Flush()
 	}
 }
 
-// MetricsMiddleware records Prometheus metrics and emits a structured access
-// log line for each HTTP request. Uses the chi route pattern (not the actual
-// URL) as the label/log field so cardinality stays bounded.
+// MetricsMiddleware labels by chi route pattern, not the URL, to bound cardinality.
 func MetricsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w, status: 200}
 
-		// Inject a mutable holder BEFORE calling next so downstream middleware
-		// (AuthMiddleware) can backfill userId and keyPrefix into it.
 		logFields := accessLogFieldsPool.Get().(*AccessLogFields)
 		*logFields = AccessLogFields{} // zero before reuse
 		defer accessLogFieldsPool.Put(logFields)
@@ -115,17 +103,10 @@ func MetricsMiddleware(next http.Handler) http.Handler {
 		if path == "" {
 			path = "unknown"
 		}
-		// Skip successful WebSocket upgrades — gorilla hijacks the connection and
-		// writes the 101 response directly to the wire without calling WriteHeader,
-		// so status stays at 200 with userId=0. The real events are the
-		// "Client WS connected/disconnected" log lines emitted by the WS handlers.
-		// Rejected WS connections (401, 403, etc.) still show in the access log.
+		// gorilla writes the 101 straight to the wire without WriteHeader, so a
+		// successful upgrade would log as 200/userId=0. The WS handlers log the
+		// real connect and disconnect. Rejected upgrades still appear here.
 		if rec.status == 200 && strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
-			return
-		}
-
-		// Skip /metrics itself to avoid noise
-		if strings.HasPrefix(path, "/metrics") {
 			return
 		}
 
@@ -134,16 +115,13 @@ func MetricsMiddleware(next http.Handler) http.Handler {
 		metrics.HTTPRequestsTotal.WithLabelValues(r.Method, path, strconv.Itoa(rec.status)).Inc()
 		metrics.Global.Record(logFields.UserID, path, rec.status)
 
-		// Emit structured access log. WebSocket upgrades (101) have their own
-		// connect/disconnect logs — skip them here to avoid duplication.
 		if rec.status == 101 {
 			return
 		}
 
-		// Extract error message from response body for 4xx/5xx log lines.
 		var errMsg string
 		if rec.status >= 400 && len(rec.errorBody) > 0 {
-			var errJSON map[string]interface{}
+			var errJSON map[string]any
 			if jsonErr := json.Unmarshal(rec.errorBody, &errJSON); jsonErr == nil {
 				if msg, ok := errJSON["error"].(string); ok {
 					errMsg = msg
@@ -151,12 +129,8 @@ func MetricsMiddleware(next http.Handler) http.Handler {
 			}
 		}
 
-		// Dashboard GET requests (session auth → no API key prefix) polling endpoints
-		// like /auth/connection-tokens every 10 s are pure noise at Info level.
-		// API key callers (keyPrefix set) stay at Info so their reads remain visible.
+		// Dashboard polls are noise; API key callers keep Info so reads stay visible.
 		isDashboardRead := r.Method == "GET" && rec.status < 400 && logFields.KeyPrefix == ""
-		// Anonymous 401 GETs (stale-session polls, no userId resolved) are also noise —
-		// downgrade to Debug so they don't flood Warn logs.
 		isAnonPollFail := r.Method == "GET" && rec.status == 401 && logFields.UserID == 0 && logFields.KeyPrefix == ""
 
 		logEvent := log.Info()

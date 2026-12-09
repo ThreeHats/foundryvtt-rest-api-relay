@@ -11,7 +11,6 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// ParamSource indicates where to look for a parameter.
 type ParamSource string
 
 const (
@@ -20,7 +19,6 @@ const (
 	FromParams ParamSource = "params"
 )
 
-// ParamType indicates the expected type for coercion.
 type ParamType string
 
 const (
@@ -31,7 +29,6 @@ const (
 	TypeObject  ParamType = "object"
 )
 
-// ParamDef defines a parameter to be extracted from the request.
 type ParamDef struct {
 	Name        string
 	From        []ParamSource // Sources to check in order
@@ -40,16 +37,13 @@ type ParamDef struct {
 	Description string // Human-readable description for API docs
 }
 
-// Params is a map of extracted parameter values.
-type Params map[string]interface{}
+type Params map[string]any
 
-// GetString returns a string param or empty string.
 func (p Params) GetString(key string) string {
 	v, _ := p[key].(string)
 	return v
 }
 
-// GetInt returns an int param or 0.
 func (p Params) GetInt(key string) int {
 	switch v := p[key].(type) {
 	case float64:
@@ -63,7 +57,6 @@ func (p Params) GetInt(key string) int {
 	return 0
 }
 
-// GetFloat returns a float64 param or 0.
 func (p Params) GetFloat(key string) float64 {
 	switch v := p[key].(type) {
 	case float64:
@@ -77,26 +70,23 @@ func (p Params) GetFloat(key string) float64 {
 	return 0
 }
 
-// GetBool returns a boolean param or false.
 func (p Params) GetBool(key string) bool {
 	v, _ := p[key].(bool)
 	return v
 }
 
-// Has returns true if the param exists and is non-nil.
 func (p Params) Has(key string) bool {
 	v, ok := p[key]
 	return ok && v != nil
 }
 
-// ExtractParams extracts parameters from the request according to ParamDef specs.
-// Body should be pre-parsed JSON (map[string]interface{}).
-func ExtractParams(r *http.Request, body map[string]interface{}, defs []ParamDef) (Params, error) {
+// ExtractParams needs body as pre-parsed JSON.
+func ExtractParams(r *http.Request, body map[string]any, defs []ParamDef) (Params, error) {
 	params := make(Params)
 	var query url.Values // parsed lazily on first FromQuery access
 
 	for _, def := range defs {
-		var value interface{}
+		var value any
 
 		for _, source := range def.From {
 			switch source {
@@ -127,7 +117,6 @@ func ExtractParams(r *http.Request, body map[string]interface{}, defs []ParamDef
 			continue
 		}
 
-		// Type coercion
 		if def.Type != "" {
 			coerced, err := coerceType(def.Name, value, def.Type)
 			if err != nil {
@@ -142,7 +131,6 @@ func ExtractParams(r *http.Request, body map[string]interface{}, defs []ParamDef
 	return params, nil
 }
 
-// ValidateRequired checks that all required params are present.
 func ValidateRequired(params Params, defs []ParamDef) error {
 	for _, def := range defs {
 		if def.Required {
@@ -154,7 +142,7 @@ func ValidateRequired(params Params, defs []ParamDef) error {
 	return nil
 }
 
-func coerceType(name string, value interface{}, expected ParamType) (interface{}, error) {
+func coerceType(name string, value any, expected ParamType) (any, error) {
 	switch expected {
 	case TypeNumber:
 		switch v := value.(type) {
@@ -197,10 +185,10 @@ func coerceType(name string, value interface{}, expected ParamType) (interface{}
 
 	case TypeArray:
 		switch v := value.(type) {
-		case []interface{}:
+		case []any:
 			return v, nil
 		case string:
-			var arr []interface{}
+			var arr []any
 			if err := json.Unmarshal([]byte(v), &arr); err != nil {
 				return nil, fmt.Errorf("'%s' must be a valid array", name)
 			}
@@ -211,7 +199,7 @@ func coerceType(name string, value interface{}, expected ParamType) (interface{}
 
 	case TypeObject:
 		switch v := value.(type) {
-		case map[string]interface{}:
+		case map[string]any:
 			return v, nil
 		default:
 			return nil, fmt.Errorf("'%s' must be an object", name)

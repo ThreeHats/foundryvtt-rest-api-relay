@@ -10,39 +10,30 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// NotificationEvent identifies a notification event type. Each event corresponds
-// to a per-event toggle on NotificationSettings (account-level) and/or
-// ApiKeyNotificationSettings (per-key).
+// NotificationEvent maps to a per-event toggle on NotificationSettings and/or
+// ApiKeyNotificationSettings.
 type NotificationEvent string
 
 const (
-	EventConnect                    NotificationEvent = "connect"
-	EventDisconnect                 NotificationEvent = "disconnect"
-	EventMetadataMismatch           NotificationEvent = "metadata-mismatch"
-	EventSettingsChange             NotificationEvent = "settings-change"
-	EventExecuteJs                  NotificationEvent = "execute-js"
-	EventMacroExecute               NotificationEvent = "macro-execute"
-	EventRateLimit                  NotificationEvent = "rate-limit"
-	EventError                      NotificationEvent = "error"
-	// EventRemoteRequest is dispatched (via the batcher, not directly) when
-	// cross-world remote-request activity has been batched over the 5-minute
-	// window. Always-on (same as EventDuplicateConnectionRejected).
+	EventConnect          NotificationEvent = "connect"
+	EventDisconnect       NotificationEvent = "disconnect"
+	EventMetadataMismatch NotificationEvent = "metadata-mismatch"
+	EventSettingsChange   NotificationEvent = "settings-change"
+	EventExecuteJs        NotificationEvent = "execute-js"
+	EventMacroExecute     NotificationEvent = "macro-execute"
+	EventRateLimit        NotificationEvent = "rate-limit"
+	EventError            NotificationEvent = "error"
+	// Always on, and sent only through the batcher, never directly.
 	EventRemoteRequest NotificationEvent = "remote-request"
-	// EventDuplicateConnectionRejected fires when a WS client tries to connect
-	// with a clientId that is already held by another live connection. This is
-	// the silent-alarm: an attacker holding a stolen connection token can't
-	// take over while the legitimate client is online, but the rejection event
-	// alerts the account owner that someone tried.
+	// The silent alarm: a stolen connection token cannot take over while the true
+	// client is online, and this tells the owner somebody tried. Always on.
 	EventDuplicateConnectionRejected NotificationEvent = "duplicate-connection-rejected"
-	// EventNewClientConnect fires the first time a clientId is seen connecting.
-	// Distinct from EventConnect (which fires on every connect/reconnect).
+	// First connect of a clientId only; EventConnect fires on every reconnect.
 	EventNewClientConnect NotificationEvent = "new-client-connect"
 )
 
-// NotificationContext describes the metadata for a notification event.
-//
-// All fields are optional except Event. The dispatcher uses whatever fields
-// are present to build the notification body.
+// NotificationContext carries whatever metadata is available; only Event is
+// required.
 type NotificationContext struct {
 	Event       NotificationEvent
 	UserID      int64  // Account that owns the affected client/key (always required)
@@ -54,10 +45,9 @@ type NotificationContext struct {
 	IPAddress   string
 	Description string // Free-form description (e.g., the script for execute-js)
 	Reason      string // For metadata mismatches: details of the mismatch
-	Severity    string // "info" | "warning" | "alert"
+	Severity    string // "info" | "alert"; "alert" forces a red embed and an [ALERT] mail subject
 }
 
-// NotificationStores bundles the database stores the dispatcher needs.
 type NotificationStores struct {
 	NotificationSettings            NotificationSettingsLookup
 	ApiKeyNotificationSettings      ApiKeyNotificationSettingsLookup
@@ -65,52 +55,48 @@ type NotificationStores struct {
 	KnownClients                    KnownClientLookup
 }
 
-// NotificationSettingsLookup is the subset of NotificationSettingsStore the
-// dispatcher needs. Defined here as an interface to avoid an import cycle
-// (the model package can't import this package).
+// An interface, not the store type, to avoid an import cycle with model.
 type NotificationSettingsLookup interface {
 	FindByUser(ctx context.Context, userID int64) (*model.NotificationSettings, error)
 }
 
-// ApiKeyNotificationSettingsLookup is the subset of ApiKeyNotificationSettingsStore needed.
 type ApiKeyNotificationSettingsLookup interface {
 	FindByApiKey(ctx context.Context, apiKeyID int64) (*model.ApiKeyNotificationSettings, error)
 }
 
-// KnownClientNotificationSettingsLookup is the subset of KnownClientNotificationSettingsStore needed.
 type KnownClientNotificationSettingsLookup interface {
 	FindByKnownClient(ctx context.Context, knownClientID int64) (*model.KnownClientNotificationSettings, error)
 }
 
-// KnownClientLookup is the subset of KnownClientStore needed by the dispatcher.
 type KnownClientLookup interface {
 	FindByClientID(ctx context.Context, userID int64, clientID string) (*model.KnownClient, error)
 }
 
-// Dispatcher routes notification events to the appropriate destinations.
-//
-// For each event:
-//  1. Look up the user's account-level NotificationSettings — if the event's
-//     toggle is enabled, send to the account-level Discord webhook + email.
-//  2. If the event has an associated ApiKeyID, look up that key's
-//     ApiKeyNotificationSettings — if the event's toggle is enabled, send to
-//     the per-key Discord webhook + email.
-//
-// Both destinations may fire for the same event. The dispatcher is fire-and-
-// forget — failures are logged but do not bubble up to callers.
-//
-// A per-user debounce map suppresses duplicate events of the same type for
-// the same client within the user-configured window (NotificationDebounceWindowSecs).
+// Dispatcher routes an event to the account-level destinations and, when the
+// event carries an ApiKeyID, the per-key ones as well; both can fire for one
+// event. Fire-and-forget: failures are logged, never returned. A per-user
+// debounce suppresses repeats of the same event for the same client within
+// NotificationDebounceWindowSecs.
 type Dispatcher struct {
 	stores      NotificationStores
 	smtpCfg     *NotificationConfig
 	frontendURL string
-	// debounce tracks the last time a notification was sent per (userID, event, clientID).
-	// Key format: "{userID}:{event}:{clientID}"
+	// debounceEntry values, keyed "{userID}:{event}:{clientID}".
 	debounce sync.Map
+	// debounceMu makes the check and the record of one send a single step.
+	debounceMu sync.Mutex
+	// afterDebounceCheck runs between the check and the record. A test sets
+	// it to hold a call at that point. nil in production.
+	afterDebounceCheck func()
 }
 
-// NewDispatcher creates a notification dispatcher.
+// debounceEntry holds the last send time and the window of the account that
+// sent it.
+type debounceEntry struct {
+	last   time.Time
+	window time.Duration
+}
+
 func NewDispatcher(stores NotificationStores, smtpCfg *NotificationConfig, frontendURL string) *Dispatcher {
 	return &Dispatcher{
 		stores:      stores,
@@ -119,9 +105,84 @@ func NewDispatcher(stores NotificationStores, smtpCfg *NotificationConfig, front
 	}
 }
 
-// Dispatch routes the notification event to all matching destinations.
-// This should typically be called from a goroutine — it makes blocking HTTP
-// and SMTP calls.
+// debounceKey names the window one notification shares.
+//
+// A new-world event drops the clientId: the caller picks that value, thus a
+// per-client key lets one credential mint an unlimited number of fresh ids and
+// send one message for each. Every other event keeps the clientId, because there
+// the id names a world the account already owns.
+func (d *Dispatcher) debounceKey(nc NotificationContext) string {
+	if nc.Event == EventNewClientConnect {
+		return fmt.Sprintf("%d:%s", nc.UserID, nc.Event)
+	}
+	return fmt.Sprintf("%d:%s:%s", nc.UserID, nc.Event, nc.ClientID)
+}
+
+// debounceRetention keeps an entry well past the window of its account, so a
+// sweep does not revive a suppressed notification when the account makes its
+// window longer.
+const debounceRetention = 24 * time.Hour
+
+// debounceSweepInterval is how often Start sweeps the debounce map.
+const debounceSweepInterval = 10 * time.Minute
+
+// Start sweeps the debounce map until ctx ends. Nothing else removes an entry,
+// thus without it the map would hold one entry per event for the life of the
+// process.
+func (d *Dispatcher) Start(ctx context.Context) {
+	go func() {
+		ticker := time.NewTicker(debounceSweepInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case now := <-ticker.C:
+				d.sweepDebounce(now)
+			}
+		}
+	}()
+}
+
+// sweepDebounce drops each entry that its own account window can no longer use.
+func (d *Dispatcher) sweepDebounce(now time.Time) {
+	d.debounce.Range(func(k, v any) bool {
+		e, ok := v.(debounceEntry)
+		if !ok {
+			d.debounce.Delete(k)
+			return true
+		}
+		keep := e.window * 4
+		if keep < debounceRetention {
+			keep = debounceRetention
+		}
+		if now.Sub(e.last) > keep {
+			d.debounce.Delete(k)
+		}
+		return true
+	})
+}
+
+// passDebounce tells if a send for key can go out now, and records it when it
+// can. The check and the record are one step under the lock, thus of two
+// calls at the same time only one passes.
+func (d *Dispatcher) passDebounce(key string, window time.Duration, now time.Time) bool {
+	d.debounceMu.Lock()
+	defer d.debounceMu.Unlock()
+	if raw, loaded := d.debounce.Load(key); loaded {
+		if e, ok := raw.(debounceEntry); ok && now.Sub(e.last) < window {
+			return false
+		}
+	}
+	if d.afterDebounceCheck != nil {
+		d.afterDebounceCheck()
+	}
+	d.debounce.Store(key, debounceEntry{last: now, window: window})
+	return true
+}
+
+// Dispatch sends to every matching destination. Call it from a goroutine: it
+// makes blocking HTTP and SMTP calls.
 func (d *Dispatcher) Dispatch(nc NotificationContext) {
 	if nc.UserID == 0 {
 		log.Warn().Str("event", string(nc.Event)).Msg("Dispatch called with no UserID")
@@ -130,29 +191,23 @@ func (d *Dispatcher) Dispatch(nc NotificationContext) {
 
 	ctx := context.Background()
 
-	// Check account-level debounce window before doing anything.
-	// Key: "{userID}:{event}:{clientID}" — suppresses the same event type
-	// for the same client within the configured window.
 	if d.stores.NotificationSettings != nil {
 		acct, err := d.stores.NotificationSettings.FindByUser(ctx, nc.UserID)
 		if err == nil && acct != nil && acct.NotificationDebounceWindowSecs > 0 {
-			debounceKey := fmt.Sprintf("%d:%s:%s", nc.UserID, nc.Event, nc.ClientID)
+			debounceKey := d.debounceKey(nc)
 			window := time.Duration(acct.NotificationDebounceWindowSecs) * time.Second
-			if lastRaw, loaded := d.debounce.Load(debounceKey); loaded {
-				if last, ok := lastRaw.(time.Time); ok && time.Since(last) < window {
-					log.Debug().
-						Str("event", string(nc.Event)).
-						Str("clientId", nc.ClientID).
-						Int64("userId", nc.UserID).
-						Msg("Notification suppressed by debounce window")
-					return
-				}
+			// A suppressed event goes to no destination: the account, the key
+			// and the world destinations below all stay silent.
+			if !d.passDebounce(debounceKey, window, time.Now()) {
+				log.Debug().
+					Str("event", string(nc.Event)).
+					Str("clientId", nc.ClientID).
+					Int64("userId", nc.UserID).
+					Msg("Notification suppressed by debounce window")
+				return
 			}
-			// Record send time before dispatching so concurrent calls are also suppressed.
-			d.debounce.Store(debounceKey, time.Now())
 		}
 
-		// Account-level dispatch
 		if acct != nil && d.accountEventEnabled(acct, nc.Event) {
 			d.sendToDestination(
 				acct.DiscordWebhookURL.String,
@@ -162,7 +217,6 @@ func (d *Dispatcher) Dispatch(nc NotificationContext) {
 		}
 	}
 
-	// Per-key dispatch (only if ApiKeyID is set)
 	if nc.ApiKeyID != 0 && d.stores.ApiKeyNotificationSettings != nil {
 		keyNS, err := d.stores.ApiKeyNotificationSettings.FindByApiKey(ctx, nc.ApiKeyID)
 		if err == nil && keyNS != nil && d.keyEventEnabled(keyNS, nc.Event) {
@@ -174,7 +228,6 @@ func (d *Dispatcher) Dispatch(nc NotificationContext) {
 		}
 	}
 
-	// World-level dispatch (connect, disconnect, execute-js, macro-execute for a specific world)
 	if nc.ClientID != "" &&
 		d.stores.KnownClients != nil &&
 		d.stores.KnownClientNotificationSettings != nil {
@@ -195,7 +248,6 @@ func (d *Dispatcher) Dispatch(nc NotificationContext) {
 	}
 }
 
-// accountEventEnabled checks if an account-level setting allows the given event.
 func (d *Dispatcher) accountEventEnabled(s *model.NotificationSettings, event NotificationEvent) bool {
 	switch event {
 	case EventNewClientConnect:
@@ -207,7 +259,7 @@ func (d *Dispatcher) accountEventEnabled(s *model.NotificationSettings, event No
 	case EventMetadataMismatch:
 		return s.NotifyOnMetadataMismatch
 	case EventDuplicateConnectionRejected:
-		// Always-on — security-critical, no per-event toggle.
+		// Security-critical: no per-event toggle.
 		return true
 	case EventRemoteRequest:
 		return s.NotifyOnCrossWorldRequests
@@ -221,7 +273,6 @@ func (d *Dispatcher) accountEventEnabled(s *model.NotificationSettings, event No
 	return false
 }
 
-// keyEventEnabled checks if a per-key setting allows the given event.
 func (d *Dispatcher) keyEventEnabled(s *model.ApiKeyNotificationSettings, event NotificationEvent) bool {
 	switch event {
 	case EventExecuteJs:
@@ -233,12 +284,10 @@ func (d *Dispatcher) keyEventEnabled(s *model.ApiKeyNotificationSettings, event 
 	case EventError:
 		return s.NotifyOnError
 	}
-	// Per-key settings don't track connect/disconnect/settings-change/metadata-mismatch
-	// — those are inherently account-level concerns.
+	// connect/disconnect/settings-change/metadata-mismatch are account-level only.
 	return false
 }
 
-// worldEventEnabled checks if a per-world setting allows the given event.
 func (d *Dispatcher) worldEventEnabled(s *model.KnownClientNotificationSettings, event NotificationEvent) bool {
 	switch event {
 	case EventConnect:
@@ -253,9 +302,11 @@ func (d *Dispatcher) worldEventEnabled(s *model.KnownClientNotificationSettings,
 	return false
 }
 
-// sendToDestination sends a notification via Discord webhook and/or email.
 func (d *Dispatcher) sendToDestination(discordWebhookURL, notifyEmail string, nc NotificationContext) {
 	title, color := titleAndColor(nc.Event)
+	if nc.Severity == "alert" {
+		color = 15158332 // red
+	}
 	description := buildDescription(nc)
 
 	if discordWebhookURL != "" {
@@ -266,6 +317,9 @@ func (d *Dispatcher) sendToDestination(discordWebhookURL, notifyEmail string, nc
 
 	if notifyEmail != "" && d.smtpCfg != nil && d.smtpCfg.SMTPHost != "" {
 		subject := fmt.Sprintf("Foundry REST API: %s", title)
+		if nc.Severity == "alert" {
+			subject = "[ALERT] " + subject
+		}
 		body := fmt.Sprintf("%s\n\n%s\n\n--\nFoundry REST API Relay\n%s",
 			title, description, d.frontendURL)
 		if err := sendEmail(notifyEmail, subject, body, d.smtpCfg); err != nil {
@@ -274,7 +328,6 @@ func (d *Dispatcher) sendToDestination(discordWebhookURL, notifyEmail string, nc
 	}
 }
 
-// titleAndColor returns the title and Discord embed color for an event type.
 func titleAndColor(event NotificationEvent) (string, int) {
 	switch event {
 	case EventNewClientConnect:
@@ -303,7 +356,6 @@ func titleAndColor(event NotificationEvent) (string, int) {
 	return "Foundry REST API Event", 3447003
 }
 
-// buildDescription builds a human-readable description for a notification.
 func buildDescription(nc NotificationContext) string {
 	desc := ""
 	if nc.WorldTitle != "" {

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { resendVerificationEmail } from '../../lib/api';
-  import { updateUser } from '../../lib/auth';
 
   let sending = $state(false);
   let sent = $state(false);
@@ -22,14 +21,14 @@
 <div class="verify-banner">
   <span class="banner-icon">&#9888;</span>
   <span class="banner-text">
-    Your email address is not verified. Please check your inbox for a verification link.
+    Your email address is not verified. Check your inbox for a verification link.
   </span>
   {#if !sent}
     <button class="btn-resend" onclick={handleResend} disabled={sending}>
-      {sending ? 'Sending...' : 'Resend email'}
+      {sending ? 'Sending…' : 'Resend email'}
     </button>
   {:else}
-    <span class="sent-confirm">Sent! Check your inbox.</span>
+    <span class="sent-confirm">Sent. Check your inbox.</span>
   {/if}
   {#if error}
     <span class="banner-error">{error}</span>

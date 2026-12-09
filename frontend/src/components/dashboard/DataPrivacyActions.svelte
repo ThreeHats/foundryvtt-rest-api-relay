@@ -1,6 +1,7 @@
 <script lang="ts">
   import { user, clearUser } from '../../lib/auth';
   import { exportData, deleteAccount } from '../../lib/api';
+  import ConfirmModal from '../ui/ConfirmModal.svelte';
 
   interface Props {
     onAccountDeleted: () => void;
@@ -9,9 +10,16 @@
   let { onAccountDeleted }: Props = $props();
 
   let exportLoading = $state(false);
+  let exportError = $state('');
+  let modalOpen = $state(false);
+  let deleteLoading = $state(false);
+  let confirmEmail = $state('');
+  let password = $state('');
+  let modalError = $state('');
 
   async function handleExport() {
     exportLoading = true;
+    exportError = '';
     const result = await exportData();
     exportLoading = false;
 
@@ -26,35 +34,33 @@
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } else {
-      alert('Failed to export data. Please try again.');
+      exportError = 'The export failed. Try again in a moment.';
     }
   }
 
+  function openDelete() {
+    confirmEmail = '';
+    password = '';
+    modalError = '';
+    modalOpen = true;
+  }
+
   async function handleDelete() {
-    if (!confirm('Are you sure you want to delete your account?\n\nThis action is PERMANENT and cannot be undone.\nAll your data will be deleted.')) return;
-
-    const email = $user?.email;
-    const confirmEmail = prompt('Please enter your email address to confirm account deletion:');
-    if (!confirmEmail) return;
-
-    if (confirmEmail !== email) {
-      alert('Email address does not match. Account deletion cancelled.');
+    if (confirmEmail !== $user?.email) {
+      modalError = 'The email address does not match.';
       return;
     }
 
-    const password = prompt('Please enter your password to confirm account deletion:');
-    if (!password) return;
-
-    if (!confirm('FINAL WARNING: Your account will be permanently deleted.\n\nClick OK to proceed with deletion.')) return;
-
+    deleteLoading = true;
     const result = await deleteAccount(confirmEmail, password);
+    deleteLoading = false;
 
     if (result.ok) {
-      alert("Your account has been deleted. We're sorry to see you go.");
+      modalOpen = false;
       clearUser();
       onAccountDeleted();
     } else {
-      alert(result.error);
+      modalError = result.error;
     }
   }
 </script>
@@ -66,18 +72,58 @@
   </p>
   <div class="flex gap-1 flex-wrap">
     <button class="btn btn-secondary btn-sm" onclick={handleExport} disabled={exportLoading}>
-      {exportLoading ? 'Exporting...' : 'Export My Data'}
+      {exportLoading ? 'Exporting…' : 'Export My Data'}
     </button>
-    <button class="btn btn-danger btn-sm" onclick={handleDelete}>
+    <button class="btn btn-danger btn-sm" onclick={openDelete}>
       Delete Account
     </button>
   </div>
+  {#if exportError}
+    <p class="action-error">{exportError}</p>
+  {/if}
 </div>
+
+<ConfirmModal
+  open={modalOpen}
+  title="Delete Account"
+  message="The relay deletes all your data permanently. You cannot undo this."
+  confirmLabel={deleteLoading ? 'Deleting…' : 'Delete Account'}
+  dangerous={true}
+  confirmDisabled={!confirmEmail || !password || deleteLoading}
+  onConfirm={handleDelete}
+  onCancel={() => modalOpen = false}
+>
+  <label class="form-label" for="delete-email">Enter your email address to confirm</label>
+  <input
+    class="form-input"
+    type="email"
+    id="delete-email"
+    bind:value={confirmEmail}
+    autocomplete="off"
+  />
+  <label class="form-label" for="delete-password">Enter your password to confirm</label>
+  <input
+    class="form-input"
+    type="password"
+    id="delete-password"
+    bind:value={password}
+    autocomplete="current-password"
+  />
+  {#if modalError}
+    <p class="action-error">{modalError}</p>
+  {/if}
+</ConfirmModal>
 
 <style>
   .section-title {
     font-size: 0.95rem;
     font-weight: 600;
     margin-bottom: 0.5rem;
+  }
+
+  .action-error {
+    margin: 0.5rem 0 0;
+    font-size: 0.85rem;
+    color: var(--color-danger, #e74c3c);
   }
 </style>

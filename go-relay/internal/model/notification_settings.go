@@ -7,30 +7,18 @@ import (
 	"time"
 )
 
-// NotificationSettings represents a user's account-level notification preferences.
-//
-// Each event type has its own toggle so the user can opt in/out individually.
-// Events:
-//   - NotifyOnConnect: a Foundry client connected to the relay
-//   - NotifyOnDisconnect: a Foundry client disconnected from the relay
-//   - NotifyOnMetadataMismatch: a connection's metadata fingerprint differs from the
-//     previously-known clientId (possible impersonation)
-//   - NotifyOnSettingsChange: a sensitive Foundry module setting was changed
-//   - NotifyOnExecuteJs: the execute-js action ran in a Foundry world
-//   - NotifyOnMacroExecute: the macro-execute action ran in a Foundry world
-//
-// Per-scoped-key settings (see ApiKeyNotificationSettings) can fire IN ADDITION to
-// these account-level settings — the dispatcher routes events to all matching
-// destinations.
+// NotificationSettings are the account-level toggles, one per event type. A
+// per-key setting (ApiKeyNotificationSettings) fires IN ADDITION to these: the
+// dispatcher sends to every destination that matches.
 type NotificationSettings struct {
-	ID                       int64          `db:"id" json:"id"`
-	UserID                   int64          `db:"userId" json:"userId"`
-	DiscordWebhookURL        sql.NullString `db:"discordWebhookUrl" json:"discordWebhookUrl"`
-	NotifyEmail              sql.NullString `db:"notifyEmail" json:"notifyEmail"`
-	NotifyOnConnect          bool           `db:"notifyOnConnect" json:"notifyOnConnect"`
-	NotifyOnDisconnect       bool           `db:"notifyOnDisconnect" json:"notifyOnDisconnect"`
-	NotifyOnMetadataMismatch bool           `db:"notifyOnMetadataMismatch" json:"notifyOnMetadataMismatch"`
-	NotifyOnSettingsChange   bool           `db:"notifyOnSettingsChange" json:"notifyOnSettingsChange"`
+	ID                             int64          `db:"id" json:"id"`
+	UserID                         int64          `db:"userId" json:"userId"`
+	DiscordWebhookURL              sql.NullString `db:"discordWebhookUrl" json:"discordWebhookUrl"`
+	NotifyEmail                    sql.NullString `db:"notifyEmail" json:"notifyEmail"`
+	NotifyOnConnect                bool           `db:"notifyOnConnect" json:"notifyOnConnect"`
+	NotifyOnDisconnect             bool           `db:"notifyOnDisconnect" json:"notifyOnDisconnect"`
+	NotifyOnMetadataMismatch       bool           `db:"notifyOnMetadataMismatch" json:"notifyOnMetadataMismatch"`
+	NotifyOnSettingsChange         bool           `db:"notifyOnSettingsChange" json:"notifyOnSettingsChange"`
 	NotifyOnExecuteJs              bool           `db:"notifyOnExecuteJs" json:"notifyOnExecuteJs"`
 	NotifyOnMacroExecute           bool           `db:"notifyOnMacroExecute" json:"notifyOnMacroExecute"`
 	NotifyOnNewClientConnect       bool           `db:"notifyOnNewClientConnect" json:"notifyOnNewClientConnect"`
@@ -42,13 +30,11 @@ type NotificationSettings struct {
 	UpdatedAt                      SQLiteTime     `db:"updatedAt" json:"updatedAt"`
 }
 
-// NotificationSettingsStore defines operations on notification settings.
 type NotificationSettingsStore interface {
 	FindByUser(ctx context.Context, userID int64) (*NotificationSettings, error)
 	Upsert(ctx context.Context, settings *NotificationSettings) error
 }
 
-// SQLNotificationSettingsStore implements NotificationSettingsStore with sqlx.
 type SQLNotificationSettingsStore struct {
 	DB     DBTX
 	DBType string
@@ -96,7 +82,7 @@ func (s *SQLNotificationSettingsStore) Upsert(ctx context.Context, settings *Not
 		s.col("updated_at"),
 	}
 	placeholders := "$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16"
-	args := []interface{}{
+	args := []any{
 		settings.UserID,
 		settings.DiscordWebhookURL,
 		settings.NotifyEmail,
@@ -123,8 +109,7 @@ func (s *SQLNotificationSettingsStore) Upsert(ctx context.Context, settings *Not
 		colsList += c
 	}
 
-	// Build the UPDATE SET clause for ON CONFLICT
-	updateCols := cols[1:14] // skip user_id (index 0, conflict column) and created_at (index 14); updated_at added separately below
+	updateCols := cols[1:14] // skip user_id (index 0, the conflict column) and created_at (index 14). The code adds updated_at below
 	upsertSet := ""
 	keyword := "EXCLUDED"
 	if s.DBType == "sqlite" {
@@ -136,7 +121,6 @@ func (s *SQLNotificationSettingsStore) Upsert(ctx context.Context, settings *Not
 		}
 		upsertSet += fmt.Sprintf("%s=%s.%s", c, keyword, c)
 	}
-	// Always touch updated_at
 	upsertSet += fmt.Sprintf(", %s=$16", s.col("updated_at"))
 
 	if s.DBType == "sqlite" {
@@ -161,7 +145,6 @@ func (s *SQLNotificationSettingsStore) Upsert(ctx context.Context, settings *Not
 		return nil
 	}
 
-	// PostgreSQL
 	query := fmt.Sprintf(`INSERT INTO %s (%s)
 		VALUES (%s)
 		ON CONFLICT (%s) DO UPDATE SET %s

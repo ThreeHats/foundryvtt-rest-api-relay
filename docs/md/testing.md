@@ -6,7 +6,7 @@ sidebar_position: 14
 
 # Testing
 
-This comprehensive guide covers everything you need to know about testing the Foundry REST API, including setup, running tests, understanding test infrastructure, and generating documentation examples.
+This guide covers the tests for the Foundry REST API. It includes setup, test runs, the test infrastructure, and the documentation examples.
 
 ## Overview
 
@@ -19,7 +19,7 @@ The Foundry REST API uses a testing framework that:
 - Sources test data from **system compendiums** for properly initialized entities
 - Runs **system-specific tests** (e.g., D&D 5e) only on matching Foundry instances
 - Tests **permission filtering** with the `userId` parameter
-- Uses a **custom test sequencer** to ensure proper execution order
+- Uses a **custom test sequencer** to keep the correct execution order
 
 ## Prerequisites
 
@@ -27,7 +27,7 @@ Before running tests, you need:
 
 1. **Relay Server**: The REST API relay server running (this project)
 2. **Foundry Instances**: One or more Foundry VTT instances running with the REST API module installed
-3. **Test Worlds**: Foundry worlds ready for testing (entities will be created/deleted during tests)
+3. **Test Worlds**: Foundry worlds ready for testing (the tests create and delete entities)
 
 ## Environment Configuration
 
@@ -58,7 +58,7 @@ TEST_FOUNDRY_VERSIONS=12,13
 
 #### Session Mode: Existing Session (Recommended for Development)
 
-Using an existing session is faster and doesn't require browser automation:
+An existing session is faster and does not need browser automation:
 
 ```bash
 USE_EXISTING_SESSION=true
@@ -79,7 +79,7 @@ When using existing sessions, the session endpoint tests (`session-endpoints.tes
 4. Or check the browser console for the client ID
 
 :::caution Cookie Isolation
-When using existing sessions with multiple Foundry versions in the same browser, be aware that browsers share cookies across localhost ports. This can cause authentication issues. Use different browser profiles or incognito windows for each Foundry version.
+Browsers share cookies across localhost ports. This can cause authentication problems with existing sessions for more than one Foundry version in the same browser. Use different browser profiles or incognito windows for each Foundry version.
 :::
 
 #### Session Mode: Headless Automation (For CI/CD)
@@ -95,7 +95,7 @@ FOUNDRY_PASSWORD=your-password
 ```
 
 :::caution Known Limitation
-Headless mode may fail if there are already GMs connected to the Foundry world, as they may retain "primary GM" status and the relay will connect to them instead of the headless session. Ensure no other GM clients are connected when running headless tests. This will be improved in a future update.
+Headless mode can fail when GMs are already connected to the Foundry world. Those GMs can keep "primary GM" status, and the relay connects to them instead of the headless session. Make sure no other GM client is connected during headless tests. A future update improves this.
 :::
 
 ```bash
@@ -120,8 +120,8 @@ TEST_PLAYER_USER_ID_V13=Player1
 
 Without this, only invalid-userId error handling tests run. With it, additional tests verify:
 - Search result filtering (player sees fewer results than GM)
-- Write permission denial (player can't update/delete GM-owned entities)
-- Chat whisper visibility (player can't see GM-only whispers)
+- Write permission denial (player cannot update or delete GM-owned entities)
+- Chat whisper visibility (player cannot see GM-only whispers)
 
 ## Running Tests
 
@@ -132,6 +132,265 @@ pnpm test
 ```
 
 This runs all integration tests in the correct order using a custom test sequencer.
+
+### Dockerized Suite (Single Version)
+
+```bash
+scripts/test-docker.sh 13        # 11 | 12 | 13 | 14
+```
+
+Starts a self-contained Foundry (quicksilvervtt-lite) and relay stack in Docker. It waits for the world, runs the full suite, and then stops everything. Needs foundryvtt.com credentials in `.env.test.docker` (see the script header). Set `RELAY_HOST_PORT` if something already occupies 3010.
+
+### Dockerized Suite (All Versions)
+
+```bash
+scripts/test-all-versions.sh            # 12, 13, 14 sequentially
+scripts/test-all-versions.sh 13 14      # explicit subset
+```
+
+Runs `test-docker.sh` per version with a `down -v` between versions. The Foundry data volume caches a per-major license signature that the next version must not reuse. The script prints a per-version summary after each run and finishes with a results table. The host caches the downloaded Foundry release zips (`test-results/foundry-cache/` by default, override with `FOUNDRY_CACHE_DIR`). Thus the wipes do not download again from foundryvtt.com, because repeated downloads trip their rate limit (429). The script skips versions whose Foundry image it cannot get, with a warning. Test failures on obtainable versions fail the run. Per-version logs land in `test-results/all-versions/`.
+
+### Pinning the Foundry Build
+
+```bash
+scripts/test-docker.sh 14                            # the newest 14.x build, whichever it is
+FOUNDRY_V14_BUILD=14.367 scripts/test-docker.sh 14   # exactly that build
+```
+
+A Foundry major has many builds. The `quicksilvervtt-lite` tag `14` moves to the newest build of major 14, thus an unpinned run tests the build that the tag held on the day of the run. `FOUNDRY_V<major>_BUILD` selects one exact build instead. It applies to `test-docker.sh`, `test-all-versions.sh`, `test-docker-multi.sh` and `test-matrix.sh`, and it is unset by default, so an existing command behaves as before.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `FOUNDRY_V11_BUILD` … `FOUNDRY_V14_BUILD` | unset | The exact Foundry build for that major, for example `14.367`. Unset keeps the bare major tag. |
+
+The value must belong to the major it names. `FOUNDRY_V14_BUILD=13.351` stops the run with an error. The build must also have a `quicksilvervtt-lite` tag, or the image pull fails.
+
+**What the run prints.** The header names the image tag, and the world reports its build as soon as it is active:
+
+```
+Foundry image: quicksilvervtt-lite:14 (unpinned — tracks the newest 14.x build)
+...
+Foundry build: 14.367
+```
+
+**What each cell records.** A captured matrix cell keeps a `_cell.json` next to its examples:
+
+```json
+{ "variant": "midi-off", "cell": "v14", "generation": 14, "foundry": "14.367", "pinned": null }
+```
+
+The cell name keeps the major (`v14`), because the major also names variables such as `FOUNDRY_V14_URL` and `TEST_CLIENT_ID_V14`, and `FOUNDRY_V14.367_URL` is not a legal variable name. `foundry` is the build that filled the cell, and `pinned` says if a person chose it. `pnpm docs:matrix-assets` copies both into the docs manifest, thus the version selector on the docs site labels each version with its build, as in `v14 (14.367)`.
+
+**The drift warning.** The suite compares the build of the run against the build that the committed captures record. A difference prints a warning:
+
+```
+WARNING: Foundry build drift: docs/examples/matrix/midi-off/v14 records 14.365,
+this run uses 14.367. Set FOUNDRY_V14_BUILD=14.367 to make the build an explicit
+input, or recapture the cell.
+```
+
+The warning does not fail the run. It says that upstream moved the major tag. Then either pin the build, or capture the cell again.
+
+### Database Backend (SQLite or Postgres)
+
+```bash
+scripts/test-docker.sh 13                       # SQLite (default)
+DB_BACKEND=postgres scripts/test-docker.sh 13   # Postgres
+POSTGRES_IMAGE_TAG=17 DB_BACKEND=postgres scripts/test-docker.sh 13   # Postgres 17 (the default is 16)
+pnpm test:docker:postgres 13                    # the same, through pnpm
+```
+
+`DB_BACKEND` selects the database that the relay uses for the run. The default is `sqlite`, so an existing command behaves as before. `postgres` adds a `postgres:16` service from `docker-compose.postgres-test.yml`, sets `DB_TYPE=postgres` and `DATABASE_URL` on the relay, and deletes the database volume at teardown. One run thus cannot see the rows of the run before it.
+
+The Postgres pass exercises the migrations and the SQL that differs between the two backends. It does four things that a SQLite run does not:
+
+1. **Fresh schema.** The relay starts against an empty database, so `db.Migrate()` runs its create path. The harness then makes sure that the columns of this release are present.
+2. **Upgrade path.** The harness takes the schema back to the 3.4.1 shape and restarts the relay. 3.4.1 is the last published release, so its schema is the only pre-upgrade state a real self-hosted relay can have: `ApiKeys` has no `keyPrefix` and holds the plaintext key next to its hash, `KeyRequests` has no `encryptedApiKey` columns, and there is no `Webhooks` table at all. The migrations must add the new columns, create the `Webhooks` table, fill in the key prefix, and replace the plaintext key. The harness checks each result, and it also checks that the old key still authenticates. It also seeds rows with the scope names that this release renamed. No published release wrote those names, so they stand for the development and staging databases of the maintainers; `POSTGRES_DEV_STATE=0` leaves them out.
+3. **Gated Go tests.** `go test ./...` runs with `TEST_DATABASE_URL` set to the test server. `TestKeyScrubMigrationPostgres`, `TestScopeRenameMigrationPostgres`, `TestConnectionTokenDeleteOwnership_Postgres` and the `internal/model` Postgres tests skip without it. The harness stops the run if one of them reports a skip. `TEST_DATABASE_URL` names a second database (`relay_gotest`), not the relay database. The `internal/model` tests drop and rebuild the `Users` table on the database they connect to, which would destroy the relay schema. After the tests, the harness makes sure the relay schema is still whole.
+4. **Suite on Postgres.** The full integration suite then runs against the relay as usual.
+
+Captured examples stay with SQLite. A Postgres run copies `docs/examples` aside before the suite, and puts it back after. The committed captures thus do not churn. Set `EXAMPLES_READONLY=0` to let a Postgres run write them.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DB_BACKEND` | `sqlite` | `sqlite` or `postgres` |
+| `POSTGRES_HOST_PORT` | `55432` | Host port for the test server. The script goes up to the next free port if this one is busy. |
+| `POSTGRES_TEST_USER` | `relay` | Database user |
+| `POSTGRES_TEST_PASSWORD` | a new random value per run | Database password. It only takes effect on the first start of a data volume, so tear a `KEEP_RUNNING` stack down with `down -v` before the next run. |
+| `POSTGRES_TEST_DB` | `relay_test` | Database name for the relay |
+| `POSTGRES_GOTEST_DB` | `relay_gotest` | Database name for the Go tests |
+| `POSTGRES_SCENARIO` | `both` | `fresh`, `upgrade` or `both` |
+| `POSTGRES_DEV_STATE` | `1` | `0` drops the renamed-scope rows from the upgrade scenario |
+| `POSTGRES_SKIP_GO_TESTS` | unset | `1` skips the gated Go tests |
+| `EXAMPLES_READONLY` | `1` on Postgres | `0` lets the run write `docs/examples` |
+
+### GPU or SwiftShader
+
+```bash
+scripts/test-docker.sh 13                # GPU (default)
+TEST_GPU=off scripts/test-docker.sh 13   # SwiftShader
+pnpm test:docker:nogpu 13                # the same, through pnpm
+```
+
+Foundry needs WebGL for its canvas. `TEST_GPU` selects how the two browsers in a run get it: the headless session of the relay, and the second Chrome that the cross-client suites start on the host.
+
+- `on` (default): the relay keeps `CHROME_GPU_MODE=auto`, and the host Chrome gets `--use-gl=angle --use-angle=vulkan`. The relay falls back to SwiftShader if Chrome cannot start with the GPU.
+- `off`: the relay gets `CHROME_GPU_MODE=swiftshader`, and the host Chrome gets `--enable-unsafe-swiftshader`. Use it on a host with no GPU.
+
+The harness publishes the database port because the Go tests run on the host. `TEST_DATABASE_URL` points at that port. The port is published on `127.0.0.1` only: the database user is the initdb superuser.
+
+### Staging Relay
+
+The maintainers also have a harness that runs the suite against a remote staging relay. It is not part of the public setup.
+
+### Test Matrix
+
+```bash
+scripts/test-matrix.sh                                 # the default shape
+DB_BACKENDS="sqlite postgres" scripts/test-matrix.sh   # the full cross-product
+pnpm test:matrix:postgres                              # every variant on Postgres
+```
+
+The matrix has three dimensions: module variant, Foundry version, and database backend. Version coverage does not depend on the backend, so the default shape does not run every cell twice:
+
+- every variant on SQLite, across all the given versions;
+- one added pass on Postgres, with the variant in `POSTGRES_VARIANT` (the first variant by default).
+
+The default thus covers each variant/version cell on SQLite, and the Postgres migrations and SQL paths one time. It does not cover the other variants on Postgres. Use `DB_BACKENDS="sqlite postgres"` for that. `SKIP_POSTGRES=1` runs the SQLite sweep alone.
+
+### Billing tests with Stripe test keys
+
+The billing tests are a separate suite in `tests/billing`. They test the Stripe paths of the relay: the webhook `POST /api/webhooks/stripe` and the routes below `/api/subscriptions`. `pnpm test` and `scripts/test-docker.sh` do not run them.
+
+```bash
+pnpm test:billing
+```
+
+`scripts/test-billing.sh` starts Postgres and the relay in Docker (`docker-compose.billing.yml`, project `fvtt-relay-billing`, relay on host port `3011`). Then it runs Jest with `jest.billing.config.js` and removes the stack and its volumes. The suite needs no Foundry and no Stripe CLI. The tests read the Stripe events from `GET /v1/events` and deliver them to the relay webhook with a valid signature. Thus a test controls the order of the deliveries: it can send an old event again, and it can send the events in reverse order.
+
+The suite has three groups:
+
+| Group | Needs | Covers |
+|-------|-------|--------|
+| A | No Stripe account | Events that the test signs: a bad signature, a signature that is too old, an event type that the relay does not handle, an event of the other key mode (`livemode`), an event with no subscription, the body limit, and the status of a new account. With no key, it also checks that the relay logs the key fault at start and fires the alert `stripe_config_fault`. |
+| B | `STRIPE_TEST_SECRET_KEY` | Real test-mode subscriptions: a new subscription, a failed payment at the renewal, an immediate cancel, a cancel at the end of the period, trials, the status `paused`, two subscriptions of one customer, a checkout request for an active account (409), an old event that comes again, events in reverse order, and the deleted event. Four cases use a Stripe test clock. |
+| C | `STRIPE_TEST_KEY_NO_SUBSCRIPTION_READ` | The script starts the stack a second time with a key that cannot read subscriptions. A subscription event gets 500, and the relay log has the key fault. |
+
+With no key, the script runs Group A only. The relay then gets the dummy key `sk_test_dummy`, which Stripe refuses. The script prints each group that it skipped, and the reason.
+
+#### Make the keys
+
+Use a Stripe sandbox (test mode). Do not use an account with live data.
+
+1. Open the Stripe Dashboard and go to the sandbox.
+2. Open **Developers > API keys**.
+3. For Group B, copy the secret key (`sk_test_...`). This is the simplest key. As an alternative, select **Create restricted key** and give it these permissions:
+   - Customers: Write
+   - Subscriptions: Write
+   - Payment Methods: Write
+   - Checkout Sessions: Write
+   - Events: Read
+   - Test clocks: Write
+   - Prices: Read, or Write if you do not set `STRIPE_TEST_PRICE_ID`
+   - Products: Write, only if you do not set `STRIPE_TEST_PRICE_ID`
+4. For Group C, select **Create restricted key** and keep **Subscriptions** at **None**. The other permissions have no effect on Group C.
+
+If a restricted key cannot do a call, the error message from Stripe gives the name of the permission to add. The relay in the stack uses the same key as the tests.
+
+#### Configuration
+
+```bash
+cp .env.test.billing.example .env.test.billing
+```
+
+| Variable | Necessary | Description |
+|----------|-----------|-------------|
+| `STRIPE_TEST_SECRET_KEY` | For Group B | A test key (`sk_test_` or `rk_test_`). |
+| `STRIPE_TEST_PRICE_ID` | No | A recurring price of the sandbox. Without it, the script finds or makes a monthly price with the lookup key `relay_billing_test_monthly`. |
+| `STRIPE_TEST_KEY_NO_SUBSCRIPTION_READ` | For Group C | A restricted test key (`rk_test_`) that cannot read subscriptions. |
+| `RELAY_HOST_PORT` | No | The host port of the relay. The default is `3011`. The script refuses `3010`. |
+
+Git ignores `.env.test.billing`. A value from the shell wins over a value in the file. The script refuses each key that does not start with `sk_test_` or `rk_test_`, and it does not print a key.
+
+#### What the tests do in Stripe
+
+The tests make and delete test-mode objects only: customers, subscriptions and test clocks. Each object has the metadata `relay_billing_test=<run ID>`. At the end of the run, also after a failure, the tests delete the customers and the test clocks. Stripe then cancels their subscriptions. Stripe cannot delete a price, thus the price with the lookup key `relay_billing_test_monthly` and its product stay in the sandbox for the next run.
+
+The account addresses have the form `billing-<run ID>-<n>@example.com`. The tests send no personal data to Stripe.
+
+The script saves the relay log in `test-results/billing-relay.log`. Set `BILLING_KEEP_STACK=1` to keep the stack after the run.
+
+#### How an account gets a Stripe customer
+
+Where possible, a test uses the normal path: `POST /api/subscriptions/create-checkout-session` makes the Stripe customer. The test does not open the checkout page, because that needs a browser. It makes the subscription with the Stripe API and a test card (`pm_card_visa`, `pm_card_chargeCustomerFail`).
+
+A customer for a test clock must be made on the clock, thus the relay cannot make it. For those cases, and for the synthetic events of Group A, `linkStripeCustomer` in `tests/helpers/billingRelay.ts` writes the `stripeCustomerId` column with `psql` in the Postgres container of the stack. The relay has no route for this.
+
+### Reverse proxy tests with Caddy and nginx
+
+The proxy tests are a separate suite in `tests/proxy`. They put the relay behind Caddy, behind nginx and behind SWAG. They check what [Host Your Own Relay](./installation#https-with-a-reverse-proxy) tells about a reverse proxy, and the nginx site files of the [Relay + App + DNS Example](./relay-app-duckdns-example). `pnpm test` and `scripts/test-docker.sh` do not run them.
+
+```bash
+pnpm test:proxy
+```
+
+`scripts/test-proxy.sh` starts the stack of `docker-compose.proxy-test.yml` (project `fvtt-relay-proxytest`). Then it runs Jest with `jest.proxy.config.js` and removes the stack and its volumes. The suite needs Docker, and it needs no Foundry and no `.env.test`. One run takes approximately 7 minutes. The first run also downloads the images of SWAG and Pebble.
+
+The stack has these services:
+
+| Service | Function |
+|---------|----------|
+| `relay` | A relay with `TRUST_PROXY=true`, `FRONTEND_URL` and `ADMIN_SECURE_COOKIES=true` |
+| `relay-plain` | A relay with none of these settings. It shows what the settings change |
+| `caddy` | Caddy with `test/proxy/Caddyfile`: the Caddyfile of the docs with `tls internal`, and one site with no `tls internal` that gets its certificate through ACME |
+| `nginx` | nginx with `test/proxy/nginx.conf`: the nginx lines of the docs in a full configuration, and servers that change one line each |
+| `swag` | The `linuxserver/swag` image with the site files of the contributor guide. The script copies them from `documentation/full_docker_example` and puts a local name in place of the DuckDNS name. certbot in the container gets the certificate with `VALIDATION=http`, as the guide tells |
+| `pebble` | [Pebble](https://github.com/letsencrypt/pebble), the ACME test server of Let's Encrypt. Caddy and SWAG get certificates from it |
+| `acme-shim` | nginx with `test/proxy/acme-shim.conf`. SWAG has no setting for a different ACME server, thus the name of the Let's Encrypt staging server is an alias of this container in the test network. It sends the requests to Pebble |
+| `client-a` to `client-f` | Containers with fixed addresses. A test sends a login from one of them, thus the proxy sees a known client address |
+
+No relay port is open on the host. The tests reach the relays only through the proxies, which listen on `127.0.0.1`. The names of the proxy sites end in `.proxytest.test`. The tests resolve these names to `127.0.0.1` themselves, and they check each certificate against the CA of its proxy. No request of the suite goes to Let's Encrypt or to DuckDNS.
+
+The suite has no Foundry world. Where a route needs a connected world, a WebSocket of the test connects to `/relay` with the connection token of a pairing, as the module does. This stand-in world answers only the upload request.
+
+For Caddy, for nginx and for SWAG, the suite checks:
+
+| Subject | Check |
+|---------|-------|
+| HTTPS | `/api/health`, the dashboard page and the admin page answer through the proxy with a valid certificate |
+| Sessions | A user login and a session route. An admin login, the `__Host-` cookie with the `Secure` flag, and an admin route |
+| Links | With `FRONTEND_URL`, the pairing link and the key approval link start with it. Without it, they have the public name and port of the proxy and `https`. Behind SWAG they have no port, because SWAG sends `Host $host` |
+| `/ws/api` | The `connected` message for a scoped key, a `ping`, and the close code `4002` with its reason for a bad key, for a key with no connected world, and for a connection token |
+| `/relay` | The first-message auth with the token of a pairing gives `auth-success`. A bad token gets the close code `1008`. A `token` URL parameter gets `400` |
+| Event stream | The first event of `/hooks/subscribe` comes immediately |
+| Upload | A 20 MB body of `POST /upload` arrives complete at the stand-in world. With no `path`, the answer is the `400` of the relay and not a `413` of the proxy |
+| Idle connections | An event stream and two WebSocket connections stay open for 50 seconds with no traffic but the keepalive and the ping of the relay |
+| Client address | With `TRUST_PROXY`, the sixth login from one client address gets `429` and a different address is not limited. A client cannot leave the limit with its own `X-Forwarded-For` or `X-Real-IP`. Without `TRUST_PROXY`, all clients behind the proxy share one limit |
+
+For nginx only, the suite also checks what occurs without the lines of the docs: the `413` page of nginx for a 2 MB upload, a WebSocket that does not open, an event stream that gives no byte, and a link with no port when the configuration has `Host $host`. A server with `proxy_read_timeout 25s` keeps the idle connections open for 50 seconds, and a server with `proxy_read_timeout 5s` cuts an idle event stream.
+
+The suite also checks the certificates from the ACME server:
+
+- Caddy gets a certificate for the site that has only the Caddyfile lines of the docs, and the relay answers through that site. The certificate is from Pebble and not from the CA of `tls internal`.
+- certbot in SWAG gets one certificate for the two names of the site files. The script then restarts SWAG one time, as the guide does after it adds the site files.
+- The site files in the page of the guide and in `documentation/full_docker_example` are the same.
+
+Pebble is not Let's Encrypt, and the suite uses no DuckDNS name. Thus the suite does not check that your DNS name and your router let Let's Encrypt reach port `80`.
+
+#### Configuration
+
+| Variable | Description |
+|----------|-------------|
+| `PROXY_CADDY_PORT` | The host port of Caddy. The default is `8441`. The script refuses `3010` |
+| `PROXY_NGINX_PORT` | The host port of nginx. The default is `8442`. The script refuses `3010` |
+| `PROXY_SWAG_PORT` | The host port of SWAG. The default is `8443`. The script refuses `3010` |
+| `PROXY_TEST_SUBNET` | The first three numbers of the `/24` Docker network of the stack. The default is `10.213.77`. Change it if a network on your machine uses this range |
+| `PROXY_KEEP_STACK` | `1` keeps the stack after the run |
+| `PROXY_COMPOSE_PROJECT` | The Docker Compose project name. The default is `fvtt-relay-proxytest`. Two runs at the same time need different names, ports and subnets |
+
+The script stops if one of the three ports is in use. Arguments go to Jest, for example `pnpm test:proxy -t "login limit"`. A test of the login limit needs the tests before it in the file, thus run a full `describe` group and not one test.
+
+The script saves the logs of the relays and the proxies in `test-results/proxy/`. It makes the certificates of nginx and of `acme-shim` with `openssl` for each run, in `test-results/proxy/certs/`.
 
 ### What Happens During a Test Run
 
@@ -157,7 +416,7 @@ This runs all integration tests in the correct order using a custom test sequenc
 5. **Core Functionality Tests**
    - Structure, search, roll (including SSE streaming), sheet, macro endpoints
    - Utility endpoints (select, players, world info, token movement, measure distance)
-   - Encounter management (uses persistent token on the test scene; rolls initiative when compendium actors are available)
+   - Encounter management (uses persistent token on the test scene, and rolls initiative when compendium actors are available)
    - File system operations (upload, download, browse)
    - Chat (including SSE streaming, whisper, flush)
    - Playlist control and sound playback
@@ -190,11 +449,11 @@ This runs all integration tests in the correct order using a custom test sequenc
 ### Running Specific Tests
 
 :::caution Test Dependencies
-Most test files cannot be run individually. Tests depend on shared state (client IDs, entity UUIDs) that is established by earlier tests in the sequence. For example, `entity-endpoints.test.ts` requires `session-endpoints.test.ts` to have run first to set up the client ID.
+You cannot run most test files individually. Tests depend on shared state (client IDs, entity UUIDs) from earlier tests in the sequence. For example, `entity-endpoints.test.ts` needs `session-endpoints.test.ts` to run first and set up the client ID.
 
-**Always run the full test suite with `pnpm test`** to ensure proper test ordering and state management.
+**Always run the full test suite with `pnpm test`** to keep the correct test order and state management.
 
-This may be improved in the future.
+A future update can improve this.
 :::
 
 ```bash
@@ -215,11 +474,11 @@ SKIP_CLEANUP=true pnpm test
 Before running full tests, validate your configuration:
 
 ```bash
-pnpm validate-setup
+node scripts/validate-setup.js
 ```
 
 This checks:
-- `.env.test` file exists and has required variables
+- The `.env.test` file exists and has the required variables
 - Relay server connectivity (at `TEST_BASE_URL`)
 - Foundry instance availability (for each `FOUNDRY_VX_URL`)
 - API key authentication
@@ -292,7 +551,7 @@ Tests run in a specific order defined in `tests/helpers/testSequencer.ts`. The o
 8. **Cleanup** - Deletes test entities, restores original scene, closes sessions
 
 :::caution Important
-New test files **must** be added to `TEST_ORDER` in `testSequencer.ts` at an appropriate position. Tests not in this array won't run as part of the suite. See the actual file for the current test order.
+You **must** add new test files to `TEST_ORDER` in `testSequencer.ts` at a suitable position. Tests that are not in this array do not run as part of the suite. See the actual file for the current test order.
 :::
 
 ## Test Helpers
@@ -328,7 +587,7 @@ forEachVersionWithSystem('dnd5e', (version, getClientId) => {
 
 ### Compendium Data (`compendiumData.ts`)
 
-Fetch properly initialized entity data from the active system's compendiums:
+Fetch properly initialized entity data from the compendiums of the active system:
 
 ```typescript
 import { fetchCompendiumEntityData } from '../helpers/compendiumData';
@@ -527,25 +786,25 @@ Add your test file to `tests/helpers/testSequencer.ts` in the `TEST_ORDER` array
 
 - Add **after** any tests that create data your tests depend on
 - If your tests need canvas documents (tokens, lights, walls), add them **after** `scene-endpoints.test.ts` and **before** `scene-cleanup.test.ts`
-- System-specific tests go in **Phase 7** (after permission filtering, before cleanup)
+- System-specific tests go in the "System-specific" block of `TEST_ORDER` (after the core endpoints, before cleanup)
 - Add **before** cleanup tests (`cleanup-entities.test.ts`, `scene-cleanup.test.ts`, `end-sessions.test.ts`)
 
 :::caution Important
-Tests not in `TEST_ORDER` won't run as part of `pnpm test`.
+Tests that are not in `TEST_ORDER` do not run as part of `pnpm test`.
 :::
 
 ### Adding a System-Specific Test
 
-1. Create `tests/integration/mystem-endpoints.test.ts` using `forEachVersionWithSystem('mystem', ...)`
+1. Create `tests/integration/system/mysystem-endpoints.test.ts` using `forEachVersionWithSystem('mysystem', ...)`
 2. Add a system config to `tests/helpers/systemSetup.ts` in the `SYSTEM_CONFIGS` map
-3. Add the test file to `TEST_ORDER` in Phase 7
-4. The test will auto-skip on Foundry instances that don't have your system
+3. Add the test file to the "System-specific" block of `TEST_ORDER`
+4. The test auto-skips on Foundry instances that do not have your system
 
 ## Documentation Generation
 
 ### Capturing Examples During Tests
 
-Tests automatically capture API examples when using `captureExample()`. These are saved to `docs/examples/`.
+Tests automatically capture API examples when they call `captureExample()`. The examples go to `docs/examples/`.
 
 ### Generating API Documentation
 
@@ -566,9 +825,9 @@ pnpm docs:full
 The doc generator automatically expands parameterized routes (like `/canvas/:documentType`) into concrete endpoints (e.g., `/canvas/tokens`, `/canvas/walls`, etc.) using the `ROUTE_PARAM_EXPANSIONS` table in `generateApiDocs.js`.
 
 :::caution Documentation Changes
-Running tests captures real API responses, which updates `docs/examples/*.json` files. This regenerates code examples with current response data, potentially modifying documentation for endpoints you didn't touch.
+Test runs capture real API responses and update the `docs/examples/*.json` files. This regenerates code examples with current response data. It can modify documentation for endpoints that you did not touch.
 
-**Before committing**, discard changes to documentation files for endpoints you're not working on:
+**Before you commit**, discard changes to documentation files for endpoints outside your work:
 ```bash
 # Review what changed
 git diff docs/
@@ -595,25 +854,25 @@ pnpm docs:build
 ### Common Issues
 
 **"No clientId found for version X"**
-- Ensure session tests ran successfully
+- Make sure the session tests ran successfully
 - Check that `USE_EXISTING_SESSION` is properly set
 - Verify `TEST_CLIENT_ID_VX` environment variable
 
 **"Invalid client ID"**
-- The Foundry client may have disconnected
+- The Foundry client possibly disconnected
 - Restart Foundry and re-run tests
 - Check relay server logs for connection issues
 
 **"Session creation failed"**
-- Verify Foundry is running and world is loaded
+- Make sure Foundry runs with the world open
 - Check username/password credentials
-- Ensure no popup dialogs are blocking
+- Make sure no popup dialog blocks the page
 
 **"Request timed out" (408)**
 - Increase timeout in test: `}, 30000);`
 - Check network connectivity between relay and Foundry
 - Verify the REST API module is active in Foundry
-- For system-specific tests: ensure the Foundry module is rebuilt and the page is refreshed
+- For system-specific tests: rebuild the Foundry module and refresh the page
 
 **"User not found" on permission tests**
 - The `TEST_PLAYER_USER_ID` must match a real Foundry user ID or username
@@ -636,7 +895,7 @@ Check the `docs/examples/` folder to see the full requests, responses, and auto-
 
 ### Browser Console Logging
 
-When debugging headless session issues, you can capture the browser's console output to log files by setting the `CAPTURE_BROWSER_CONSOLE` environment variable:
+To debug headless session problems, capture the console output of the browser to log files. Set the `CAPTURE_BROWSER_CONSOLE` environment variable:
 
 ```bash
 CAPTURE_BROWSER_CONSOLE=debug pnpm test
@@ -647,7 +906,7 @@ Valid levels (each includes levels above it):
 - `warn` — warnings + errors
 - `debug` — all console output
 
-Logs are written to `data/browser-logs/` with filenames like `{world}_{username}_{foundryVersion}_{timestamp}.log`. Previous logs for the same world/username are automatically cleaned up when a new session starts.
+The relay writes logs to `data/browser-logs/` with filenames like `{world}_{username}_{foundryVersion}_{timestamp}.log`. A new session automatically removes the previous logs for the same world and username.
 
 You can also pass `captureBrowserConsole` in the request body of `POST /start-session` to enable logging for individual sessions.
 
@@ -672,42 +931,26 @@ The `tests/.global-vars.json` file stores state during test execution but is aut
 
 1. **Use semantic entity keys**: `primary`, `secondary`, `expendable` instead of `test1`, `test2`
 2. **Always register for cleanup**: Use `createTestEntities()` to automatically track entities
-3. **Capture examples for docs**: Use `captureExample()` for endpoints that should be documented
-4. **Test all versions**: Use `forEachVersion()` to ensure compatibility
+3. **Capture examples for docs**: Use `captureExample()` for endpoints that need documentation
+4. **Test all versions**: Use `forEachVersion()` to confirm compatibility
 5. **Extended timeouts**: Use longer timeouts for complex operations: `}, 30000);`
 6. **Descriptive assertions**: Test specific response properties, not just status codes
 7. **Data-driven tests**: Use tables/loops for endpoints with multiple variants (see canvas tests)
-8. **Graceful degradation**: System-specific tests should skip gracefully when data isn't available
+8. **Graceful degradation**: System-specific tests should skip gracefully when data is not available
 
-## Generating Test Files
+## Test Data and Entities
 
-For new endpoints, you can auto-generate test file boilerplate:
+Write test files by hand, following an existing suite in `tests/integration/` and the
+[Writing New Tests](#writing-new-tests) guide above. For dynamic values, use the helpers
+rather than hard-coded ids:
 
-```bash
-pnpm test:generate
-```
-
-This script parses route files and generates integration test stubs for endpoints that don't have tests yet. It extracts:
-
-- Endpoint paths and methods
-- Required and optional parameters from `createApiRoute` configuration
-- JSDoc descriptions for test documentation (from the `@route` tag)
-
-### Manual Steps Required
-
-Generated test files are **starting points** that need customization:
-
-1. **Replace placeholder parameter values** with actual test data
-2. **Use test helpers** for dynamic values:
-   - `getEntityUuid(version, 'Actor', 'primary')` - Get UUIDs from test entities
-   - `getGlobalVariable(version, 'key')` - Get values stored by other tests
-   - `setGlobalVariable(version, 'key', value)` - Store values for other tests
-3. **Add meaningful assertions** that verify the response data
-4. **Add the test file to `testSequencer.ts`** in the appropriate phase
+- `getEntityUuid(version, 'Actor', 'primary')` gets a UUID from the test entities
+- `getGlobalVariable(version, 'key')` gets a value another test stored
+- `setGlobalVariable(version, 'key', value)` stores a value for other tests
 
 ### Creating Additional Test Entities
 
-If your tests need specific entities that don't exist, add them in `entity-endpoints.test.ts`:
+If your tests need specific entities that do not exist, add them in `entity-endpoints.test.ts`:
 
 ```typescript
 await createTestEntities(version, [

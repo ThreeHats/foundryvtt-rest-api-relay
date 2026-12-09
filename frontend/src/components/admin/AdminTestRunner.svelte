@@ -2,33 +2,26 @@
   import { onDestroy, onMount } from 'svelte';
   import { adminFetch, adminGet, adminMutate } from '../../lib/adminAuth';
 
-  // ---------------------------------------------------------------------------
-  // Terminal / process runner state
-  // Only UI-driving values are $state. Terminal output is managed directly on
-  // the DOM element to avoid O(n²) re-renders as lines stream in.
-  // ---------------------------------------------------------------------------
+  // Terminal output goes straight to the DOM. As $state it would re-render the
+  // whole buffer on every streamed line.
   let running = $state(false);
   let operationKind = $state<'test' | 'docs' | null>(null);
   let runId = $state<string | null>(null);
   let status = $state<string>('idle');
   let eventSource: EventSource | null = null;
 
-  // Terminal DOM — plain let, not $state. We write to it directly.
   let terminalEl: HTMLElement | null = null;
   let pendingHtml: string[] = [];
   let flushTimer: ReturnType<typeof setTimeout> | null = null;
-  let wasConnected = false; // tracks whether the current EventSource connected at least once
+  let wasConnected = false;
 
   onDestroy(() => {
     eventSource?.close();
     if (flushTimer) clearTimeout(flushTimer);
   });
 
-  // ---------------------------------------------------------------------------
-  // ANSI → HTML converter
-  // Handles the SGR codes that Jest/pnpm emit: bold, dim, reverse, and the
-  // standard 8-color + bright foreground palette (30-37, 39, 90-97).
-  // ---------------------------------------------------------------------------
+  // The SGR codes that Jest and pnpm emit: bold, dim, reverse, and the 8-color
+  // plus bright foreground palette (30-37, 39, 90-97).
   const ANSI_FG: Record<number, string> = {
     30: '#555', 31: '#e06c75', 32: '#98c379', 33: '#e5c07b',
     34: '#61afef', 35: '#c678dd', 36: '#56b6c2', 37: '#abb2bf',
@@ -90,9 +83,6 @@
     return html;
   }
 
-  // ---------------------------------------------------------------------------
-  // Terminal DOM helpers — O(1) per line, no reactive state involved
-  // ---------------------------------------------------------------------------
   function clearTerminal() {
     if (terminalEl) terminalEl.innerHTML = '';
     pendingHtml = [];
@@ -107,7 +97,6 @@
     const html = pendingHtml.map(l => `<div>${l || '<br>'}</div>`).join('');
     terminalEl.insertAdjacentHTML('beforeend', html);
     pendingHtml = [];
-    // Trim oldest lines once we exceed the cap to keep the DOM bounded
     while (terminalEl.childElementCount > MAX_TERMINAL_LINES) {
       terminalEl.removeChild(terminalEl.firstChild!);
     }
@@ -119,9 +108,6 @@
     if (!flushTimer) flushTimer = setTimeout(flushPending, 50);
   }
 
-  // ---------------------------------------------------------------------------
-  // Process controls
-  // ---------------------------------------------------------------------------
   async function startOperation(kind: 'test' | 'docs') {
     clearTerminal();
     running = true;
@@ -178,15 +164,15 @@
 
     eventSource.onerror = () => {
       if (!eventSource || eventSource.readyState === EventSource.CLOSED) {
-        // Browser gave up (HTTP error, auth failure, etc.) — reset UI
+        // The browser gave up (HTTP error or auth failure), thus reset the UI.
         flushPending();
         queueHtmlLine(ansiToHtml('\u001b[31m[stream closed]\u001b[0m'));
         flushPending();
         running = false;
         operationKind = null;
       } else {
-        // readyState === CONNECTING — browser is auto-retrying with Last-Event-ID
-        queueHtmlLine(ansiToHtml('\u001b[33m[reconnecting...]\u001b[0m'));
+        // readyState is CONNECTING: the browser retries with Last-Event-ID.
+        queueHtmlLine(ansiToHtml('\u001b[33m[reconnecting…]\u001b[0m'));
         flushPending();
       }
     };
@@ -201,9 +187,6 @@
     window.open('/admin/api/tests/report', '_blank');
   }
 
-  // ---------------------------------------------------------------------------
-  // Env var editor
-  // ---------------------------------------------------------------------------
   type EnvVars = Record<string, string>;
 
   const defaultEnv: EnvVars = {
@@ -219,7 +202,6 @@
   let envVars = $state<EnvVars>({ ...defaultEnv });
   let envSaveStatus = $state<'idle' | 'saving' | 'saved' | 'error'>('idle');
   let envSaveMessage = $state('');
-  // Track which password fields are revealed
   let showPassword = $state<Record<string, boolean>>({});
 
   onMount(async () => {
@@ -236,10 +218,10 @@
     try {
       await adminMutate('POST', '/admin/api/tests/env', envVars);
       envSaveStatus = 'saved';
-      envSaveMessage = 'Saved';
+      envSaveMessage = 'Saved.';
     } catch (e: any) {
       envSaveStatus = 'error';
-      envSaveMessage = e?.message ?? 'Save failed';
+      envSaveMessage = e?.message ?? 'The save failed.';
     }
     setTimeout(() => { envSaveStatus = 'idle'; envSaveMessage = ''; }, 2500);
   }
@@ -256,14 +238,13 @@
     envVars[key] = val;
   }
 
-  // Static (non-version-specific) field definitions
   type FieldDef = { key: string; label: string; secret?: boolean; hint?: string; section?: string };
 
   const STATIC_FIELDS: FieldDef[] = [
     { key: 'TEST_BASE_URL',           label: 'Relay Server URL',     section: 'Relay' },
     { key: 'TEST_API_KEY',            label: 'API Key',              section: 'Relay', secret: true, hint: 'leave blank for ephemeral mode' },
     { key: 'TEST_FOUNDRY_VERSIONS',   label: 'Test Versions',        section: 'Foundry', hint: 'e.g. 12,13,14' },
-    { key: 'TEST_DEFAULT_WORLD',      label: 'Default World',        section: 'Foundry', hint: 'fallback if version-specific not set' },
+    { key: 'TEST_DEFAULT_WORLD',      label: 'Default World',        section: 'Foundry', hint: 'used when a version sets no world' },
     { key: 'USE_EXISTING_SESSION',    label: 'Use Existing Session', section: 'Session', hint: 'true or false' },
     { key: 'FOUNDRY_USERNAME',        label: 'Foundry Username',     section: 'Session' },
     { key: 'FOUNDRY_PASSWORD',        label: 'Foundry Password',     section: 'Session', secret: true },
@@ -271,11 +252,11 @@
     { key: 'TEST_USER_PASSWORD',      label: 'Test User Password',   section: 'Auth', secret: true },
     { key: 'TEST_ADMIN_EMAIL',        label: 'Admin Email',          section: 'Auth' },
     { key: 'TEST_ADMIN_PASSWORD',     label: 'Admin Password',       section: 'Auth', secret: true },
-    { key: 'TEST_SKIP_ADMIN',         label: 'Skip Admin Tests',     section: 'Auth', hint: 'true to skip admin-panel suites (e.g. staging without admin creds)' },
+    { key: 'TEST_SKIP_ADMIN',         label: 'Skip Admin Tests',     section: 'Auth', hint: 'true to skip the admin-panel suites' },
     { key: 'CAPTURE_BROWSER_CONSOLE', label: 'Browser Console Log',  section: 'Misc', hint: 'error / warn / debug' },
   ];
 
-  // Per-version field templates — keys use V{N} placeholder filled at render time
+  // The fields of one Foundry version. v is the version number.
   function versionFields(v: string): FieldDef[] {
     return [
       { key: `FOUNDRY_V${v}_URL`,         label: 'URL' },
@@ -285,7 +266,6 @@
     ];
   }
 
-  // Reactive list of versions parsed from TEST_FOUNDRY_VERSIONS
   let parsedVersions = $derived(
     (envVars.TEST_FOUNDRY_VERSIONS ?? '')
       .split(',')
@@ -296,8 +276,8 @@
 
 <div class="admin-page">
   <h1>Tests & Docs</h1>
+  <p class="hint">Run and Regenerate need ADMIN_ENABLE_TEST_RUNNER=true on the relay. Without it both return 403.</p>
 
-  <!-- ── Action bar ── -->
   <div class="actions">
     <button onclick={() => startOperation('test')} disabled={running}>
       Run Full Test Suite
@@ -320,13 +300,12 @@
     </span>
   </div>
 
-  <!-- ── Terminal ── -->
   <div class="terminal" bind:this={terminalEl}></div>
 
-  <!-- ── Test Environment ── -->
   <section class="env-section">
     <h2>Test Environment <span class="env-file">.env.test</span></h2>
-    <p class="hint">Changes are saved to disk and take effect on the next test run.</p>
+    <p class="hint">The relay writes these values to disk. The next run reads them.</p>
+    <p class="hint">A stored secret shows as ********, never its real value. Keep the mask to keep the stored secret. Type over it to replace the secret.</p>
 
     <div class="env-grid">
       {#each STATIC_FIELDS as field, i}

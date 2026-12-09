@@ -39,13 +39,13 @@
   function handleSave(keyValue?: string) {
     showForm = false;
     editingKey = null;
-    if (keyValue) { createdKeyValue = keyValue; keyBannerLabel = 'Key created!'; copyLabel = 'Copy'; }
+    if (keyValue) { createdKeyValue = keyValue; keyBannerLabel = 'Scoped key created.'; copyLabel = 'Copy'; }
     loadKeys();
   }
 
   function handleRegenerate(keyValue: string) {
     createdKeyValue = keyValue;
-    keyBannerLabel = 'Key regenerated!';
+    keyBannerLabel = 'Scoped key regenerated.';
     copyLabel = 'Copy';
     loadKeys();
   }
@@ -55,13 +55,13 @@
     editingKey = null;
   }
 
-  let keyBannerLabel = $state('Key created!');
+  let keyBannerLabel = $state('Scoped key created.');
   let copyLabel = $state('Copy');
 
   async function copyCreatedKey() {
     if (!createdKeyValue) return;
     await navigator.clipboard.writeText(createdKeyValue);
-    copyLabel = 'Copied!';
+    copyLabel = 'Copied';
     setTimeout(() => { copyLabel = 'Copy'; }, 1500);
   }
 </script>
@@ -81,16 +81,17 @@
 
   {#if createdKeyValue}
     <div class="alert alert-success mb-2" style="border: 2px solid var(--color-success);">
-      <strong>{keyBannerLabel}</strong> Copy it now — it won't be shown again.
+      <strong>{keyBannerLabel}</strong> Copy it now. The relay does not show it again.
       <div class="created-key-row">
         <code class="key-value" style="flex: 1;">{createdKeyValue}</code>
         <button class="btn btn-sm btn-secondary" onclick={copyCreatedKey}>{copyLabel}</button>
+        <button class="btn btn-sm btn-secondary" onclick={() => { createdKeyValue = null; }}>Dismiss</button>
       </div>
     </div>
   {/if}
 
   {#if loading}
-    <p class="text-muted">Loading scoped keys...</p>
+    <p class="text-muted">Loading scoped keys…</p>
   {:else if !showForm}
     <ScopedKeysTable {keys} onEdit={handleEdit} onRefresh={loadKeys} onRegenerate={handleRegenerate} />
   {/if}

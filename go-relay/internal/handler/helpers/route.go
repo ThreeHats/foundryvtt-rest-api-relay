@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/metrics"
@@ -13,54 +14,60 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// APIRouteConfig defines how to create a standardized API route handler.
 type APIRouteConfig struct {
 	Type           string
 	RequiredParams []ParamDef
 	OptionalParams []ParamDef
 	Timeout        time.Duration // Default: 10s
 
-	// ValidateParams performs custom validation. Return error message or empty string.
-	ValidateParams func(params Params, r *http.Request) (map[string]interface{}, bool)
+	ValidateParams func(params Params, r *http.Request) (map[string]any, bool)
 
-	// BuildPayload customizes the WS payload. If nil, params are used directly.
-	BuildPayload func(params Params, r *http.Request) map[string]interface{}
+	// Nil sends params directly.
+	BuildPayload func(params Params, r *http.Request) map[string]any
 
-	// BuildPendingRequest adds extra fields to the pending request.
 	BuildPendingRequest func(params Params) *ws.PendingRequest
 
-	// AfterForward is called in a goroutine after the WS message is successfully
-	// sent to Foundry. Use for side-effects like notification dispatch or event
-	// logging. reqCtx and params are not mutated after this point and are safe to read.
+	// Runs in a goroutine once the WS message is away, for side effects such as a
+	// notification. Nothing mutates reqCtx or params after this point.
 	AfterForward func(reqCtx *RequestContext, clientID string, params Params)
 }
 
-// RequestContext holds auth context set by middleware.
 type RequestContext struct {
-	User               interface{} // *model.User
+	User               any // *model.User
 	MasterAPIKey       string
 	ScopedKey          *ScopedKeyInfo
 	SubscriptionStatus string
 	IsSessionAuth      bool // true when authenticated via Bearer session token
+
+	// CreateAPIRoute fills these in once a tunneled call resolves its target and
+	// action, so the upstream audit middleware can read them. Empty for a
+	// relay-local route.
+	AuditClientID string
+	AuditAction   string
 }
 
-// ScopedKeyInfo holds scoped key details from auth middleware.
 type ScopedKeyInfo struct {
-	ID              int64
-	KeyPrefix       string            // first 8 chars of the raw key, safe to log
-	ScopedClientID  string            // single allowed client; use ScopedClientIDs for multiple
-	ScopedClientIDs []string          // multi-client scoping
-	ScopedUserID    string            // userId applied to all clients; use ScopedUserIDs for per-client
-	ScopedUserIDs   map[string]string // per-client userId: clientId → userId
-	Scopes          []string          // parsed scope list (nil = no scopes, deny all)
-	MonthlyLimit      int64           // 0 when MonthlyLimitSet is false
-	MonthlyLimitSet   bool            // true if this key has a MonthlyLimit configured
-	RequestsThisMonth int             // snapshot from auth time; used for approach alerts
+	ID                int64
+	KeyPrefix         string            // first 8 chars of the raw key, safe to log
+	ScopedClientID    string            // one allowed client. Use ScopedClientIDs for more than one
+	ScopedClientIDs   []string          // multi-client scoping
+	ScopedUserID      string            // userId for all clients. Use ScopedUserIDs for a per-client userId
+	ScopedUserIDs     map[string]string // per-client userId: clientId → userId
+	Scopes            []string          // parsed scope list. nil means no scopes, thus deny all
+	MonthlyLimit      int64             // 0 when MonthlyLimitSet is false
+	MonthlyLimitSet   bool              // true if this key has a MonthlyLimit configured
+	RequestsThisMonth int               // snapshot from auth time. The approach alerts use it
+	EndpointAllowlist []string          // optional endpoint patterns. If it is not empty, only these paths pass
+	EndpointDenylist  []string          // optional endpoint patterns. A match always fails
 }
 
-// HasScope returns true if this scoped key has the given scope.
-// An empty scope list means no scopes — all requests are denied.
-// Master keys bypass this check (ScopedKey == nil in request context).
+// EndpointPermitted: a deny wins, empty lists restrict nothing, and a master key
+// never reaches here because its ScopedKey is nil.
+func (s *ScopedKeyInfo) EndpointPermitted(paths ...string) bool {
+	return model.EndpointPermittedAny(paths, s.EndpointAllowlist, s.EndpointDenylist)
+}
+
+// HasScope: an empty scope list means NO scopes, so every request fails.
 func (s *ScopedKeyInfo) HasScope(scope string) bool {
 	if len(s.Scopes) == 0 {
 		return false
@@ -68,16 +75,47 @@ func (s *ScopedKeyInfo) HasScope(scope string) bool {
 	return slices.Contains(s.Scopes, scope)
 }
 
-// CanAccessClient returns true if this key can access the given clientId.
-// Nil/empty ScopedClientIDs means unrestricted.
+// CanAccessClient prefers the plural allowlist; the singular branch is only a
+// guard, since the auth middleware copies one into the other. No restriction
+// means every client.
 func (s *ScopedKeyInfo) CanAccessClient(clientID string) bool {
-	if len(s.ScopedClientIDs) == 0 {
-		return true
+	if len(s.ScopedClientIDs) > 0 {
+		return slices.Contains(s.ScopedClientIDs, clientID)
 	}
-	return slices.Contains(s.ScopedClientIDs, clientID)
+	if s.ScopedClientID != "" {
+		return clientID == s.ScopedClientID
+	}
+	return true
 }
 
-// GetUser returns the authenticated User from the request context, if present.
+func (s *ScopedKeyInfo) HasClientRestrictions() bool {
+	return len(s.ScopedClientIDs) > 0 || s.ScopedClientID != ""
+}
+
+// IsUserBound: the key runs its requests as a Foundry user, not as GM.
+func (s *ScopedKeyInfo) IsUserBound() bool {
+	return s.ScopedUserID != "" || len(s.ScopedUserIDs) > 0
+}
+
+// UserIDForClient returns the userId to stamp on requests to this client. An
+// empty result means that the key has no user binding for this client, and the
+// request runs at GM level.
+//
+// A per-client map wins over the single binding. A client with no entry in the
+// map has no binding, as in 3.x: the key runs at GM level there, and it does
+// not use the single binding. The scopes and the client list of the key still
+// apply. The dashboard form does not make such a key: it asks for a user for
+// each world of the key.
+func (s *ScopedKeyInfo) UserIDForClient(clientID string) string {
+	if s == nil {
+		return ""
+	}
+	if len(s.ScopedUserIDs) > 0 {
+		return s.ScopedUserIDs[clientID]
+	}
+	return s.ScopedUserID
+}
+
 func (c *RequestContext) GetUser() (*model.User, bool) {
 	if c == nil {
 		return nil, false
@@ -86,26 +124,64 @@ func (c *RequestContext) GetUser() (*model.User, bool) {
 	return u, ok && u != nil
 }
 
-// AutoStartFunc is called when no client is found, to attempt headless auto-start.
-// targetClientID is the world to start; empty string means no specific target (no-op).
-// Set by the server at startup. Returns clientID or empty string.
+// AutoStartFunc attempts a headless start for targetClientID, returning the new
+// clientID or "". An empty target is a no-op.
 var AutoStartFunc func(reqCtx *RequestContext, targetClientID string) string
+
+// HoldClientActivity keeps the headless session of a world alive while an
+// upload to it is open. It gives the release function. The server sets it when
+// headless sessions are on. Use HoldActivity, which is safe when it is nil.
+var HoldClientActivity func(clientID string) (release func())
+
+// MarkClientActivity resets the inactivity timer of the headless session of a
+// world. The server sets it when headless sessions are on. Use MarkActivity,
+// which is safe when it is nil.
+var MarkClientActivity func(clientID string)
+
+// markActivityEvery limits MarkActivity to one call per world in this time.
+// The inactivity timeout is minutes long, thus a busy event stream needs no
+// reset for each event, and each reset takes the headless lock.
+const markActivityEvery = time.Second
+
+var lastMarkActivity sync.Map // clientID -> unix nanoseconds of the last call
+
+// MarkActivity calls MarkClientActivity when it is set, at most once per
+// markActivityEvery for each world.
+func MarkActivity(clientID string) {
+	if MarkClientActivity == nil || clientID == "" {
+		return
+	}
+	now := time.Now().UnixNano()
+	if v, ok := lastMarkActivity.Load(clientID); ok && now-v.(int64) < int64(markActivityEvery) {
+		return
+	}
+	lastMarkActivity.Store(clientID, now)
+	MarkClientActivity(clientID)
+}
+
+// HoldActivity calls HoldClientActivity, or gives a release that does nothing.
+func HoldActivity(clientID string) (release func()) {
+	if HoldClientActivity == nil || clientID == "" {
+		return func() {}
+	}
+	return HoldClientActivity(clientID)
+}
 
 type contextKey string
 
 const RequestContextKey contextKey = "requestContext"
 
-// GetRequestContext extracts auth context from the request.
 func GetRequestContext(r *http.Request) *RequestContext {
 	ctx, _ := r.Context().Value(RequestContextKey).(*RequestContext)
 	return ctx
 }
 
-// CreateAPIRoute creates a standardized HTTP handler that:
-// 1. Parses and validates parameters
-// 2. Enforces scoped key constraints
-// 3. Auto-resolves clientId
-// 4. Sends WS message to Foundry and waits for response
+// pendingAgeMargin is how long a pending entry of CreateAPIRoute stays after
+// the route timeout. It covers a handler that is slow to delete its entry.
+const pendingAgeMargin = 5 * time.Second
+
+// CreateAPIRoute builds the standard handler: validate params, enforce the
+// scoped-key policy, resolve the clientId, then round-trip to Foundry.
 func CreateAPIRoute(manager *ws.ClientManager, pending *ws.PendingRequests, cfg APIRouteConfig) http.HandlerFunc {
 	if cfg.Timeout == 0 {
 		cfg.Timeout = 10 * time.Second
@@ -114,26 +190,24 @@ func CreateAPIRoute(manager *ws.ClientManager, pending *ws.PendingRequests, cfg 
 	allDefs := append(cfg.RequiredParams, cfg.OptionalParams...)
 
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Parse body for POST/PUT/PATCH/DELETE
-		var body map[string]interface{}
+		var body map[string]any
 		if r.Method != http.MethodGet && r.Body != nil {
+			// A decode error is not reported here: a body that is not JSON
+			// reads as no body, and the parameter checks below refuse it.
 			json.NewDecoder(r.Body).Decode(&body)
 		}
 
-		// Extract parameters
 		params, err := ExtractParams(r, body, allDefs)
 		if err != nil {
 			WriteError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 
-		// Validate required parameters
 		if err := ValidateRequired(params, cfg.RequiredParams); err != nil {
 			WriteError(w, http.StatusBadRequest, err.Error())
 			return
 		}
 
-		// Custom validation
 		if cfg.ValidateParams != nil {
 			if errData, hasError := cfg.ValidateParams(params, r); hasError {
 				WriteJSON(w, http.StatusBadRequest, errData)
@@ -141,109 +215,32 @@ func CreateAPIRoute(manager *ws.ClientManager, pending *ws.PendingRequests, cfg 
 			}
 		}
 
-		// Scoped key enforcement
 		reqCtx := GetRequestContext(r)
+		clientID, resolved := ResolveClientID(w, r, manager, params.GetString("clientId"))
+		if !resolved {
+			return
+		}
+		params["clientId"] = clientID
+
+		// After clientId resolution: the binding can be different for each
+		// client. See UserIDForClient.
 		if reqCtx != nil && reqCtx.ScopedKey != nil {
-			// Multi-client scoping: validate or auto-select allowed client
-			if len(reqCtx.ScopedKey.ScopedClientIDs) > 0 {
-				requestedClient := params.GetString("clientId")
-				if requestedClient != "" {
-					if !reqCtx.ScopedKey.CanAccessClient(requestedClient) {
-						WriteError(w, http.StatusForbidden, "API key is not authorized for this client")
-						return
-					}
-				} else if len(reqCtx.ScopedKey.ScopedClientIDs) == 1 {
-					// Auto-select if only one client allowed
-					params["clientId"] = reqCtx.ScopedKey.ScopedClientIDs[0]
-				}
-				// else: multiple allowed, none specified — fall through to auto-resolve
-				// which will be filtered below
-			} else if reqCtx.ScopedKey.ScopedClientID != "" {
-				params["clientId"] = reqCtx.ScopedKey.ScopedClientID
+			if uid := reqCtx.ScopedKey.UserIDForClient(clientID); uid != "" {
+				params["userId"] = uid
 			}
 		}
 
-		// Auto-resolve clientId
-		clientID := params.GetString("clientId")
-		if clientID == "" {
-			masterKey := ""
-			if reqCtx != nil {
-				masterKey = reqCtx.MasterAPIKey
-			}
-			if masterKey != "" {
-				clients := manager.GetConnectedClients(masterKey)
-
-				// Filter to allowed clients when multi-client scoping is active
-				if reqCtx != nil && reqCtx.ScopedKey != nil && len(reqCtx.ScopedKey.ScopedClientIDs) > 0 {
-					filtered := make([]string, 0, len(clients))
-					for _, c := range clients {
-						if reqCtx.ScopedKey.CanAccessClient(c) {
-							filtered = append(filtered, c)
-						}
-					}
-					clients = filtered
-				}
-
-				switch len(clients) {
-				case 1:
-					clientID = clients[0]
-					params["clientId"] = clientID
-				case 0:
-					// Try auto-start (no specific clientId known at this point; no-op for unrestricted keys)
-					if AutoStartFunc != nil && reqCtx != nil {
-						if autoID := AutoStartFunc(reqCtx, ""); autoID != "" {
-							clientID = autoID
-							params["clientId"] = clientID
-							break
-						}
-					}
-					// No client connected AND no clientId to target, so auto-start
-					// has nothing to launch. The clientId must be a ?clientId=<world> query
-					// param (the x-client-id header is NOT read), or the API key
-					// must be bound to a single client so the relay can infer it.
-					ev := log.Warn().
-						Str("method", r.Method).
-						Str("path", r.URL.Path).
-						Bool("hasAutoStart", AutoStartFunc != nil)
-					if reqCtx != nil && reqCtx.ScopedKey != nil {
-						ev = ev.Str("keyPrefix", reqCtx.ScopedKey.KeyPrefix).
-							Int("keyClientCount", len(reqCtx.ScopedKey.ScopedClientIDs)).
-							Bool("keyClientBound", reqCtx.ScopedKey.ScopedClientID != "")
-					}
-					if u, ok := reqCtx.GetUser(); ok {
-						ev = ev.Int64("userId", u.ID)
-					}
-					ev.Msg("No clients connected and no target clientId to auto-start; pass ?clientId=<world> or bind the API key to a single client")
-					WriteError(w, http.StatusNotFound, "No connected Foundry clients found")
-					return
-				default:
-					WriteJSON(w, http.StatusBadRequest, map[string]interface{}{
-						"error":            "Multiple clients connected. Please specify clientId.",
-						"connectedClients": clients,
-					})
-					return
-				}
-			} else {
-				WriteError(w, http.StatusBadRequest, "'clientId' is required")
+		// The route's own ValidateParams covered request shape; this covers the
+		// checks that carry authority, and every transport applies it.
+		if reqCtx != nil && reqCtx.ScopedKey != nil {
+			if msg := model.ValidateActionParams(cfg.Type, params, reqCtx.ScopedKey.Scopes); msg != "" {
+				WriteJSON(w, http.StatusBadRequest, map[string]any{"error": msg})
 				return
 			}
 		}
 
-		// Inject userId after clientId is resolved (per-client or global fallback)
-		if reqCtx != nil && reqCtx.ScopedKey != nil {
-			if len(reqCtx.ScopedKey.ScopedUserIDs) > 0 {
-				if uid := reqCtx.ScopedKey.ScopedUserIDs[clientID]; uid != "" {
-					params["userId"] = uid
-				}
-			} else if reqCtx.ScopedKey.ScopedUserID != "" {
-				params["userId"] = reqCtx.ScopedKey.ScopedUserID
-			}
-		}
-
-		// Get client
 		client := manager.GetClient(clientID)
 		if client == nil {
-			// Debug: log the state
 			hasScopedKey := reqCtx != nil && reqCtx.ScopedKey != nil
 			hasAutoStart := AutoStartFunc != nil
 			ev := log.Warn().
@@ -257,25 +254,28 @@ func CreateAPIRoute(manager *ws.ClientManager, pending *ws.PendingRequests, cfg 
 			}
 			ev.Msg("Client not found, checking auto-start")
 
-			// Try auto-start using the world's stored credential
 			if AutoStartFunc != nil && reqCtx != nil && reqCtx.ScopedKey != nil {
 				if autoID := AutoStartFunc(reqCtx, clientID); autoID != "" {
 					clientID = autoID
 					params["clientId"] = clientID
 					client = manager.GetClient(clientID)
 				} else {
-					// Auto-start ran but produced no connected client.
-					log.Warn().Str("clientId", clientID).Msg("Auto-start did not produce a connected client; see preceding auto-start log for the cause")
+					log.Warn().Str("clientId", clientID).Msg("Auto-start did not give a connected client. Refer to the auto-start log above for the cause")
 				}
 			} else if AutoStartFunc == nil {
 				log.Warn().Str("clientId", clientID).Msg("Client offline and auto-start unavailable (headless disabled via ALLOW_HEADLESS=false)")
 			} else {
-				// AutoStartFunc present but no scoped-key context (e.g. session/bearer auth).
 				log.Warn().Str("clientId", clientID).Msg("Client offline and auto-start skipped: request is not authenticated with an API key")
 			}
 		}
+		// Recorded even for an offline client: the attempt is still auditable.
+		if reqCtx != nil {
+			reqCtx.AuditClientID = clientID
+			reqCtx.AuditAction = cfg.Type
+		}
+
 		if client == nil {
-			WriteJSON(w, http.StatusNotFound, map[string]interface{}{
+			WriteJSON(w, http.StatusNotFound, map[string]any{
 				"error":    "Invalid client ID",
 				"clientId": clientID,
 				"message":  "No Foundry client connected with this ID.",
@@ -283,16 +283,34 @@ func CreateAPIRoute(manager *ws.ClientManager, pending *ws.PendingRequests, cfg 
 			return
 		}
 
-		// Build request ID
-		requestID := fmt.Sprintf("%s_%d", cfg.Type, time.Now().UnixMilli())
+		// ResolveClientID lets an offline client through. The client that is
+		// connected now can belong to a different account: an auto-start can
+		// give it, or its world can connect after that check. Thus the owner
+		// check runs again on the client that gets the request.
+		if reqCtx == nil || client.APIKey() != reqCtx.MasterAPIKey {
+			ev := log.Warn().
+				Str("clientId", clientID).
+				Str("method", r.Method).
+				Str("path", r.URL.Path)
+			if u, ok := reqCtx.GetUser(); ok {
+				ev = ev.Int64("userId", u.ID)
+			}
+			ev.Msg("Cross-account clientId refused: the connected client belongs to a different account")
+			WriteError(w, http.StatusForbidden, "This API key is not authorized for this client ID")
+			return
+		}
 
-		// Register pending request
+		requestID := ws.NewRequestID(cfg.Type)
+
 		responseCh := make(chan *ws.WSResponse, 1)
 		pendingReq := &ws.PendingRequest{
 			ResponseCh: responseCh,
 			Type:       cfg.Type,
 			ClientID:   clientID,
 			Timestamp:  time.Now(),
+			// The timer below ends the request. The cleanup loop must not end
+			// it first, or a route timeout above the cleanup age never applies.
+			MaxAge: cfg.Timeout + pendingAgeMargin,
 		}
 		if cfg.BuildPendingRequest != nil {
 			extra := cfg.BuildPendingRequest(params)
@@ -307,10 +325,18 @@ func CreateAPIRoute(manager *ws.ClientManager, pending *ws.PendingRequests, cfg 
 				pendingReq.Filter = extra.Filter
 			}
 		}
-		pending.Store(requestID, pendingReq)
+		// An old module gives no answer to a new action. Refuse here, or the
+		// caller waits for the full timeout.
+		if client.NeedsNewerModule(cfg.Type) {
+			WriteError(w, http.StatusConflict, ws.ModuleTooOldMessage)
+			return
+		}
+		if !pending.Store(requestID, pendingReq) {
+			WriteError(w, http.StatusInternalServerError, "Internal error: request ID collision")
+			return
+		}
 
-		// Build payload
-		payload := make(map[string]interface{})
+		payload := make(map[string]any)
 		if cfg.BuildPayload != nil {
 			payload = cfg.BuildPayload(params, r)
 		} else {
@@ -321,25 +347,18 @@ func CreateAPIRoute(manager *ws.ClientManager, pending *ws.PendingRequests, cfg 
 			}
 		}
 
-		// Add type and requestId
+		model.NormalizeActionParams(cfg.Type, payload)
 		payload["type"] = cfg.Type
 		payload["requestId"] = requestID
 
-		// Inject scopes for scoped-key requests so the module can enforce
-		// entity-type-level restrictions (e.g. macro:write) after UUID lookup.
-		// Master keys (ScopedKey == nil) get no _scopes field; the module treats
-		// absence as "all scopes allowed". The relay constructs this from the
-		// authenticated key — it is never populated from attacker-controlled input.
 		if reqCtx != nil && reqCtx.ScopedKey != nil {
-			payload["_scopes"] = reqCtx.ScopedKey.Scopes
+			model.StampScopes(payload, reqCtx.ScopedKey.Scopes)
 		}
 
-		// Ensure data sub-object exists
 		if _, ok := payload["data"]; !ok {
-			payload["data"] = map[string]interface{}{}
+			payload["data"] = map[string]any{}
 		}
 
-		// Send to Foundry client
 		wsSendStart := time.Now()
 		if !client.Send(payload) {
 			pending.Delete(requestID)
@@ -351,7 +370,6 @@ func CreateAPIRoute(manager *ws.ClientManager, pending *ws.PendingRequests, cfg 
 			go cfg.AfterForward(reqCtx, clientID, params)
 		}
 
-		// Wait for response with timeout
 		timer := time.NewTimer(cfg.Timeout)
 		defer timer.Stop()
 		select {
@@ -379,10 +397,8 @@ func CreateAPIRoute(manager *ws.ClientManager, pending *ws.PendingRequests, cfg 
 				return
 			}
 			if resp.RawData != nil {
-				// Check if this is binary data with metadata headers, or raw JSON pass-through
 				if resp.Data != nil {
 					if ct, ok := resp.Data["_contentType"].(string); ok {
-						// Binary response (file download, screenshot)
 						w.Header().Set("Content-Type", ct)
 						if cd, ok := resp.Data["_contentDisposition"].(string); ok {
 							w.Header().Set("Content-Disposition", cd)
@@ -399,18 +415,18 @@ func CreateAPIRoute(manager *ws.ClientManager, pending *ws.PendingRequests, cfg 
 						w.WriteHeader(resp.StatusCode)
 						w.Write(resp.RawData)
 					} else {
-						// Raw JSON pass-through
 						w.Header().Set("Content-Type", "application/json")
 						w.WriteHeader(resp.StatusCode)
 						w.Write(resp.RawData)
 					}
 				} else {
-					// Raw JSON pass-through (no metadata)
 					w.Header().Set("Content-Type", "application/json")
 					w.WriteHeader(resp.StatusCode)
 					w.Write(resp.RawData)
 				}
 			} else if resp.Data != nil {
+				// Foundry data goes out as it is. The route scope, not a
+				// filter, limits what a caller can reach.
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(resp.StatusCode)
 				json.NewEncoder(w).Encode(resp.Data)

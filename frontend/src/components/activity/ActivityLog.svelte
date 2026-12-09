@@ -2,6 +2,7 @@
   import { onMount, onDestroy } from 'svelte';
   import { fetchActivity } from '../../lib/api';
   import type { ActivityEvent } from '../../lib/types';
+  import { relativeTime } from '../../lib/time';
 
   interface Props {
     adminMode?: boolean;
@@ -10,7 +11,7 @@
 
   let { adminMode = false, fetchFn }: Props = $props();
 
-  // Filters (applied on "Apply" click, not live)
+  // Filters apply on the Apply button, not as the user types.
   let filterType = $state('');
   let filterWorld = $state('');
   let filterAction = $state('');
@@ -19,12 +20,10 @@
   let filterUntil = $state('');
   let filterUserId = $state('');
 
-  // Pagination
   const PAGE_SIZE = 50;
   let offset = $state(0);
   let total = $state(0);
 
-  // Data
   let events = $state<ActivityEvent[]>([]);
   let loading = $state(false);
   let error = $state('');
@@ -55,10 +54,10 @@
         events = result.data.events ?? [];
         total = result.data.total ?? 0;
       } else {
-        error = result.error ?? 'Failed to load activity';
+        error = result.error ?? 'The relay could not load the activity log.';
       }
     } catch {
-      error = 'Failed to load activity';
+      error = 'The relay could not load the activity log.';
     } finally {
       loading = false;
     }
@@ -95,17 +94,6 @@
       offset += PAGE_SIZE;
       load();
     }
-  }
-
-  function relativeTime(ts: string): string {
-    const diff = Date.now() - new Date(ts).getTime();
-    const s = Math.floor(diff / 1000);
-    if (s < 60) return `${s}s ago`;
-    const m = Math.floor(s / 60);
-    if (m < 60) return `${m}m ago`;
-    const h = Math.floor(m / 60);
-    if (h < 24) return `${h}h ago`;
-    return `${Math.floor(h / 24)}d ago`;
   }
 
   function eventIcon(ev: ActivityEvent): string {
@@ -235,9 +223,9 @@
 
     <!-- Pagination -->
     <div class="pagination">
-      <button onclick={prevPage} disabled={offset === 0}>‹ Prev</button>
+      <button onclick={prevPage} disabled={offset === 0}>Previous</button>
       <span>{offset + 1}–{Math.min(offset + PAGE_SIZE, total)} of {total}</span>
-      <button onclick={nextPage} disabled={offset + PAGE_SIZE >= total}>Next ›</button>
+      <button onclick={nextPage} disabled={offset + PAGE_SIZE >= total}>Next</button>
     </div>
   {/if}
 </div>

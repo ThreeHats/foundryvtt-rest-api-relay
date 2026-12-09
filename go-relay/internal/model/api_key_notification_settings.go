@@ -9,7 +9,7 @@ import (
 
 // ApiKeyNotificationSettings holds per-scoped-key notification preferences.
 //
-// These are independent from account-level NotificationSettings — when a relevant
+// These are independent from account-level NotificationSettings: when a relevant
 // event fires, the dispatcher checks both the account settings AND any matching
 // per-key settings, sending notifications to all configured destinations.
 //
@@ -30,14 +30,12 @@ type ApiKeyNotificationSettings struct {
 	UpdatedAt            SQLiteTime     `db:"updatedAt" json:"updatedAt"`
 }
 
-// ApiKeyNotificationSettingsStore defines operations on per-key notification settings.
 type ApiKeyNotificationSettingsStore interface {
 	FindByApiKey(ctx context.Context, apiKeyID int64) (*ApiKeyNotificationSettings, error)
 	Upsert(ctx context.Context, settings *ApiKeyNotificationSettings) error
 	Delete(ctx context.Context, apiKeyID int64) error
 }
 
-// SQLApiKeyNotificationSettingsStore implements the store with sqlx.
 type SQLApiKeyNotificationSettingsStore struct {
 	DB     DBTX
 	DBType string
@@ -79,7 +77,7 @@ func (s *SQLApiKeyNotificationSettingsStore) Upsert(ctx context.Context, setting
 		s.col("updated_at"),
 	}
 	placeholders := "$1, $2, $3, $4, $5, $6, $7, $8, $9"
-	args := []interface{}{
+	args := []any{
 		settings.ApiKeyID,
 		settings.DiscordWebhookURL,
 		settings.NotifyEmail,

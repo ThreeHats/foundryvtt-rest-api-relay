@@ -2,12 +2,13 @@ package model
 
 import "time"
 
-// ActivityFilters are shared filter parameters for merged activity log queries.
+// ActivityFilters holds the filter parameters that the merged activity log
+// queries share.
 type ActivityFilters struct {
 	Type    string    // "connection" | "remote_request" | "module_event" | "" = all
 	World   string    // clientId / sourceClientId / targetClientId
 	Action  string    // remote_request only
-	Success *bool     // remote_request only; nil = all
+	Success *bool     // remote_request only. nil means all
 	Since   time.Time // zero = no lower bound
 	Until   time.Time // zero = no upper bound
 	UserID  int64     // 0 = all users (admin only)
@@ -20,8 +21,8 @@ type ActivityFilters struct {
 // shape for the frontend to render in a chronological feed.
 type ActivityEvent struct {
 	ID             int64     `json:"id"`
-	Type           string    `json:"type"`                     // "connection" | "remote_request" | "module_event"
-	EventSubtype   string    `json:"eventSubtype,omitempty"`   // "connect"/"disconnect" (connection only)
+	Type           string    `json:"type"`                   // "connection" | "remote_request" | "module_event"
+	EventSubtype   string    `json:"eventSubtype,omitempty"` // "connect"/"disconnect" (connection only)
 	ClientID       string    `json:"clientId"`
 	WorldTitle     string    `json:"worldTitle,omitempty"`
 	TargetClientID string    `json:"targetClientId,omitempty"` // remote_request only
@@ -31,8 +32,8 @@ type ActivityEvent struct {
 	TokenName      string    `json:"tokenName,omitempty"`
 	IPAddress      string    `json:"ipAddress,omitempty"`
 	Flagged        bool      `json:"flagged,omitempty"`
-	Actor          string    `json:"actor,omitempty"`        // module_event only
-	Description    string    `json:"description,omitempty"`  // module_event only
-	UserID         int64     `json:"userId,omitempty"`       // admin view only
+	Actor          string    `json:"actor,omitempty"`       // module_event only
+	Description    string    `json:"description,omitempty"` // module_event only
+	UserID         int64     `json:"userId,omitempty"`      // admin view only
 	CreatedAt      time.Time `json:"createdAt"`
 }

@@ -2,6 +2,8 @@ package model
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -25,13 +27,12 @@ type AlertSubscription struct {
 	ID          int64      `db:"id" json:"id"`
 	AlertType   string     `db:"alertType" json:"alertType"`
 	Channel     string     `db:"channel" json:"channel"` // "discord" | "email"
-	Destination string     `db:"destination" json:"-"`   // unused; kept for schema compat
+	Destination string     `db:"destination" json:"-"`   // no use now. It stays for schema compatibility
 	Enabled     bool       `db:"enabled" json:"enabled"`
 	CreatedAt   SQLiteTime `db:"createdAt" json:"createdAt"`
 	UpdatedAt   SQLiteTime `db:"updatedAt" json:"updatedAt"`
 }
 
-// AlertSubscriptionStore defines operations on alert subscriptions.
 type AlertSubscriptionStore interface {
 	Create(ctx context.Context, sub *AlertSubscription) error
 	FindAll(ctx context.Context) ([]*AlertSubscription, error)
@@ -41,7 +42,6 @@ type AlertSubscriptionStore interface {
 	BulkReplace(ctx context.Context, subs []*AlertSubscription) error
 }
 
-// SQLAlertSubscriptionStore implements AlertSubscriptionStore with sqlx.
 type SQLAlertSubscriptionStore struct {
 	DB     DBTX
 	DBType string
@@ -134,7 +134,6 @@ func (s *SQLAlertSubscriptionStore) BulkReplace(ctx context.Context, subs []*Ale
 	return nil
 }
 
-// SQLAlertConfigStore implements AlertConfigStore with sqlx.
 type SQLAlertConfigStore struct {
 	DB     DBTX
 	DBType string
@@ -152,7 +151,7 @@ func (s *SQLAlertConfigStore) col(name string) string {
 }
 
 func (s *SQLAlertConfigStore) Get(ctx context.Context) (*AlertConfig, error) {
-	// Ensure the single row exists.
+	// Make sure that the single row exists.
 	if s.DBType == "sqlite" {
 		s.DB.ExecContext(ctx, fmt.Sprintf( //nolint:errcheck
 			`INSERT OR IGNORE INTO %s (id, %s, %s, %s) VALUES (1, '', '', datetime('now'))`,
@@ -166,8 +165,13 @@ func (s *SQLAlertConfigStore) Get(ctx context.Context) (*AlertConfig, error) {
 	}
 	var cfg AlertConfig
 	err := s.DB.GetContext(ctx, &cfg, fmt.Sprintf("SELECT * FROM %s WHERE id = 1", s.tableName()))
-	if err != nil {
+	// No row means that no destination is set. Any other error is a fault: an
+	// empty config for it would let a save erase the stored destinations.
+	if errors.Is(err, sql.ErrNoRows) {
 		return &AlertConfig{}, nil
+	}
+	if err != nil {
+		return nil, err
 	}
 	return &cfg, nil
 }

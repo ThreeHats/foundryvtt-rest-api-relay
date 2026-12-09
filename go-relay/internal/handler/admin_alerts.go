@@ -8,9 +8,9 @@ import (
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/handler/helpers"
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/model"
 	"github.com/go-chi/chi/v5"
+	"github.com/rs/zerolog/log"
 )
 
-// AdminAlertsRouter exposes the admin alert config and recent events.
 func AdminAlertsRouter(db *database.DB) chi.Router {
 	r := chi.NewRouter()
 
@@ -34,24 +34,26 @@ func AdminAlertsRouter(db *database.DB) chi.Router {
 		alerts.TypeSystemUnhealthy:       true,
 		alerts.TypeHeadlessSessionFlood:  true,
 		alerts.TypeStripePaymentFailed:   true,
+		alerts.TypeStripeConfigFault:     true,
 		// Analytics
-		alerts.TypeNewUserRegistration:      true,
-		alerts.TypeNewSubscription:          true,
-		alerts.TypeSubscriptionCancelled:    true,
+		alerts.TypeNewUserRegistration:           true,
+		alerts.TypeNewSubscription:               true,
+		alerts.TypeSubscriptionCancelled:         true,
 		alerts.TypeUserMonthlyLimitApproach:      true,
 		alerts.TypeScopedKeyMonthlyLimitApproach: true,
 	}
 
-	// GET /admin/api/alerts/config
 	r.Get("/config", func(w http.ResponseWriter, req *http.Request) {
 		cfg, err := db.AlertConfigStore().Get(req.Context())
 		if err != nil {
-			helpers.WriteError(w, http.StatusInternalServerError, err.Error())
+			log.Error().Err(err).Msg("admin alerts: config read failed")
+			helpers.WriteError(w, http.StatusInternalServerError, "Failed to read the alert config")
 			return
 		}
 		subs, err := db.AlertSubscriptionStore().FindAll(req.Context())
 		if err != nil {
-			helpers.WriteError(w, http.StatusInternalServerError, err.Error())
+			log.Error().Err(err).Msg("admin alerts: subscription read failed")
+			helpers.WriteError(w, http.StatusInternalServerError, "Failed to read the alert subscriptions")
 			return
 		}
 		type subEntry struct {
@@ -62,14 +64,13 @@ func AdminAlertsRouter(db *database.DB) chi.Router {
 		for _, s := range subs {
 			entries = append(entries, subEntry{AlertType: s.AlertType, Channel: s.Channel})
 		}
-		helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+		helpers.WriteJSON(w, http.StatusOK, map[string]any{
 			"discordWebhookUrl": cfg.DiscordWebhookURL,
 			"emailDestination":  cfg.EmailDestination,
 			"subscriptions":     entries,
 		})
 	})
 
-	// PUT /admin/api/alerts/config
 	r.Put("/config", func(w http.ResponseWriter, req *http.Request) {
 		body, err := parseBody(req)
 		if err != nil {
@@ -77,20 +78,12 @@ func AdminAlertsRouter(db *database.DB) chi.Router {
 			return
 		}
 
-		cfg := &model.AlertConfig{
-			DiscordWebhookURL: bodyStr(body, "discordWebhookUrl"),
-			EmailDestination:  bodyStr(body, "emailDestination"),
-		}
-		if err := db.AlertConfigStore().Save(req.Context(), cfg); err != nil {
-			helpers.WriteError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-
-		// Parse and validate subscriptions array
-		rawSubs, _ := body["subscriptions"].([]interface{})
+		// The subscription checks come before the first write. A refused
+		// request must not change the destinations.
+		rawSubs, _ := body["subscriptions"].([]any)
 		newSubs := make([]*model.AlertSubscription, 0, len(rawSubs))
 		for _, item := range rawSubs {
-			m, ok := item.(map[string]interface{})
+			m, ok := item.(map[string]any)
 			if !ok {
 				continue
 			}
@@ -111,8 +104,18 @@ func AdminAlertsRouter(db *database.DB) chi.Router {
 			newSubs = append(newSubs, &model.AlertSubscription{AlertType: at, Channel: ch, Enabled: true})
 		}
 
+		cfg := &model.AlertConfig{
+			DiscordWebhookURL: bodyStr(body, "discordWebhookUrl"),
+			EmailDestination:  bodyStr(body, "emailDestination"),
+		}
+		if err := db.AlertConfigStore().Save(req.Context(), cfg); err != nil {
+			log.Error().Err(err).Msg("admin alerts: config save failed")
+			helpers.WriteError(w, http.StatusInternalServerError, "Failed to save the alert config")
+			return
+		}
 		if err := db.AlertSubscriptionStore().BulkReplace(req.Context(), newSubs); err != nil {
-			helpers.WriteError(w, http.StatusInternalServerError, err.Error())
+			log.Error().Err(err).Msg("admin alerts: subscription save failed")
+			helpers.WriteError(w, http.StatusInternalServerError, "Failed to save the alert subscriptions")
 			return
 		}
 
@@ -126,14 +129,13 @@ func AdminAlertsRouter(db *database.DB) chi.Router {
 		for _, s := range newSubs {
 			entries = append(entries, subEntry{AlertType: s.AlertType, Channel: s.Channel})
 		}
-		helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+		helpers.WriteJSON(w, http.StatusOK, map[string]any{
 			"discordWebhookUrl": cfg.DiscordWebhookURL,
 			"emailDestination":  cfg.EmailDestination,
 			"subscriptions":     entries,
 		})
 	})
 
-	// POST /admin/api/alerts/test
 	r.Post("/test", func(w http.ResponseWriter, req *http.Request) {
 		body, err := parseBody(req)
 		if err != nil {
@@ -147,7 +149,8 @@ func AdminAlertsRouter(db *database.DB) chi.Router {
 		}
 		cfg, err := db.AlertConfigStore().Get(req.Context())
 		if err != nil {
-			helpers.WriteError(w, http.StatusInternalServerError, err.Error())
+			log.Error().Err(err).Msg("admin alerts: config read failed")
+			helpers.WriteError(w, http.StatusInternalServerError, "Failed to read the alert config")
 			return
 		}
 		dest := ""
@@ -156,16 +159,23 @@ func AdminAlertsRouter(db *database.DB) chi.Router {
 		} else {
 			dest = cfg.EmailDestination
 		}
+		if dest == "" {
+			helpers.WriteError(w, http.StatusBadRequest, "No destination is configured for this channel")
+			return
+		}
 		if err := alerts.TestChannel(channel, dest); err != nil {
-			helpers.WriteError(w, http.StatusInternalServerError, err.Error())
+			// The error carries the destination, and the path of a Discord webhook
+			// URL is the credential. It goes to the log, never to the body. The
+			// metrics middleware copies an error body into every request log.
+			log.Warn().Err(err).Str("channel", channel).Msg("admin: test alert failed")
+			helpers.WriteError(w, http.StatusInternalServerError, "Test alert failed. Check the destination and try again.")
 			return
 		}
 		helpers.WriteJSON(w, http.StatusOK, map[string]string{"message": "Test alert sent"})
 	})
 
-	// GET /admin/api/alerts/recent
 	r.Get("/recent", func(w http.ResponseWriter, req *http.Request) {
-		helpers.WriteJSON(w, http.StatusOK, map[string]interface{}{
+		helpers.WriteJSON(w, http.StatusOK, map[string]any{
 			"events": alerts.RecentEvents(),
 		})
 	})

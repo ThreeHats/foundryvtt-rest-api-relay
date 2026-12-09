@@ -1,9 +1,19 @@
 # Postgres deployment — for self-hosted setups that prefer Postgres over SQLite,
 # or for local development/testing.
-# No billing, no request limits by default.
+# No billing and no monthly request limit by default. Each key has a limit of
+# 300 requests for each minute: set PER_MINUTE_REQUEST_LIMIT=0 for no limit.
 #
 # Quick start:
-#   1. docker compose -f docker-compose.postgres.yml up -d
+#   docker compose -f docker-compose.postgres.yml up -d
+#
+# The database password is POSTGRES_PASSWORD from .env or from the shell. With
+# no value it is "postgres". The database port is open on 127.0.0.1 only, but
+# each user and each process on this host can reach it. To use your own
+# password on a new install, set POSTGRES_PASSWORD before the first start. The
+# value goes into DATABASE_URL, thus use only letters and digits
+# (openssl rand -hex 32 gives such a value). Postgres applies the password only
+# when it creates the data volume. To change it later, see
+# docs/md/postgres-setup.md.
 #
 # Secrets (CREDENTIALS_ENCRYPTION_KEY, ADMIN_JWT_SECRET) are auto-generated on
 # first startup and saved to ./data/.secrets.env.
@@ -22,11 +32,14 @@ services:
     environment:
       - POSTGRES_DB=foundryvtt_relay
       - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    # The relay reaches the database on the Compose network. This port is for
+    # psql on the host only. Docker publishes a port past the host firewall,
+    # thus the port must stay on 127.0.0.1.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -42,8 +55,16 @@ services:
         required: false
     environment:
       - DB_TYPE=postgres
-      - DATABASE_URL=postgres://postgres:postgres@db:5432/foundryvtt_relay
+      - DATABASE_URL=postgres://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/foundryvtt_relay
       - APP_ENV=production
+      # The address in the links of the mail that the relay sends. Set it when
+      # you configure SMTP, or the links go to https://foundryrestapi.com.
+      # - FRONTEND_URL=https://relay.example.com
+      # "*" lets headless Chrome reach any Foundry: localhost, a LAN,
+      # Tailscale, or a Docker service name. Link-local addresses and the
+      # cloud metadata address stay blocked. To permit less, list hosts or
+      # CIDRs instead (see .env.example).
+      - FOUNDRY_URL_ALLOWLIST=${FOUNDRY_URL_ALLOWLIST:-*}
       # - REDIS_URL=redis://redis:6379  # uncomment if using the redis service below,
       #                                 # or set to your managed Redis URL in .env
     volumes:

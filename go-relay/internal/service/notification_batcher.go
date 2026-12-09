@@ -9,23 +9,16 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// RemoteRequestBatcher batches cross-world remote-request notifications so
-// that a single entity transfer (which may comprise 20-50 individual
-// remote-request calls) triggers ONE summary notification instead of 20-50
-// individual ones.
-//
-// Grouping key: (userID, sourceTokenID, targetClientID). Window defaults to
-// 5 minutes from the first event in the batch, but can be set per-user via
-// SetUserWindow. When the window expires, the batcher composes a summary and
-// dispatches it through the Dispatcher.
+// RemoteRequestBatcher collapses the 20-50 remote-request calls of one entity
+// transfer into a single summary notification. Grouped by (userID,
+// sourceTokenID, targetClientID) over a window that starts at the first event
+// and defaults to 5 minutes.
 type RemoteRequestBatcher struct {
 	mu         sync.Mutex
 	pending    map[batchKey]*batchEntry
 	dispatcher *Dispatcher
 	window     time.Duration
 	done       chan struct{}
-	// userWindow overrides the global window for specific users.
-	// Key: userID, Value: per-user batch window duration.
 	userWindow map[int64]time.Duration
 }
 
@@ -45,7 +38,6 @@ type batchEntry struct {
 	TokenName   string // for the notification body
 }
 
-// NewRemoteRequestBatcher creates a batcher with the given notification window.
 func NewRemoteRequestBatcher(dispatcher *Dispatcher, window time.Duration) *RemoteRequestBatcher {
 	if window <= 0 {
 		window = 5 * time.Minute
@@ -59,8 +51,7 @@ func NewRemoteRequestBatcher(dispatcher *Dispatcher, window time.Duration) *Remo
 	}
 }
 
-// SetUserWindow configures a per-user batch window, overriding the global default.
-// Pass 0 to revert to the global default. Safe to call concurrently.
+// SetUserWindow overrides the global window; 0 reverts to it.
 func (b *RemoteRequestBatcher) SetUserWindow(userID int64, d time.Duration) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -71,8 +62,7 @@ func (b *RemoteRequestBatcher) SetUserWindow(userID int64, d time.Duration) {
 	}
 }
 
-// Add records a remote-request event. If this is the first event for the
-// batch key, a timer is started. When the timer fires, the batch is flushed.
+// Add records an event, starting the flush timer on the first of a batch.
 func (b *RemoteRequestBatcher) Add(userID int64, sourceTokenID int64, targetClientID, action, tokenName string, success bool) {
 	key := batchKey{
 		UserID:        userID,
@@ -90,22 +80,18 @@ func (b *RemoteRequestBatcher) Add(userID int64, sourceTokenID int64, targetClie
 			FirstAt:     time.Now(),
 			TokenName:   tokenName,
 		}
-		// Use per-user window if configured, otherwise fall back to global default.
 		window := b.window
 		if uw, ok := b.userWindow[userID]; ok && uw > 0 {
 			window = uw
 		}
-		// Start a timer for this batch. When it fires, flush and dispatch.
 		entry.Timer = time.AfterFunc(window, func() {
 			b.flush(key)
 		})
 		b.pending[key] = entry
 	}
 
-	// Use the action name directly as the grouping key. The scope mapping
-	// lives in model/scopes.go which we can't import from the service
-	// package (cycle risk). The action name is descriptive enough for the
-	// notification summary (e.g., "create × 12, upload × 8").
+	// Group by action name: the scope mapping lives in model/scopes.go, which this
+	// package cannot import, and the name reads well enough ("create × 12").
 	scope := action
 
 	entry.ScopeCounts[scope]++
@@ -116,8 +102,6 @@ func (b *RemoteRequestBatcher) Add(userID int64, sourceTokenID int64, targetClie
 	entry.LastAt = time.Now()
 }
 
-// flush dispatches a summary notification for the given batch key and removes
-// the entry from the pending map.
 func (b *RemoteRequestBatcher) flush(key batchKey) {
 	b.mu.Lock()
 	entry, exists := b.pending[key]
@@ -128,7 +112,6 @@ func (b *RemoteRequestBatcher) flush(key batchKey) {
 	delete(b.pending, key)
 	b.mu.Unlock()
 
-	// Build the summary description
 	var lines []string
 	for scope, count := range entry.ScopeCounts {
 		lines = append(lines, fmt.Sprintf("%s × %d", scope, count))
@@ -165,7 +148,6 @@ func (b *RemoteRequestBatcher) flush(key batchKey) {
 	})
 }
 
-// Shutdown flushes all pending batches immediately and prevents new ones.
 func (b *RemoteRequestBatcher) Shutdown() {
 	close(b.done)
 	b.mu.Lock()

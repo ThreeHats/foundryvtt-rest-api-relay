@@ -15,7 +15,8 @@ RUN go mod download
 COPY go-relay/ .
 
 # Build binary
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /relay ./cmd/server/
+ARG VERSION=dev
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w -X main.version=${VERSION}" -o /relay ./cmd/server/
 
 # Frontend build stage (Astro)
 FROM node:22-alpine AS frontend
@@ -53,9 +54,12 @@ RUN --mount=type=cache,target=/root/.cache/node/corepack \
 # Copy content after deps so content changes don't bust the install cache
 COPY docs/ docs/
 COPY scripts/ scripts/
+COPY public/ public/
 
-# Inject captured code examples into the docs markdown before building
-RUN node_modules/.bin/tsx scripts/updateDocsWithExamples.ts
+# Inject captured code examples into the docs markdown, and slice the example
+# matrix into the per-endpoint assets the version selector fetches
+RUN node_modules/.bin/tsx scripts/updateDocsWithExamples.ts \
+ && node_modules/.bin/tsx scripts/buildMatrixAssets.ts
 
 # Build Docusaurus
 RUN cd docs && pnpm run build
@@ -73,7 +77,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # Google Chrome is used over Chromium for better GPU driver integration.
 # gosu: lightweight privilege-drop (replaces Alpine's su-exec).
 # libvulkan1 + mesa-vulkan-drivers: Vulkan ICD (llvmpipe) for headless WebGL fallback.
-# xvfb: virtual X11 framebuffer required by VirtualGL and the xvfb render mode.
+# xvfb: virtual X11 framebuffer for the xvfb render mode.
 # libgl1-mesa-dri + libegl-mesa0: Mesa OpenGL/EGL for non-NVIDIA GL rendering via Xvfb.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl gnupg \

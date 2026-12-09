@@ -52,18 +52,26 @@ primary_region = 'ord'
   destination = "/data"
   
 [metrics]
-  # Fly.io Prometheus scraper hits this port on the private network.
-  # The relay serves /metrics on this internal port alongside the admin dashboard.
+  # The relay serves /metrics on the internal listener only, never on the public
+  # port. ADMIN_INTERNAL_PORT below opens that listener on the private network,
+  # where the Fly Prometheus scraper reads it.
   port = 9091
   path = "/metrics"
 
 [env]
   APP_ENV = "production"
+  FRONTEND_URL = "https://foundryrestapi.com"  # the address in mail links; the same as the default, set here so the relay does not warn at start
   ADMIN_SECURE_COOKIES = "true"
   DB_TYPE = "postgres"
   MONTHLY_REQUEST_LIMIT = "5000"
   REDIS_ENABLED = "true"
   REDIS_CLIENT_EXPIRY = "14400"  # 4 hours in seconds
-  ADMIN_INTERNAL_PORT = "9091"   # enables the internal listener; Fly scrapes /metrics from here
-  ADMIN_ALLOWED_IPS = "fdaa::/16,172.16.0.0/12"  # Fly IPv6 private network + internal IPv4 range
+  ADMIN_INTERNAL_PORT = "9091"   # opens the internal listener, which serves /metrics
+  # Only the private network can open /admin. Reach /admin with `flyctl proxy`
+  # to port 3010, or to the internal listener on 9091.
+  ADMIN_ALLOWED_IPS = "fdaa::/16"
+  SSRF_DENY_PRIVATE_RANGES = "true"  # hosted relay: RFC1918 is infrastructure here, not a user LAN
   ALLOW_HEADLESS = "false"       # sorry, no headless sessions on the public relay
+  # The machines have 1 GB of memory, and a JSON body costs several times its
+  # size while the relay decodes it. POST /upload and POST /batch have their own limit.
+  MAX_JSON_BODY_SIZE_MB = "25"

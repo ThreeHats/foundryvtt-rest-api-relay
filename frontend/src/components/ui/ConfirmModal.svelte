@@ -1,15 +1,19 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
+
   interface Props {
     open: boolean;
     title: string;
     message: string;
     confirmLabel?: string;
     dangerous?: boolean;
+    confirmDisabled?: boolean;
     onConfirm: () => void;
     onCancel: () => void;
+    children?: Snippet;
   }
 
-  let { open, title, message, confirmLabel = 'Confirm', dangerous = false, onConfirm, onCancel }: Props = $props();
+  let { open, title, message, confirmLabel = 'Confirm', dangerous = false, confirmDisabled = false, onConfirm, onCancel, children }: Props = $props();
 
   function handleKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') onCancel();
@@ -29,9 +33,12 @@
     <div class="modal">
       <h3 class="modal-title">{title}</h3>
       <p class="modal-message">{message}</p>
+      {#if children}
+        <div class="modal-body">{@render children()}</div>
+      {/if}
       <div class="modal-actions">
         <button class="btn btn-secondary" onclick={onCancel}>Cancel</button>
-        <button class="btn" class:btn-danger={dangerous} class:btn-primary={!dangerous} onclick={onConfirm}>
+        <button class="btn" class:btn-danger={dangerous} class:btn-primary={!dangerous} disabled={confirmDisabled} onclick={onConfirm}>
           {confirmLabel}
         </button>
       </div>
@@ -73,6 +80,12 @@
     font-size: 1rem;
     font-weight: 600;
     margin: 0;
+  }
+
+  .modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
   }
 
   .modal-message {

@@ -2,6 +2,7 @@
   import type { ScopedKey } from '../../lib/types';
   import { updateScopedKey, deleteScopedKey as apiDeleteKey, regenerateScopedKey } from '../../lib/api';
   import ConfirmModal from '../ui/ConfirmModal.svelte';
+  import { relativeTime } from '../../lib/time';
 
   interface Props {
     keys: ScopedKey[];
@@ -27,7 +28,6 @@
       : new Set(keys.map(k => k.id));
   }
 
-  // ── Confirmation modal ────────────────────────────────────────────────────
   let modal = $state<{ open: boolean; title: string; message: string; confirmLabel: string; action: () => Promise<void> }>({
     open: false, title: '', message: '', confirmLabel: 'Confirm', action: async () => {},
   });
@@ -41,11 +41,10 @@
     await modal.action();
   }
 
-  // ── Actions ───────────────────────────────────────────────────────────────
   function handleDelete(key: ScopedKey) {
     ask(
-      'Delete API key',
-      `Delete scoped key "${key.name}"? This cannot be undone.`,
+      'Delete scoped key',
+      `Delete scoped key "${key.name}"? You cannot undo this.`,
       'Delete',
       async () => { await apiDeleteKey(key.id); onRefresh(); },
     );
@@ -53,8 +52,8 @@
 
   function handleRegenerate(key: ScopedKey) {
     ask(
-      'Regenerate API key',
-      `Regenerate key "${key.name}"? Anything using the current value will stop working immediately.`,
+      'Regenerate scoped key',
+      `Regenerate scoped key "${key.name}"? Every application that holds the current value stops working at once.`,
       'Regenerate',
       async () => {
         const r = await regenerateScopedKey(key.id);
@@ -67,7 +66,7 @@
     const n = selectedIds.size;
     ask(
       `Delete ${n} key${n === 1 ? '' : 's'}`,
-      `Permanently delete ${n} scoped key${n === 1 ? '' : 's'}? This cannot be undone.`,
+      `Permanently delete ${n} scoped key${n === 1 ? '' : 's'}? You cannot undo this.`,
       'Delete all',
       async () => {
         await Promise.all([...selectedIds].map(id => apiDeleteKey(id)));
@@ -84,10 +83,13 @@
     return parts.join(', ');
   }
 
+  function lastUsed(ts: string | null): string {
+    return ts ? relativeTime(ts) : 'Never';
+  }
+
   let allSelected = $derived(keys.length > 0 && selectedIds.size === keys.length);
   let someSelected = $derived(selectedIds.size > 0);
 
-  // ── Scope expansion ───────────────────────────────────────────────────────
   let expandedScopeRows = $state(new Set<number>());
 
   function toggleScopeExpand(id: number) {
@@ -108,7 +110,7 @@
 />
 
 {#if keys.length === 0}
-  <p class="text-muted" style="font-size: 0.875rem;">No scoped keys yet. Create one to get started.</p>
+  <p class="text-muted" style="font-size: 0.875rem;">No scoped keys yet. Create one to give an application access.</p>
 {:else}
   {#if someSelected}
     <div class="bulk-bar">
@@ -126,9 +128,10 @@
           </th>
           <th>Name</th>
           <th>Key</th>
-          <th>Permissions</th>
-          <th>Daily</th>
+          <th>Scopes</th>
+          <th>Monthly</th>
           <th>Expires</th>
+          <th>Last Used</th>
           <th>Actions</th>
         </tr>
       </thead>
@@ -144,9 +147,6 @@
                 <span>{key.name}</span>
                 {#if restrictions}
                   <span class="cell-sub">{restrictions}</span>
-                {/if}
-                {#if key.hasFoundryCredentials}
-                  <span class="cell-sub">Has credentials</span>
                 {/if}
               </div>
             </td>
@@ -172,8 +172,8 @@
               {/if}
             </td>
             <td>
-              {#if key.dailyLimit}
-                {key.requestsToday}/{key.dailyLimit}
+              {#if key.monthlyLimit}
+                {key.requestsThisMonth}/{key.monthlyLimit}
               {:else}
                 <span class="text-muted">—</span>
               {/if}
@@ -185,10 +185,17 @@
                 <span class="text-muted">—</span>
               {/if}
             </td>
+            <td>
+              {#if key.lastUsedAt}
+                <span title={new Date(key.lastUsedAt).toLocaleString()}>{lastUsed(key.lastUsedAt)}</span>
+              {:else}
+                <span class="text-muted">Never</span>
+              {/if}
+            </td>
             <td class="actions-cell">
               <button class="btn btn-sm btn-ghost" onclick={() => onEdit(key)}>Edit</button>
-              <button class="btn btn-sm btn-ghost" onclick={() => handleRegenerate(key)}>Regen</button>
-              <button class="btn btn-sm btn-danger" onclick={() => handleDelete(key)}>Del</button>
+              <button class="btn btn-sm btn-ghost" onclick={() => handleRegenerate(key)}>Regenerate</button>
+              <button class="btn btn-sm btn-danger" onclick={() => handleDelete(key)}>Delete</button>
             </td>
           </tr>
         {/each}

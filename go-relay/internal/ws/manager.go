@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/config"
@@ -15,49 +18,36 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// MessageHandler is called when a message of a registered type arrives.
-type MessageHandler func(client *Client, message map[string]interface{})
+type MessageHandler func(client *Client, message map[string]any)
 
-// RawMessageHandler receives both parsed and raw bytes of the message.
-type RawMessageHandler func(client *Client, message map[string]interface{}, rawBytes []byte)
+type RawMessageHandler func(client *Client, message map[string]any, rawBytes []byte)
 
-// ClientManager manages all connected Foundry clients.
 type ClientManager struct {
-	mu              sync.RWMutex
-	clients         map[string]*Client           // clientID -> Client
-	tokenGroups     map[string]map[string]bool    // apiKey -> set of clientIDs
+	mu                 sync.RWMutex
+	shuttingDown       atomic.Bool                    // set by CloseAllLocal
+	clients            map[string]*Client             // clientID -> Client
+	tokenGroups        map[string]map[string]bool     // apiKey -> set of clientIDs
 	messageHandlers    map[string][]MessageHandler    // messageType -> handlers
 	rawMessageHandlers map[string][]RawMessageHandler // messageType -> raw handlers
-	redis           *config.RedisClient
-	instanceID      string
-	// OnClientRemoved is called when a client disconnects. Set by server after init.
-	// Receives clientID and the API key the client was registered under.
-	OnClientRemoved func(clientID, apiKey string)
-	// OnSSEClose is called when a Foundry client disconnects so SSE connections
-	// for that clientID are terminated, forcing SSE clients to reconnect to
-	// whichever instance the module lands on next. Set by server after init.
-	OnSSEClose func(clientID string)
-	// OnClientConnected is called when a new Foundry client connects. Set by server after init.
+	redis              *config.RedisClient
+	instanceID         string
+	OnClientRemoved    func(clientID, apiKey string)
+	// Ends that clientID's SSE connections, so each SSE client reconnects to the
+	// instance the module reaches next.
+	OnSSEClose        func(clientID string)
 	OnClientConnected func(clientID, apiKey string, info ClientInfo)
-	// OnDuplicateConnectionRejected is called when an incoming WS connection
-	// is rejected because the clientId is already held by another live client.
-	// newIP is the incoming connection's address; existingIP is the address of
-	// the already-connected client. Callers can compare the two to distinguish
-	// a same-machine multi-tab reload (suppress) from a remote takeover attempt
-	// (alert).
+	// Fires when another live client already holds the clientId. Equal IPs mean a
+	// multi-tab reload; different IPs mean a takeover attempt worth alerting on.
 	OnDuplicateConnectionRejected func(clientID, apiKey, newIP, existingIP string)
 }
 
 const clientExpiry = 2 * time.Hour
 
-// disconnectChannel is the Redis pub/sub channel used to broadcast forced
-// disconnect commands across all relay instances. Every instance running
-// StartDisconnectSubscriber listens on this channel and acts locally when
-// a matching client or connection token is found.
+// disconnectChannel broadcasts forced disconnects to every instance running
+// StartDisconnectSubscriber.
 const disconnectChannel = "relay:disconnect"
 
-// disconnectCmd is the payload format for disconnect broadcasts.
-// Exactly one of ClientID / ConnectionTokenID / APIKey should be set.
+// Set exactly one of ClientID, ConnectionTokenID, APIKey.
 type disconnectCmd struct {
 	Kind              string `json:"kind"` // "client" | "token" | "apikey" | "sse-close"
 	ClientID          string `json:"clientId,omitempty"`
@@ -68,35 +58,61 @@ type disconnectCmd struct {
 	Origin            string `json:"origin,omitempty"`    // instance ID of the publisher
 }
 
-// NewClientManager creates a new ClientManager.
 func NewClientManager(redis *config.RedisClient, instanceID string) *ClientManager {
 	return &ClientManager{
 		clients:            make(map[string]*Client),
 		tokenGroups:        make(map[string]map[string]bool),
 		messageHandlers:    make(map[string][]MessageHandler),
 		rawMessageHandlers: make(map[string][]RawMessageHandler),
-		redis:           redis,
-		instanceID:      instanceID,
+		redis:              redis,
+		instanceID:         instanceID,
 	}
 }
 
-// AddClient registers a new Foundry client connection.
+// addrHost gives the host of "host:port". An address with no port is the host:
+// the proxy middlewares write the request address in that form.
+func addrHost(addr string) string {
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		return host
+	}
+	return addr
+}
+
 func (m *ClientManager) AddClient(conn *websocket.Conn, id, token, tokenName, worldID, worldTitle, foundryVersion, systemID, systemTitle, systemVersion, customName, publicUrl string) (*Client, error) {
+	return m.AddClientWithToken(conn, id, token, tokenName, 0, worldID, worldTitle, foundryVersion, systemID, systemTitle, systemVersion, customName, publicUrl, nil)
+}
+
+// AddClientWithToken takes the connection token id of the new connection, so
+// the eviction rule below can compare it. Pass 0 when it is unknown. features
+// is the set from ParseFeatures.
+func (m *ClientManager) AddClientWithToken(conn *websocket.Conn, id, token, tokenName string, connectionTokenID int64, worldID, worldTitle, foundryVersion, systemID, systemTitle, systemVersion, customName, publicUrl string, features map[string]bool) (*Client, error) {
+	return m.AddClientFromAddr("", conn, id, token, tokenName, connectionTokenID, worldID, worldTitle, foundryVersion, systemID, systemTitle, systemVersion, customName, publicUrl, features)
+}
+
+// AddClientFromAddr takes the address of the browser as the HTTP request gave
+// it. Behind a reverse proxy the address of the socket is the proxy, and the
+// request address is the browser when TRUST_PROXY is on or the relay runs on
+// Fly. An empty remoteAddr means the address of the socket.
+func (m *ClientManager) AddClientFromAddr(remoteAddr string, conn *websocket.Conn, id, token, tokenName string, connectionTokenID int64, worldID, worldTitle, foundryVersion, systemID, systemTitle, systemVersion, customName, publicUrl string, features map[string]bool) (*Client, error) {
 	m.mu.Lock()
 
-	// Handle duplicate connections: evict if same IP (reconnect after network drop),
-	// reject if different IP (possible concurrent connection from another machine).
+	// Same IP means a reconnect after a network drop, so evict the old one. A
+	// different IP may be another machine holding the slot, so refuse.
 	if existing, exists := m.clients[id]; exists {
 		existingIP := existing.IPAddress()
-		newIP := ""
-		if conn.RemoteAddr() != nil {
+		newIP := remoteAddr
+		if newIP == "" && conn.RemoteAddr() != nil {
 			newIP = conn.RemoteAddr().String()
 		}
-		existingHost, _, _ := net.SplitHostPort(existingIP)
-		newHost, _, _ := net.SplitHostPort(newIP)
-		if existingHost != "" && newHost != "" && existingHost == newHost {
-			// Same IP — stale connection from a network drop. Evict it so the
-			// reconnect succeeds immediately without waiting for cleanup.
+		existingHost := addrHost(existingIP)
+		newHost := addrHost(newIP)
+		// Two worlds behind one NAT share a host, thus the IP alone is not
+		// proof of a reconnect. Two known and different tokens mean two
+		// credentials, thus the newcomer must not take the slot.
+		existingTokenID := existing.ConnectionTokenID()
+		differentToken := connectionTokenID != 0 && existingTokenID != 0 && connectionTokenID != existingTokenID
+		if existingHost != "" && newHost != "" && existingHost == newHost && !differentToken {
+			// Evicting now lets the reconnect succeed without waiting for cleanup.
 			log.Info().Str("clientId", id).Str("ip", newIP).Msg("Evicting stale connection, accepting reconnect from same IP")
 			delete(m.clients, id)
 			if group, ok := m.tokenGroups[token]; ok {
@@ -105,17 +121,23 @@ func (m *ClientManager) AddClient(conn *websocket.Conn, id, token, tokenName, wo
 					delete(m.tokenGroups, token)
 				}
 			}
+			// The read loop of the old client finds a different pointer in the
+			// map and returns before its own Dec.
+			metrics.WSConnectionsActive.Dec()
 			go func() {
-				existing.conn.WriteMessage(websocket.CloseMessage,
-					websocket.FormatCloseMessage(1000, "Replaced by reconnect"))
+				// WriteControl, not WriteMessage: the old client runs a write
+				// pump, and concurrent gorilla data writes panic.
+				existing.conn.WriteControl(websocket.CloseMessage,
+					websocket.FormatCloseMessage(1000, "Replaced by reconnect"),
+					time.Now().Add(2*time.Second))
 				existing.conn.Close()
 			}()
-			// Fall through to register the new connection below.
 		} else {
 			m.mu.Unlock()
-			log.Warn().Str("clientId", id).Str("newIp", newIP).Str("existingIp", existingIP).Msg("Client already exists, rejecting connection")
-			conn.WriteMessage(websocket.CloseMessage,
-				websocket.FormatCloseMessage(4004, "Client ID already connected"))
+			log.Warn().Str("clientId", id).Str("newIp", newIP).Str("existingIp", existingIP).Bool("differentToken", differentToken).Msg("Client already exists, rejecting connection")
+			conn.WriteControl(websocket.CloseMessage,
+				websocket.FormatCloseMessage(4004, "Client ID already connected"),
+				time.Now().Add(2*time.Second))
 			conn.Close()
 			if m.OnDuplicateConnectionRejected != nil {
 				go m.OnDuplicateConnectionRejected(id, token, newIP, existingIP)
@@ -124,10 +146,15 @@ func (m *ClientManager) AddClient(conn *websocket.Conn, id, token, tokenName, wo
 		}
 	}
 
-	client := NewClient(conn, id, token, tokenName, worldID, worldTitle, foundryVersion, systemID, systemTitle, systemVersion, customName, publicUrl)
+	client := NewClient(conn, id, token, tokenName, worldID, worldTitle, foundryVersion, systemID, systemTitle, systemVersion, customName, publicUrl, features)
+	// Set before the client is reachable: the eviction rule above reads it, and
+	// a client that is registered without it can be evicted by another token.
+	client.SetConnectionTokenID(connectionTokenID)
+	if remoteAddr != "" {
+		client.ipAddress = remoteAddr
+	}
 	m.clients[id] = client
 
-	// Add to token group
 	if m.tokenGroups[token] == nil {
 		m.tokenGroups[token] = make(map[string]bool)
 	}
@@ -135,10 +162,14 @@ func (m *ClientManager) AddClient(conn *websocket.Conn, id, token, tokenName, wo
 
 	m.mu.Unlock()
 
-	// Store in Redis (non-blocking, best effort) — pipeline all writes into one round-trip.
+	// Best-effort, one pipeline round trip.
 	if m.redis != nil && m.redis.IsConnected() {
 		ctx := context.Background()
-		truncatedToken := token[:8] + "..."
+		// Old keys can be shorter than 8 characters.
+		truncatedToken := token
+		if len(truncatedToken) > 8 {
+			truncatedToken = truncatedToken[:8] + "..."
+		}
 		pipe := m.redis.Pipeline()
 		if pipe != nil {
 			pipe.Set(ctx, fmt.Sprintf("apikey:%s:instance", token), m.instanceID, clientExpiry)
@@ -165,6 +196,11 @@ func (m *ClientManager) AddClient(conn *websocket.Conn, id, token, tokenName, wo
 			if customName != "" {
 				pipe.Set(ctx, fmt.Sprintf("client:%s:customName", id), customName, clientExpiry)
 			}
+			if names := featureList(features); names != "" {
+				pipe.Set(ctx, fmt.Sprintf("client:%s:features", id), names, clientExpiry)
+			} else {
+				pipe.Del(ctx, fmt.Sprintf("client:%s:features", id))
+			}
 			pipe.SAdd(ctx, fmt.Sprintf("apikey:%s:clients", token), id)
 			pipe.Expire(ctx, fmt.Sprintf("apikey:%s:clients", token), clientExpiry)
 			if _, err := pipe.Exec(ctx); err != nil {
@@ -183,7 +219,6 @@ func (m *ClientManager) AddClient(conn *websocket.Conn, id, token, tokenName, wo
 		Str("tokenName", client.TokenName()).
 		Msg("Client connected")
 
-	// Notify listeners (e.g., upsert known client, log connection, send notification)
 	if m.OnClientConnected != nil {
 		m.OnClientConnected(id, token, client.Info(m.instanceID))
 	}
@@ -192,11 +227,8 @@ func (m *ClientManager) AddClient(conn *websocket.Conn, id, token, tokenName, wo
 	return client, nil
 }
 
-// SetClientConnectionTokenID records the connection token ID that
-// authenticated a client, both on the local Client struct and in Redis
-// (so cross-instance handlers can look it up later for revocation).
-//
-// Called by the relay connection handler after AddClient.
+// SetClientConnectionTokenID records the authenticating token locally and in
+// Redis, so a cross-instance handler can find it at revocation time.
 func (m *ClientManager) SetClientConnectionTokenID(clientID string, tokenID int64) {
 	m.mu.RLock()
 	client := m.clients[clientID]
@@ -216,9 +248,7 @@ func (m *ClientManager) SetClientConnectionTokenID(clientID string, tokenID int6
 	}
 }
 
-// LookupClientConnectionTokenID returns the connection token ID associated
-// with a client, checking local memory first and falling back to Redis for
-// clients connected to other instances. Returns 0 if no token ID is known.
+// LookupClientConnectionTokenID reads local memory, then Redis. 0 when unknown.
 func (m *ClientManager) LookupClientConnectionTokenID(ctx context.Context, clientID string) int64 {
 	m.mu.RLock()
 	client := m.clients[clientID]
@@ -239,7 +269,6 @@ func (m *ClientManager) LookupClientConnectionTokenID(ctx context.Context, clien
 	return 0
 }
 
-// RemoveClient removes a client and cleans up state.
 func (m *ClientManager) RemoveClient(id string) {
 	m.mu.Lock()
 	client, exists := m.clients[id]
@@ -250,12 +279,6 @@ func (m *ClientManager) RemoveClient(id string) {
 
 	token := client.APIKey()
 
-	// Notify listeners (e.g., terminate interactive sessions)
-	if m.OnClientRemoved != nil {
-		m.OnClientRemoved(id, token)
-	}
-
-	// Clean up local state
 	delete(m.clients, id)
 	if group, ok := m.tokenGroups[token]; ok {
 		delete(group, id)
@@ -265,8 +288,14 @@ func (m *ClientManager) RemoveClient(id string) {
 	}
 	m.mu.Unlock()
 
-	// Close SSE connections on this instance and signal peer instances to do the same.
-	// This ensures SSE clients reconnect to the instance the module lands on next.
+	// Outside the lock, as OnSSEClose below. The callback ends sessions and
+	// notifies their consumers, thus it must never run under m.mu: every API
+	// request waits on that lock.
+	if m.OnClientRemoved != nil {
+		m.OnClientRemoved(id, token)
+	}
+
+	// Each SSE client then reconnects to the instance the module reaches next.
 	if m.OnSSEClose != nil {
 		m.OnSSEClose(id)
 	}
@@ -278,12 +307,12 @@ func (m *ClientManager) RemoveClient(id string) {
 		}
 	}
 
-	// Clean up Redis
 	if m.redis != nil && m.redis.IsConnected() {
 		ctx := context.Background()
 		m.redis.SafeDel(ctx, fmt.Sprintf("client:%s:instance", id))
 		m.redis.SafeDel(ctx, fmt.Sprintf("client:%s:apikey", id))
 		m.redis.SafeDel(ctx, fmt.Sprintf("client:%s:connectionTokenId", id))
+		m.redis.SafeDel(ctx, fmt.Sprintf("client:%s:features", id))
 		m.redis.SafeSRem(ctx, fmt.Sprintf("apikey:%s:clients", token), id)
 
 		remaining, _ := m.redis.SafeSCard(ctx, fmt.Sprintf("apikey:%s:clients", token))
@@ -302,10 +331,8 @@ func (m *ClientManager) RemoveClient(id string) {
 	metrics.WSConnectionsActive.Dec()
 }
 
-// RemoveClientIfMatch removes the client only if the registered *Client pointer
-// matches expected. This prevents the evict-and-replace race where the old
-// connection's deferred cleanup goroutine would otherwise remove the freshly
-// registered replacement client.
+// RemoveClientIfMatch guards the evict-and-replace race: without the pointer
+// check, the old connection's deferred cleanup would remove its replacement.
 func (m *ClientManager) RemoveClientIfMatch(id string, expected *Client) {
 	m.mu.Lock()
 	client, exists := m.clients[id]
@@ -314,9 +341,6 @@ func (m *ClientManager) RemoveClientIfMatch(id string, expected *Client) {
 		return
 	}
 	token := client.APIKey()
-	if m.OnClientRemoved != nil {
-		m.OnClientRemoved(id, token)
-	}
 	delete(m.clients, id)
 	if group, ok := m.tokenGroups[token]; ok {
 		delete(group, id)
@@ -325,6 +349,11 @@ func (m *ClientManager) RemoveClientIfMatch(id string, expected *Client) {
 		}
 	}
 	m.mu.Unlock()
+
+	// Outside the lock, for the reason given in RemoveClient.
+	if m.OnClientRemoved != nil {
+		m.OnClientRemoved(id, token)
+	}
 
 	if m.OnSSEClose != nil {
 		m.OnSSEClose(id)
@@ -341,6 +370,7 @@ func (m *ClientManager) RemoveClientIfMatch(id string, expected *Client) {
 		m.redis.SafeDel(ctx, fmt.Sprintf("client:%s:instance", id))
 		m.redis.SafeDel(ctx, fmt.Sprintf("client:%s:apikey", id))
 		m.redis.SafeDel(ctx, fmt.Sprintf("client:%s:connectionTokenId", id))
+		m.redis.SafeDel(ctx, fmt.Sprintf("client:%s:features", id))
 		m.redis.SafeSRem(ctx, fmt.Sprintf("apikey:%s:clients", token), id)
 		remaining, _ := m.redis.SafeSCard(ctx, fmt.Sprintf("apikey:%s:clients", token))
 		if remaining == 0 {
@@ -357,12 +387,8 @@ func (m *ClientManager) RemoveClientIfMatch(id string, expected *Client) {
 	metrics.WSConnectionsActive.Dec()
 }
 
-// SnapshotLocalClients returns a point-in-time copy of all clients connected
-// to this instance. Used by the reconciliation loop in server.go to
-// independently validate each client's credentials against the database.
-//
-// The returned slice is safe to iterate outside of any lock — the underlying
-// *Client pointers remain valid until their natural Disconnect.
+// SnapshotLocalClients returns a copy the caller can walk outside any lock.
+// Each *Client stays valid until its own Disconnect.
 func (m *ClientManager) SnapshotLocalClients() []*Client {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -373,8 +399,6 @@ func (m *ClientManager) SnapshotLocalClients() []*Client {
 	return out
 }
 
-// ForceDisconnectLocal closes a specific client on this instance with the
-// given close code + reason. Used by the reconciliation loop.
 func (m *ClientManager) ForceDisconnectLocal(c *Client, closeCode int, reason string) {
 	if c == nil {
 		return
@@ -382,19 +406,12 @@ func (m *ClientManager) ForceDisconnectLocal(c *Client, closeCode int, reason st
 	m.closeClients([]*Client{c}, closeCode, reason, "reconciliation")
 }
 
-// GetClient returns a client by ID, or nil if not found locally.
-// DisconnectByConnectionToken closes any WebSocket clients that authenticated
-// with the given connection token ID. Returns the number of clients disconnected.
-//
-// Called by the DELETE /auth/connection-tokens/:id endpoint to immediately
-// terminate any active sessions using the revoked token. Without this, a
-// revoked token would still allow its existing connection to function until
-// the next reconnect.
+// DisconnectByConnectionToken ends every session of a revoked token at once;
+// otherwise those connections survive until their next reconnect.
 func (m *ClientManager) DisconnectByConnectionToken(tokenID int64) int {
 	return m.disconnectLocalByToken(tokenID, 4002, "Connection token revoked")
 }
 
-// disconnectLocalByToken closes matching clients on this instance only.
 func (m *ClientManager) disconnectLocalByToken(tokenID int64, closeCode int, reason string) int {
 	if tokenID == 0 {
 		return 0
@@ -408,10 +425,12 @@ func (m *ClientManager) disconnectLocalByToken(tokenID int64, closeCode int, rea
 	}
 	m.mu.RUnlock()
 
-	return m.closeClients(toDisconnect, closeCode, reason, "connection token revocation")
+	// A /ws/api session that authenticated with this token holds every scope,
+	// thus it must go with the module connection.
+	consumers := CloseClientAPIConnectionsForConnectionToken(tokenID, closeCode, reason)
+	return m.closeClients(toDisconnect, closeCode, reason, "connection token revocation") + consumers
 }
 
-// disconnectLocalByClientID closes the matching client on this instance only.
 func (m *ClientManager) disconnectLocalByClientID(clientID string, closeCode int, reason string) int {
 	if clientID == "" {
 		return 0
@@ -425,8 +444,6 @@ func (m *ClientManager) disconnectLocalByClientID(clientID string, closeCode int
 	return m.closeClients([]*Client{c}, closeCode, reason, "client-id disconnect broadcast")
 }
 
-// disconnectLocalByAPIKey closes every client registered under the given
-// master API key on this instance only.
 func (m *ClientManager) disconnectLocalByAPIKey(apiKey string, closeCode int, reason string) int {
 	if apiKey == "" {
 		return 0
@@ -441,7 +458,10 @@ func (m *ClientManager) disconnectLocalByAPIKey(apiKey string, closeCode int, re
 		}
 	}
 	m.mu.RUnlock()
-	return m.closeClients(toDisconnect, closeCode, reason, "api-key disconnect broadcast")
+	// Consumer connections on /ws/api authenticate with the same account, thus
+	// they must go too: otherwise a disabled account keeps its API sessions.
+	consumers := CloseClientAPIConnectionsForKey(apiKey, closeCode, reason)
+	return m.closeClients(toDisconnect, closeCode, reason, "api-key disconnect broadcast") + consumers
 }
 
 func (m *ClientManager) closeClients(clients []*Client, closeCode int, reason, logReason string) int {
@@ -455,20 +475,50 @@ func (m *ClientManager) closeClients(clients []*Client, closeCode int, reason, l
 			Int("closeCode", closeCode).
 			Str("reason", logReason).
 			Msg("Force-disconnecting client")
-		// Send close frame first so the module gets a concrete code.
-		_ = c.Conn().WriteMessage(websocket.CloseMessage,
-			websocket.FormatCloseMessage(closeCode, reason))
+		// WriteControl, not WriteMessage: the client's write pump owns the data
+		// frames, and a concurrent gorilla data write panics.
+		_ = c.Conn().WriteControl(websocket.CloseMessage,
+			websocket.FormatCloseMessage(closeCode, reason),
+			time.Now().Add(2*time.Second))
 		c.Disconnect()
 		count++
 	}
 	return count
 }
 
-// BroadcastDisconnectByConnectionToken disconnects matching clients on THIS
-// instance and publishes a Redis pub/sub command so every other instance
-// does the same. Returns the number of clients disconnected locally.
-//
-// Safe to call when Redis is not configured — falls back to local-only.
+// CloseServerShutdown is the close code for a relay that stops. The module
+// keeps its token and reconnects.
+const CloseServerShutdown = 4005
+
+// CloseAllLocal closes every module and /ws/api connection on this instance
+// with closeCode. It writes the close frames in parallel, thus one slow peer
+// does not delay the others. Call it at shutdown: the HTTP server does not
+// close hijacked connections. It gives the number it closed.
+func (m *ClientManager) CloseAllLocal(closeCode int, reason string) int {
+	m.shuttingDown.Store(true)
+	clients := m.SnapshotLocalClients()
+	var wg sync.WaitGroup
+	for _, c := range clients {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			m.closeClients([]*Client{c}, closeCode, reason, "server shutdown")
+		}()
+	}
+	consumers := CloseAllClientAPIConnections(closeCode, reason)
+	wg.Wait()
+	return len(clients) + consumers
+}
+
+// ShuttingDown reports whether CloseAllLocal ran. A client that goes away then
+// connects again to another instance, thus OnClientRemoved must not report a
+// disconnect.
+func (m *ClientManager) ShuttingDown() bool {
+	return m.shuttingDown.Load()
+}
+
+// BroadcastDisconnectByConnectionToken acts locally and publishes to the other
+// instances. Without Redis it is local-only. Returns the local count.
 func (m *ClientManager) BroadcastDisconnectByConnectionToken(ctx context.Context, tokenID int64, reason string) int {
 	local := m.disconnectLocalByToken(tokenID, 4002, reason)
 	if m.redis != nil && m.redis.IsConnected() {
@@ -488,7 +538,6 @@ func (m *ClientManager) BroadcastDisconnectByConnectionToken(ctx context.Context
 	return local
 }
 
-// BroadcastDisconnectByClientID does the same thing, keyed by client ID.
 func (m *ClientManager) BroadcastDisconnectByClientID(ctx context.Context, clientID, reason string) int {
 	local := m.disconnectLocalByClientID(clientID, 4002, reason)
 	if m.redis != nil && m.redis.IsConnected() {
@@ -508,9 +557,7 @@ func (m *ClientManager) BroadcastDisconnectByClientID(ctx context.Context, clien
 	return local
 }
 
-// BroadcastDisconnectByAPIKey disconnects all clients registered under the
-// given master API key across every instance. Useful for user-level actions
-// like key rotation, account deletion, or lockout.
+// BroadcastDisconnectByAPIKey covers key rotation, account deletion, account disable.
 func (m *ClientManager) BroadcastDisconnectByAPIKey(ctx context.Context, apiKey, reason string) int {
 	local := m.disconnectLocalByAPIKey(apiKey, 4002, reason)
 	if m.redis != nil && m.redis.IsConnected() {
@@ -530,14 +577,11 @@ func (m *ClientManager) BroadcastDisconnectByAPIKey(ctx context.Context, apiKey,
 	return local
 }
 
-// StartDisconnectSubscriber subscribes to the Redis disconnect channel and
-// acts on incoming commands locally. No-op if Redis isn't connected.
-//
-// Commands published by this instance are ignored (via Origin check) since
-// the local disconnect already happened synchronously at publish time.
+// StartDisconnectSubscriber applies incoming disconnect commands locally. The
+// Origin check drops our own, already applied at publish time.
 func (m *ClientManager) StartDisconnectSubscriber(ctx context.Context) {
 	if m.redis == nil || !m.redis.IsConnected() {
-		log.Info().Msg("Redis not connected; disconnect broadcaster running in single-instance mode")
+		log.Info().Msg("Redis is not connected. The disconnect broadcaster runs in single-instance mode")
 		return
 	}
 
@@ -579,7 +623,6 @@ func (m *ClientManager) handleDisconnectCommand(payload string) {
 		log.Warn().Err(err).Str("payload", payload).Msg("Failed to parse disconnect command")
 		return
 	}
-	// Skip messages we published ourselves — the local disconnect already ran.
 	if cmd.Origin == m.instanceID {
 		return
 	}
@@ -622,7 +665,18 @@ func (m *ClientManager) GetClient(id string) *Client {
 	return m.clients[id]
 }
 
-// GetClientInstanceID checks Redis for which instance hosts a client.
+// ClientAPIKey returns the owning account's key hash, which proves a supplied
+// clientId belongs to the caller. "" is not proof of absence: the client may be
+// offline or on another instance.
+func (m *ClientManager) ClientAPIKey(id string) string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if c, ok := m.clients[id]; ok {
+		return c.APIKey()
+	}
+	return ""
+}
+
 func (m *ClientManager) GetClientInstanceID(ctx context.Context, id string) (string, error) {
 	if m.redis == nil || !m.redis.IsConnected() {
 		return "", nil
@@ -630,8 +684,6 @@ func (m *ClientManager) GetClientInstanceID(ctx context.Context, id string) (str
 	return m.redis.SafeGet(ctx, fmt.Sprintf("client:%s:instance", id))
 }
 
-// IsClientOnlineAnywhere returns true if the client is connected to any relay
-// instance — checks local memory first, then falls back to Redis.
 func (m *ClientManager) IsClientOnlineAnywhere(ctx context.Context, id string) bool {
 	if m.GetClient(id) != nil {
 		return true
@@ -643,12 +695,23 @@ func (m *ClientManager) IsClientOnlineAnywhere(ctx context.Context, id string) b
 	return v != ""
 }
 
-// GetClientRemoteInstance returns the instance ID of the instance hosting the
-// client, or "" if the client is local or not connected anywhere.
-// Used by the remote-request handler to forward actions cross-instance.
+// ClientHasFeatureAnywhere reports whether the client has the feature, on
+// this instance or, through Redis, on another one.
+func (m *ClientManager) ClientHasFeatureAnywhere(ctx context.Context, id, name string) bool {
+	if c := m.GetClient(id); c != nil {
+		return c.HasFeature(name)
+	}
+	if m.redis == nil || !m.redis.IsConnected() {
+		return false
+	}
+	v, _ := m.redis.SafeGet(ctx, fmt.Sprintf("client:%s:features", id))
+	return slices.Contains(strings.Split(v, ","), name)
+}
+
+// GetClientRemoteInstance returns "" for a local or absent client.
 func (m *ClientManager) GetClientRemoteInstance(ctx context.Context, id string) string {
 	if m.GetClient(id) != nil {
-		return "" // local — no forwarding needed
+		return "" // local, no forwarding needed
 	}
 	if m.redis == nil || !m.redis.IsConnected() {
 		return ""
@@ -660,15 +723,6 @@ func (m *ClientManager) GetClientRemoteInstance(ctx context.Context, id string) 
 	return instanceID
 }
 
-// GetInstanceForAPIKey checks Redis for which instance serves an API key.
-func (m *ClientManager) GetInstanceForAPIKey(ctx context.Context, apiKey string) (string, error) {
-	if m.redis == nil || !m.redis.IsConnected() {
-		return "", nil
-	}
-	return m.redis.SafeGet(ctx, fmt.Sprintf("apikey:%s:instance", apiKey))
-}
-
-// GetConnectedClients returns client IDs connected with the given API key.
 func (m *ClientManager) GetConnectedClients(apiKey string) []string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -687,7 +741,6 @@ func (m *ClientManager) GetConnectedClients(apiKey string) []string {
 	return ids
 }
 
-// GetConnectedClientInfos returns full client info for an API key.
 func (m *ClientManager) GetConnectedClientInfos(apiKey string) []ClientInfo {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -706,8 +759,7 @@ func (m *ClientManager) GetConnectedClientInfos(apiKey string) []ClientInfo {
 	return infos
 }
 
-// GetAllClientInfos returns info for ALL connected clients across all API keys.
-// Used by admin endpoints to view system-wide WebSocket connections.
+// GetAllClientInfos spans every API key, for the admin endpoints.
 func (m *ClientManager) GetAllClientInfos() []ClientInfo {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -720,7 +772,6 @@ func (m *ClientManager) GetAllClientInfos() []ClientInfo {
 	return infos
 }
 
-// CountConnectedClients returns the total number of alive connected clients.
 func (m *ClientManager) CountConnectedClients() int {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -733,9 +784,8 @@ func (m *ClientManager) CountConnectedClients() int {
 	return count
 }
 
-// UpdateClientLastSeen updates a client's last seen timestamp and refreshes Redis TTLs.
-// Called from the pong handler (every ping interval) to keep cross-instance routing
-// keys alive. All EXPIRE calls are batched in a single pipeline round-trip.
+// UpdateClientLastSeen also refreshes the Redis TTLs, keeping the cross-instance
+// routing keys alive. The pong handler calls it every ping interval.
 func (m *ClientManager) UpdateClientLastSeen(id string) {
 	m.mu.RLock()
 	client, exists := m.clients[id]
@@ -754,6 +804,8 @@ func (m *ClientManager) UpdateClientLastSeen(id string) {
 		if pipe != nil {
 			pipe.Expire(ctx, fmt.Sprintf("client:%s:instance", id), clientExpiry)
 			pipe.Expire(ctx, fmt.Sprintf("client:%s:apikey", id), clientExpiry)
+			pipe.Expire(ctx, fmt.Sprintf("client:%s:features", id), clientExpiry)
+			pipe.Expire(ctx, fmt.Sprintf("client:%s:connectionTokenId", id), clientExpiry)
 			pipe.Expire(ctx, fmt.Sprintf("apikey:%s:clients", token), clientExpiry)
 			pipe.Expire(ctx, fmt.Sprintf("apikey:%s:instance", token), clientExpiry)
 			if _, err := pipe.Exec(ctx); err != nil {
@@ -763,22 +815,20 @@ func (m *ClientManager) UpdateClientLastSeen(id string) {
 	}
 }
 
-// OnMessageType registers a handler for a specific message type.
 func (m *ClientManager) OnMessageType(msgType string, handler MessageHandler) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.messageHandlers[msgType] = append(m.messageHandlers[msgType], handler)
 }
 
-// OnRawMessageType registers a handler that also receives the raw message bytes.
 func (m *ClientManager) OnRawMessageType(msgType string, handler RawMessageHandler) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.rawMessageHandlers[msgType] = append(m.rawMessageHandlers[msgType], handler)
 }
 
-// HandleIncomingMessageFast routes a message using only the type string and raw bytes.
-// Full JSON parse is deferred until a non-raw handler needs it.
+// HandleIncomingMessageFast defers the full JSON parse until a non-raw handler
+// needs it.
 func (m *ClientManager) HandleIncomingMessageFast(clientID string, msgType string, rawBytes []byte) {
 	m.mu.RLock()
 	client, exists := m.clients[clientID]
@@ -795,21 +845,19 @@ func (m *ClientManager) HandleIncomingMessageFast(clientID string, msgType strin
 		return
 	}
 
-	// Check for raw handlers first (no parse needed)
 	m.mu.RLock()
 	rawHandlers := m.rawMessageHandlers[msgType]
 	handlers := m.messageHandlers[msgType]
 	m.mu.RUnlock()
 
 	if len(rawHandlers) > 0 {
-		// Fast extract requestId for raw handlers
 		var partialMsg struct {
-			RequestID string `json:"requestId"`
+			RequestID string  `json:"requestId"`
 			Error     *string `json:"error"`
 		}
-		json.Unmarshal(rawBytes, &partialMsg) // Partial parse — only extracts 2 fields
+		json.Unmarshal(rawBytes, &partialMsg) // partial parse, only 2 fields needed
 
-		data := map[string]interface{}{
+		data := map[string]any{
 			"requestId": partialMsg.RequestID,
 		}
 		if partialMsg.Error != nil {
@@ -829,9 +877,8 @@ func (m *ClientManager) HandleIncomingMessageFast(clientID string, msgType strin
 		return
 	}
 
-	// Fall back to full parse for regular handlers
 	if len(handlers) > 0 {
-		var message map[string]interface{}
+		var message map[string]any
 		if err := json.Unmarshal(rawBytes, &message); err != nil {
 			return
 		}
@@ -848,16 +895,14 @@ func (m *ClientManager) HandleIncomingMessageFast(clientID string, msgType strin
 		return
 	}
 
-	// Broadcast unhandled — needs full parse
-	var message map[string]interface{}
+	var message map[string]any
 	if err := json.Unmarshal(rawBytes, &message); err != nil {
 		return
 	}
 	m.BroadcastToGroup(clientID, message)
 }
 
-// HandleIncomingMessage routes an incoming message to registered handlers (full parse already done).
-func (m *ClientManager) HandleIncomingMessage(clientID string, message map[string]interface{}, rawBytes []byte) {
+func (m *ClientManager) HandleIncomingMessage(clientID string, message map[string]any, rawBytes []byte) {
 	m.mu.RLock()
 	client, exists := m.clients[clientID]
 	if !exists {
@@ -870,13 +915,11 @@ func (m *ClientManager) HandleIncomingMessage(clientID string, message map[strin
 
 	msgType, _ := message["type"].(string)
 
-	// Handle ping
 	if msgType == "ping" {
 		client.Send(map[string]string{"type": "pong"})
 		return
 	}
 
-	// Dispatch to registered handlers
 	m.mu.RLock()
 	handlers := m.messageHandlers[msgType]
 	rawHandlers := m.rawMessageHandlers[msgType]
@@ -910,12 +953,10 @@ func (m *ClientManager) HandleIncomingMessage(clientID string, message map[strin
 		return
 	}
 
-	// Broadcast unhandled messages to the group
 	m.BroadcastToGroup(clientID, message)
 }
 
-// BroadcastToGroup sends a message to all clients sharing the same API key.
-func (m *ClientManager) BroadcastToGroup(senderID string, message interface{}) {
+func (m *ClientManager) BroadcastToGroup(senderID string, message any) {
 	m.mu.RLock()
 	sender, exists := m.clients[senderID]
 	if !exists {
@@ -930,7 +971,6 @@ func (m *ClientManager) BroadcastToGroup(senderID string, message interface{}) {
 		return
 	}
 
-	// Collect targets while holding the lock
 	var targets []*Client
 	for id := range group {
 		if id != senderID {
@@ -946,7 +986,6 @@ func (m *ClientManager) BroadcastToGroup(senderID string, message interface{}) {
 	}
 }
 
-// CleanupInactiveClients removes clients that are no longer alive.
 func (m *ClientManager) CleanupInactiveClients() {
 	m.mu.RLock()
 	var toRemove []string
@@ -963,7 +1002,6 @@ func (m *ClientManager) CleanupInactiveClients() {
 	}
 }
 
-// StartCleanupLoop starts a goroutine that periodically cleans up inactive clients.
 func (m *ClientManager) StartCleanupLoop(ctx context.Context, interval time.Duration) {
 	go func() {
 		ticker := time.NewTicker(interval)
