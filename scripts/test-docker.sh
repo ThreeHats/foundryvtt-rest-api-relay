@@ -33,6 +33,20 @@
 #   FOUNDRY_V<major>_BUILD — pin one exact build, e.g. FOUNDRY_V14_BUILD=14.367.
 #                      Unset follows the major tag, so the build then depends on
 #                      the day of the run. Every run prints the build it used.
+#   FOUNDRY_IMAGE    — a full image reference, for example
+#                      threehats/quicksilvervtt-lite@sha256:<digest>. It
+#                      replaces the tag, so the run tests exactly that image.
+#   FOUNDRY_DOWNLOAD_LOCK — a lock file that the run holds while Foundry starts
+#                      (the download and the install). Give each tool that
+#                      downloads Foundry with one account the same file, so
+#                      that only one download runs at a time. Unset: no lock.
+#                      scripts/test-docker-multi.sh also uses it.
+#                      FOUNDRY_DOWNLOAD_LOCK_WAIT is the longest wait in
+#                      seconds (default 3600).
+#   RELAY_WAIT       — the longest wait for the local relay, in seconds
+#                      (default 300).
+#   LITE_SCHEMA      — a quicksilvervtt-lite config schema file that replaces
+#                      the pinned copy. See scripts/generate-foundry-configs.ts.
 #   GM_PASSWORD      — world GM password. The shipped configs have none.
 #   ADMIN_EMAIL / ADMIN_PASSWORD — the admin account the relay seeds and the
 #                      admin suite logs in as. Defaults are test values.
@@ -77,6 +91,34 @@ MAJOR="${1:-13}"
 . "$SCRIPT_DIR/shared/second-client.sh"
 # shellcheck source=scripts/shared/staging-guard.sh
 . "$SCRIPT_DIR/shared/staging-guard.sh"
+# shellcheck source=scripts/shared/download-lock.sh
+. "$SCRIPT_DIR/shared/download-lock.sh"
+
+# --- Run outcome ---
+# Each exit writes test-results/harness-outcome.json, so a caller can tell
+# where the run stopped. "phase" is one of:
+#   prepare  before `compose up`: the env, the module build, the configs
+#   stack    `compose up`, the relay and the Postgres checks
+#   foundry  the wait for the Foundry world, and the build check
+#   client   the external relay client (RELAY_MODE=external)
+#   jest     the suite ran. exitCode is then the exit code of Jest.
+OUTCOME_FILE="$REPO_DIR/test-results/harness-outcome.json"
+SETUP_RESULT_FILE="$REPO_DIR/test-results/.quicksilver-setup-result.json"
+HARNESS_PHASE=prepare
+RESOLVED_BUILD=""
+FOUNDRY_IMAGE_REF=""
+mkdir -p "$REPO_DIR/test-results"
+rm -f "$OUTCOME_FILE" "$SETUP_RESULT_FILE"
+write_outcome() {
+  python3 -c 'import json, sys
+json.dump({"phase": sys.argv[2], "exitCode": int(sys.argv[3]), "build": sys.argv[4], "image": sys.argv[5]}, open(sys.argv[1], "w"))' \
+    "$OUTCOME_FILE" "$HARNESS_PHASE" "$1" "$RESOLVED_BUILD" "$FOUNDRY_IMAGE_REF" 2>/dev/null || true
+}
+trap 'write_outcome $?' EXIT
+# Convert INT/TERM into a normal exit so the EXIT trap always runs — a killed
+# run must not leak the Foundry/relay containers (and the headless Chrome
+# sessions inside the relay).
+trap 'exit 130' INT TERM
 
 # --- Load env file (same format as a quicksilvervtt-lite .env) ---
 ENV_FILE="${ENV_FILE:-$REPO_DIR/.env.test.docker}"
@@ -104,6 +146,8 @@ if [ -n "$FOUNDRY_BUILD" ]; then
 fi
 FOUNDRY_IMAGE_TAG="${FOUNDRY_BUILD:-$MAJOR}"
 export FOUNDRY_IMAGE_TAG
+# The image that compose starts: FOUNDRY_IMAGE when it is set, else the tag.
+FOUNDRY_IMAGE_REF="${FOUNDRY_IMAGE:-threehats/quicksilvervtt-lite:${FOUNDRY_IMAGE_TAG}}"
 
 # The build reported by a live Foundry, from its /api/status payload.
 build_of() { printf '%s' "$1" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p'; }
@@ -221,11 +265,13 @@ chmod 0777 "$FOUNDRY_CACHE_DIR" 2>/dev/null || true
 # Per-major subdirs do not stop a clash between uids. See
 # scripts/shared/foundry-cache.sh.
 open_harness_cache "$FOUNDRY_CACHE_DIR" "$HARNESS_CACHE_DIR" \
-  "threehats/quicksilvervtt-lite:${FOUNDRY_IMAGE_TAG}" busybox
+  "$FOUNDRY_IMAGE_REF" busybox
 export FOUNDRY_CACHE_DIR
 
 echo "=== Docker Integration Tests: Foundry v${MAJOR} ==="
-if [ -n "$FOUNDRY_BUILD" ]; then
+if [ -n "${FOUNDRY_IMAGE:-}" ]; then
+  echo "  Foundry image: ${FOUNDRY_IMAGE_REF} (set by FOUNDRY_IMAGE)"
+elif [ -n "$FOUNDRY_BUILD" ]; then
   echo "  Foundry image: quicksilvervtt-lite:${FOUNDRY_IMAGE_TAG} (pinned by ${BUILD_VAR})"
 else
   echo "  Foundry image: quicksilvervtt-lite:${FOUNDRY_IMAGE_TAG} (unpinned — tracks the newest ${MAJOR}.x build)"
@@ -337,24 +383,25 @@ PG_FILE="$(pg_compose_file)"
 [ -n "${COMPOSE_EXTRA_FILE:-}" ] && COMPOSE_ARGS+=(-f "$COMPOSE_EXTRA_FILE")
 pg_set_compose "${COMPOSE_ARGS[@]}"
 
-if [ "$RELAY_MODE" = "external" ]; then
-  # Start Foundry alone. Naming the service also keeps the relay image from
-  # being built, which an external run has no use for.
-  docker compose "${COMPOSE_ARGS[@]}" up -d foundry
-else
-  docker compose "${COMPOSE_ARGS[@]}" up -d --build
-fi
+# Held from here until the world is active or the wait gives up.
+acquire_download_lock || exit 1
 
 # PID of EXTERNAL_CLIENT_CMD, so teardown can stop it.
 EXTERNAL_CLIENT_PID=""
 
 teardown() {
+  release_download_lock
   if [ -n "$EXTERNAL_CLIENT_PID" ] && kill -0 "$EXTERNAL_CLIENT_PID" 2>/dev/null; then
     echo "Stopping the external relay client..."
     kill "$EXTERNAL_CLIENT_PID" 2>/dev/null || true
     wait "$EXTERNAL_CLIENT_PID" 2>/dev/null || true
   fi
   pg_examples_restore "$REPO_DIR"
+  # What lite wrote about its setup, for the caller. The file is absent when
+  # the container did not get that far. `docker cp` also reads a container
+  # that stopped.
+  docker cp "$(docker compose "${COMPOSE_ARGS[@]}" ps -aq foundry 2>/dev/null | head -n1)":/data/.quicksilver-setup-result.json \
+    "$SETUP_RESULT_FILE" >/dev/null 2>&1 || true
   if [ -n "${KEEP_RUNNING:-}" ]; then
     echo ""
     echo "KEEP_RUNNING set — stack left up. Relay: ${RELAY_BASE_URL}${FOUNDRY_HOST_PORT:+  Foundry UI: http://localhost:${FOUNDRY_HOST_PORT}}"
@@ -364,11 +411,19 @@ teardown() {
     docker compose "${COMPOSE_ARGS[@]}" down -v
   fi
 }
-trap teardown EXIT
-# Convert INT/TERM into a normal exit so the EXIT trap (teardown) always runs —
-# a killed run must not leak the Foundry/relay containers (and the headless
-# Chrome sessions inside the relay).
-trap 'exit 130' INT TERM
+# The stack exists from the first `up`, also when `up` fails part way.
+# A failure in the teardown must not change the exit status of the run.
+trap 'rc=$?; write_outcome "$rc"; set +e; teardown; exit "$rc"' EXIT
+HARNESS_PHASE=stack
+
+if [ "$RELAY_MODE" = "external" ]; then
+  # Start Foundry alone. Naming the service also keeps the relay image from
+  # being built, which an external run has no use for.
+  docker compose "${COMPOSE_ARGS[@]}" up -d foundry
+else
+  docker compose "${COMPOSE_ARGS[@]}" up -d --build
+fi
+
 
 # --- Wait for relay ---
 pg_wait_ready || exit 1
@@ -385,7 +440,16 @@ if [ "$RELAY_MODE" = "external" ]; then
     fi
   done
 else
-  until curl -fsS "${RELAY_BASE_URL}/api/health" >/dev/null 2>&1; do sleep 2; done
+  RELAY_MAX_WAIT="$(relay_wait_limit)" || exit 1
+  RELAY_WAITED=0
+  until curl -fsS "${RELAY_BASE_URL}/api/health" >/dev/null 2>&1; do
+    sleep 2; RELAY_WAITED=$((RELAY_WAITED + 2))
+    if [ "$RELAY_WAITED" -ge "$RELAY_MAX_WAIT" ]; then
+      echo "ERROR: the relay at ${RELAY_BASE_URL} was not healthy within ${RELAY_MAX_WAIT}s. Recent logs:" >&2
+      docker compose "${COMPOSE_ARGS[@]}" logs --tail=60 relay >&2 || true
+      exit 1
+    fi
+  done
 fi
 echo "  Relay healthy."
 
@@ -395,6 +459,7 @@ pg_upgrade_scenario || exit 1
 pg_run_go_tests "$REPO_DIR" || exit 1
 
 # --- Wait for Foundry to finish downloading + load the world ---
+HARNESS_PHASE=foundry
 echo "  Waiting for Foundry world (first run downloads Foundry + dnd5e, can take minutes)..."
 WAITED=0; MAX_WAIT=600
 # Check via the relay container, which shares the Docker network with Foundry —
@@ -417,17 +482,26 @@ until foundry_active; do
   fi
   [ $((WAITED % 30)) -eq 0 ] && echo "  ...still waiting (${WAITED}s)"
 done
+release_download_lock
 echo "  Foundry world active."
 
 # The build this run really used. Unpinned, it is whatever the major tag held
 # today, so print it: that is what makes an upstream bump visible.
-if [ "$RELAY_MODE" = "external" ]; then
-  FOUNDRY_STATUS="$(curl -fsS "http://localhost:${FOUNDRY_HOST_PORT}/api/status" 2>/dev/null || true)"
-else
-  FOUNDRY_STATUS="$(docker compose "${COMPOSE_ARGS[@]}" exec -T relay \
-    curl -fsS http://foundry:30000/api/status 2>/dev/null || true)"
+for _ in 1 2 3; do
+  if [ "$RELAY_MODE" = "external" ]; then
+    FOUNDRY_STATUS="$(curl -fsS "http://localhost:${FOUNDRY_HOST_PORT}/api/status" 2>/dev/null || true)"
+  else
+    FOUNDRY_STATUS="$(docker compose "${COMPOSE_ARGS[@]}" exec -T relay \
+      curl -fsS http://foundry:30000/api/status 2>/dev/null || true)"
+  fi
+  RESOLVED_BUILD="$(build_of "$FOUNDRY_STATUS")"
+  [ -n "$RESOLVED_BUILD" ] && break
+  sleep 2
+done
+if [ -n "${FOUNDRY_IMAGE:-}" ] && [ -n "$RESOLVED_BUILD" ] && [ "${RESOLVED_BUILD%%.*}" != "$MAJOR" ]; then
+  echo "ERROR: FOUNDRY_IMAGE runs Foundry ${RESOLVED_BUILD}, but this run is for major ${MAJOR}." >&2
+  exit 1
 fi
-RESOLVED_BUILD="$(build_of "$FOUNDRY_STATUS")"
 if [ -n "$RESOLVED_BUILD" ]; then
   echo "  Foundry build: ${RESOLVED_BUILD}${FOUNDRY_BUILD:+ (pinned)}"
   if [ -n "$FOUNDRY_BUILD" ] && [ "$RESOLVED_BUILD" != "$FOUNDRY_BUILD" ]; then
@@ -475,6 +549,7 @@ fi
 # "STAGING_CLIENT_ID=<id>" when the relay lists the client, and must keep
 # running until it is stopped.
 if [ -n "${EXTERNAL_CLIENT_CMD:-}" ]; then
+  HARNESS_PHASE=client
   echo "  Connecting the world to ${RELAY_BASE_URL}..."
   EXTERNAL_CLIENT_LOG="$REPO_DIR/test-results/external-client.log"
   mkdir -p "$(dirname "$EXTERNAL_CLIENT_LOG")"
@@ -506,6 +581,7 @@ fi
 # does not get the license key either.
 echo "[4/4] Running integration tests..."
 pg_examples_snapshot "$REPO_DIR"
+HARNESS_PHASE=jest
 set +e
 env -u FOUNDRY_LICENSE_KEY FOUNDRY_USERNAME=Gamemaster FOUNDRY_PASSWORD="$GM_PASSWORD" pnpm test
 TEST_EXIT_CODE=$?

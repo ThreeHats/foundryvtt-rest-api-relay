@@ -9,6 +9,8 @@
 #   FOUNDRY_MAJOR               — Foundry major version, selects the qsl-lite image (e.g. 13)
 #   FOUNDRY_IMAGE_TAG           — optional exact qsl-lite tag (e.g. 13.351). test-docker.sh
 #                                 sets it from FOUNDRY_V<major>_BUILD. Empty = the bare major.
+#   FOUNDRY_IMAGE               — optional full image reference, for example a digest.
+#                                 It replaces the tag.
 #   FOUNDRY_USERNAME            — foundryvtt.com account email (for Foundry download)
 #   FOUNDRY_PASSWORD            — foundryvtt.com account password
 #   FOUNDRY_TEST_CONFIG_FILE    — host path to the per-version quicksilvervtt-lite config
@@ -30,7 +32,8 @@ services:
     # is set, thus the default stays the bare major.
     # FOUNDRY_VERSION is intentionally NOT set here — the image's baked version
     # drives the download, so there is no version-mismatch warning.
-    image: threehats/quicksilvervtt-lite:${FOUNDRY_IMAGE_TAG:-${FOUNDRY_MAJOR:-13}}
+    # FOUNDRY_IMAGE is a full reference, for example a digest. It replaces the tag.
+    image: ${FOUNDRY_IMAGE:-threehats/quicksilvervtt-lite:${FOUNDRY_IMAGE_TAG:-${FOUNDRY_MAJOR:-13}}}
     environment:
       # foundryvtt.com account (for Foundry download) — NOT the world GM login.
       # The world GM login is "Gamemaster" (passwordless by default), used only by

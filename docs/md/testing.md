@@ -141,6 +141,18 @@ scripts/test-docker.sh 13        # 11 | 12 | 13 | 14
 
 Starts a self-contained Foundry (quicksilvervtt-lite) and relay stack in Docker. It waits for the world, runs the full suite, and then stops everything. Needs foundryvtt.com credentials in `.env.test.docker` (see the script header). Set `RELAY_HOST_PORT` if something already occupies 3010.
 
+These variables are optional. The script header lists all of them.
+
+| Variable | Default | Effect |
+|----------|---------|--------|
+| `FOUNDRY_IMAGE` | unset | A full image reference, for example `threehats/quicksilvervtt-lite@sha256:<digest>`. It replaces the tag, thus the run tests exactly that image. |
+| `FOUNDRY_DOWNLOAD_LOCK` | unset | A lock file that the run holds while Foundry starts. Give the same file to each tool that downloads Foundry with one account. Then only one download runs at a time. `test-docker-multi.sh` and `test-matrix.sh` also use it. |
+| `FOUNDRY_DOWNLOAD_LOCK_WAIT` | `3600` | The longest wait for the lock, in seconds. |
+| `RELAY_WAIT` | `300` | The longest wait for the local relay, in seconds. |
+| `LITE_SCHEMA` | unset | A quicksilvervtt-lite config schema file that replaces the pinned copy in `test/foundry-configs`. |
+
+Each exit writes `test-results/harness-outcome.json`. Its `phase` field says where the run stopped: `prepare`, `stack`, `foundry`, `client` or `jest`.
+
 ### Dockerized Suite (All Versions)
 
 ```bash

@@ -26,6 +26,9 @@
 #   FOUNDRY_LICENSE_KEY — see .env.test.docker.example. Strongly recommended:
 #                         without it every boot logs in to foundryvtt.com, and
 #                         three at once is what trips their rate limit.
+#   FOUNDRY_DOWNLOAD_LOCK — a lock file that the run holds while the worlds
+#                         start. See scripts/test-docker.sh.
+#   RELAY_WAIT          — the longest wait for the relay, in seconds (default 300)
 #   FOUNDRY_V<major>_BUILD — pin one exact Foundry build for that major, e.g.
 #                         FOUNDRY_V14_BUILD=14.367. It selects the qsl-lite tag of
 #                         that build. Unset keeps the bare major tag, which tracks
@@ -49,6 +52,8 @@ COMPOSE_FILE="$REPO_DIR/docker-compose.multi.yml"
 . "$SCRIPT_DIR/shared/foundry-cache.sh"
 # shellcheck source=scripts/shared/second-client.sh
 . "$SCRIPT_DIR/shared/second-client.sh"
+# shellcheck source=scripts/shared/download-lock.sh
+. "$SCRIPT_DIR/shared/download-lock.sh"
 
 VERSIONS=("$@")
 [ ${#VERSIONS[@]} -eq 0 ] && VERSIONS=(12 13 14)
@@ -234,9 +239,12 @@ PG_FILE="$(pg_compose_file)"
 [ -n "$PG_FILE" ] && COMPOSE_ARGS+=(-f "$REPO_DIR/$PG_FILE")
 pg_set_compose "${COMPOSE_ARGS[@]}"
 
-docker compose "${COMPOSE_ARGS[@]}" up -d --build "${SERVICES[@]}" || exit 1
+# Held from here until each world is active or the wait gives up.
+acquire_download_lock || exit 1
+RELAY_MAX_WAIT="$(relay_wait_limit)" || exit 1
 
 teardown() {
+  release_download_lock
   pg_examples_restore "$REPO_DIR"
   if [ -n "${KEEP_RUNNING:-}" ]; then
     echo ""
@@ -255,9 +263,19 @@ teardown() {
 trap teardown EXIT
 trap 'exit 130' INT TERM
 
+docker compose "${COMPOSE_ARGS[@]}" up -d --build "${SERVICES[@]}" || exit 1
+
 pg_wait_ready || exit 1
 echo "  Waiting for relay..."
-until curl -fsS "http://localhost:${RELAY_HOST_PORT}/api/health" >/dev/null 2>&1; do sleep 2; done
+RELAY_WAITED=0
+until curl -fsS "http://localhost:${RELAY_HOST_PORT}/api/health" >/dev/null 2>&1; do
+  sleep 2; RELAY_WAITED=$((RELAY_WAITED + 2))
+  if [ "$RELAY_WAITED" -ge "$RELAY_MAX_WAIT" ]; then
+    echo "ERROR: the relay was not healthy within ${RELAY_MAX_WAIT}s. Recent logs:" >&2
+    docker compose "${COMPOSE_ARGS[@]}" logs --tail=60 relay >&2
+    exit 1
+  fi
+done
 echo "  Relay healthy."
 
 # --- Postgres migration checks (run while the worlds boot) ---
@@ -303,6 +321,8 @@ while [ ${#remaining[@]} -gt 0 ]; do
     exit 1
   fi
 done
+
+release_download_lock
 
 # --- Tell the suite where each Foundry is ---
 # Each world has the same name, thus the Docker search of

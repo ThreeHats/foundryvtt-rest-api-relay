@@ -10,16 +10,24 @@
  * Variants are generated, not committed — test/foundry-configs/generated/ is
  * gitignored, and the scripts regenerate before every run.
  *
+ * Each config is checked against the quicksilvervtt-lite config schema, because
+ * lite stops the boot on a config that does not match. The pinned copy is
+ * test/foundry-configs/foundry-config.schema.json (scripts/fetch-lite-schema.sh
+ * updates it). LITE_SCHEMA=<path> names another schema file, for example the
+ * one from the image under test.
+ *
  * Usage:
  *   tsx scripts/generate-foundry-configs.ts [majors...]     # default: 12 13 14
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
+import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020';
 
 const REPO_DIR = path.join(__dirname, '..');
 const CONFIG_DIR = path.join(REPO_DIR, 'test', 'foundry-configs');
 const OUT_DIR = path.join(CONFIG_DIR, 'generated');
+export const PINNED_SCHEMA = path.join(CONFIG_DIR, 'foundry-config.schema.json');
 
 /** Modules that make up the midi-qol stack, including its hard dependencies. */
 const MIDI_STACK = ['midi-qol', 'dae', 'lib-wrapper'];
@@ -84,6 +92,48 @@ function applyRelayOverride(config: any): void {
   }
 }
 
+/** The schema file in use: LITE_SCHEMA when it is set, else the pinned copy. */
+export function schemaPath(): string {
+  return process.env.LITE_SCHEMA || PINNED_SCHEMA;
+}
+
+const validators = new Map<string, ValidateFunction>();
+
+function validatorFor(file: string): ValidateFunction {
+  const key = path.resolve(file);
+  let validate = validators.get(key);
+  if (validate) return validate;
+  // Strict for the pinned copy, so the unit suite finds a schema that Ajv
+  // does not fully read. A schema from an image can be newer than this code.
+  const pinned = key === path.resolve(PINNED_SCHEMA);
+  const ajv = new Ajv2020({ strict: pinned ? true : 'log', validateFormats: pinned, allErrors: true });
+  ajv.addKeyword('x-schema-version');
+  try {
+    validate = ajv.compile(JSON.parse(fs.readFileSync(file, 'utf8')));
+  } catch (err) {
+    throw new Error(`Cannot use the lite config schema ${file}: ${(err as Error).message}`);
+  }
+  validators.set(key, validate);
+  return validate;
+}
+
+/** Schema errors of `config`, one line each. An empty list means it matches. */
+export function schemaErrors(config: unknown, file: string = schemaPath()): string[] {
+  const validate = validatorFor(file);
+  if (validate(config)) return [];
+  return (validate.errors ?? []).map(e => {
+    const allowed = Array.isArray(e.params?.allowedValues) ? `: ${e.params.allowedValues.join(', ')}` : '';
+    return `${e.instancePath || '/'} ${e.message}${allowed}`;
+  });
+}
+
+function assertMatchesSchema(config: unknown, name: string): void {
+  const errors = schemaErrors(config);
+  if (errors.length > 0) {
+    throw new Error(`${name} does not match the lite config schema (${schemaPath()}):\n  ${errors.join('\n  ')}`);
+  }
+}
+
 /** Write every variant for `major`, returning the generated file paths by id. */
 export function generateForMajor(major: string): Record<string, string> {
   const basePath = path.join(CONFIG_DIR, `v${major}.json`);
@@ -91,6 +141,7 @@ export function generateForMajor(major: string): Record<string, string> {
     throw new Error(`No base config for major ${major} at ${basePath}`);
   }
   const base = JSON.parse(fs.readFileSync(basePath, 'utf8'));
+  assertMatchesSchema(base, `v${major}.json`);
   fs.mkdirSync(OUT_DIR, { recursive: true });
 
   const written: Record<string, string> = {};
@@ -98,6 +149,7 @@ export function generateForMajor(major: string): Record<string, string> {
     const config = JSON.parse(JSON.stringify(base));
     variant.apply(config, major);
     applyRelayOverride(config);
+    assertMatchesSchema(config, `v${major}-${variant.id}.json`);
     const out = path.join(OUT_DIR, `v${major}-${variant.id}.json`);
     fs.writeFileSync(out, JSON.stringify(config, null, 2) + '\n');
     written[variant.id] = out;
@@ -109,7 +161,13 @@ if (require.main === module) {
   const majors = process.argv.slice(2);
   const targets = majors.length > 0 ? majors : ['12', '13', '14'];
   for (const major of targets) {
-    const written = generateForMajor(major);
+    let written: Record<string, string>;
+    try {
+      written = generateForMajor(major);
+    } catch (err) {
+      console.error(`ERROR: ${(err as Error).message}`);
+      process.exit(1);
+    }
     for (const [id, file] of Object.entries(written)) {
       console.log(`  v${major} ${id.padEnd(9)} -> ${path.relative(REPO_DIR, file)}`);
     }

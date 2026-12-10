@@ -1,0 +1,259 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/ThreeHats/quicksilvervtt-lite/main/setup/foundry-config.schema.json",
+  "x-schema-version": 1,
+  "title": "quicksilvervtt-lite foundry-config.json",
+  "$comment": "Unknown keys are allowed on purpose: the shipped example carries prose keys (modulesExample, comment), and a newer generator must not fail an older image. Rules for a generator (null values, the slug rule, x-schema-version): https://github.com/ThreeHats/quicksilvervtt-lite#config-file-contract",
+  "type": "object",
+  "properties": {
+    "world": {
+      "$ref": "#/$defs/world"
+    },
+    "worlds": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/world"
+      }
+    },
+    "system": {
+      "$ref": "#/$defs/package"
+    },
+    "systems": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/package"
+      }
+    },
+    "modules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/package"
+      }
+    },
+    "bundles": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/bundle"
+      }
+    },
+    "users": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/user"
+      }
+    },
+    "settings": {
+      "type": "object"
+    },
+    "import": {
+      "type": "object",
+      "properties": {
+        "rewriteForgeAssets": {
+          "type": "boolean"
+        }
+      }
+    },
+    "export": {
+      "type": "object",
+      "properties": {
+        "outputDir": {
+          "type": "string"
+        }
+      }
+    },
+    "backups": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "hour": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 23
+        },
+        "intervalDays": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "retention": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "worlds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "outputDir": {
+          "type": "string"
+        },
+        "includeFullData": {
+          "type": "boolean"
+        },
+        "mode": {
+          "enum": [
+            "archive",
+            "mirror"
+          ]
+        },
+        "compression": {
+          "enum": [
+            "gzip",
+            "zstd",
+            "none"
+          ]
+        },
+        "webhookUrl": {
+          "type": "string"
+        },
+        "webhookUrlFile": {
+          "type": "string"
+        }
+      }
+    },
+    "bloatTracking": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "hour": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 23
+        },
+        "intervalDays": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "historyLength": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "minFreePercent": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "minFreeBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "duplicateScan": {
+          "type": "boolean"
+        },
+        "duplicateMinBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "scanDirs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "webhookUrl": {
+          "type": "string"
+        },
+        "webhookUrlFile": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "world": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9_.-]+$",
+          "description": "World id; becomes a directory name under Data/worlds."
+        },
+        "title": {
+          "type": "string"
+        },
+        "system": {
+          "type": "string",
+          "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9_.-]+$"
+        },
+        "description": {
+          "type": "string"
+        },
+        "users": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/user"
+          }
+        },
+        "settings": {
+          "type": "object"
+        }
+      }
+    },
+    "package": {
+      "type": "object",
+      "required": [
+        "manifest"
+      ],
+      "properties": {
+        "manifest": {
+          "type": "string",
+          "description": "URL of the package manifest (system.json / module.json)."
+        },
+        "version": {
+          "type": "string",
+          "description": "Pin. The install fails when the manifest, or a package already on disk, holds another version."
+        }
+      }
+    },
+    "bundle": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "server": {
+          "type": "string"
+        },
+        "manifest": {
+          "type": "string"
+        },
+        "token": {
+          "type": "string"
+        },
+        "tokenFile": {
+          "type": "string"
+        }
+      }
+    },
+    "user": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "password": {
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "description": "1 player, 2 trusted, 3 assistant GM, 4 GM."
+        }
+      }
+    }
+  }
+}
