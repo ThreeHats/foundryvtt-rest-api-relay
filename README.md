@@ -108,7 +108,7 @@ The REST API has endpoints in these resource groups:
 
 **Authentication:** Include your API key in the `x-api-key` header for all requests.
 
-📖 **[Full API Documentation](https://foundryrestapi.com/docs)**
+**[Full API Documentation](https://foundryrestapi.com/docs)**
 
 ---
 
@@ -189,7 +189,6 @@ Key environment variables (see [full configuration guide](https://foundryrestapi
 | `SMTP_USER` | none | SMTP auth username |
 | `SMTP_PASS` | none | SMTP auth password |
 | `SMTP_FROM` | `noreply@foundryvtt-relay.com` | From address for outgoing emails |
-| `SMTP_SECURE` | `false` | Has no effect. The relay uses STARTTLS when the mail server offers it. Use port `587`. Port `465` (implicit TLS) does not work |
 | `FRONTEND_URL` | `https://foundryrestapi.com` | Base URL for links in emails and Stripe redirects |
 
 > **Self-hosting tip:** The Docker image has no monthly limit. `docker-compose.local.yml` also sets no per-minute limit. `docker-compose.postgres.yml` keeps the per-minute limit of 300 for each key. Set `PER_MINUTE_REQUEST_LIMIT=0` to remove it. When `STRIPE_SECRET_KEY` is not set, the relay hides the subscription UI (plan badge, upgrade button).
@@ -242,10 +241,10 @@ pnpm docs:dev          # Start docs server at localhost:3000
 
 ## Links
 
-- 📖 [Documentation](https://foundryrestapi.com/docs)
-- 🔀 [Migrating to 4.0.0](https://foundryrestapi.com/docs/migration-v4)
-- 🤝 [Contributing Guide](https://foundryrestapi.com/docs/contributing)
-- 💬 [Discord Community](https://discord.gg/U634xNGRAC)
+- [Documentation](https://foundryrestapi.com/docs)
+- [Migrating to 4.0.0](https://foundryrestapi.com/docs/migration-v4)
+- [Contributing Guide](https://foundryrestapi.com/docs/contributing)
+- [Discord Community](https://discord.gg/U634xNGRAC)
 
 ---
 

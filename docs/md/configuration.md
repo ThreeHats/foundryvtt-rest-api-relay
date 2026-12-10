@@ -179,7 +179,6 @@ A reset that an admin starts in the [admin panel](./admin-panel#send-a-password-
 | `SMTP_USER` | none | SMTP username |
 | `SMTP_PASS` | none | SMTP password |
 | `SMTP_FROM` | `noreply@foundryvtt-relay.com` | From address for outgoing emails |
-| `SMTP_SECURE` | `false` | Has no effect. The relay uses STARTTLS when the mail server offers it. Use port `587`. Port `465` (implicit TLS) does not work |
 
 ---
 

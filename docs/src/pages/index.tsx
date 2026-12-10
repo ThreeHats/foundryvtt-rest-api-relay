@@ -53,7 +53,7 @@ export default function Home(): React.ReactElement {
                 <p>Get up and running with the FoundryVTT REST API Relay in minutes:</p>
                 <pre className={styles.codeBlock}>
                   <code>{`# Clone and start with Docker
-git clone https://github.com/JustAnotherIdea/foundryvtt-rest-api-relay.git
+git clone https://github.com/ThreeHats/foundryvtt-rest-api-relay.git
 cd foundryvtt-rest-api-relay
 docker-compose up -d
 
