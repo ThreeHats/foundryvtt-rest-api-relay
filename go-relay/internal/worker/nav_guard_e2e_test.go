@@ -24,7 +24,7 @@ import (
 	"github.com/ThreeHats/foundryvtt-rest-api-relay/go-relay/internal/urlguard"
 )
 
-func e2eBrowser(t *testing.T) (context.Context, context.CancelFunc) {
+func e2eBrowser(t *testing.T, extra ...chromedp.ExecAllocatorOption) (context.Context, context.CancelFunc) {
 	t.Helper()
 	if os.Getenv("HEADLESS_GUARD_E2E") != "1" {
 		t.Skip("set HEADLESS_GUARD_E2E=1 to run the browser check")
@@ -39,6 +39,7 @@ func e2eBrowser(t *testing.T) (context.Context, context.CancelFunc) {
 		chromedp.Flag("headless", "new"),
 		chromedp.NoSandbox,
 	)
+	opts = append(opts, extra...)
 	allocCtx, allocCancel := chromedp.NewExecAllocator(context.Background(), opts...)
 	browserCtx, browserCancel := chromedp.NewContext(allocCtx)
 	if err := chromedp.Run(browserCtx, chromedp.Navigate("about:blank")); err != nil {

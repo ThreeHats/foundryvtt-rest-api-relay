@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **Each GitHub release has the files `openapi.json`, `asyncapi.json` and `api-docs.json`**, with the release version in them. The same files in the git tree of a tag give the version `dev`, as they did for 4.0.0.
+
+### Fixed
+
+- **A headless session starts again after Foundry starts again**. Before, the relay continued to list the world as connected, and each request for it got 408 until the relay started again. Now the relay ends the session when its page leaves the game, and the next request starts a new session.
+
 ## [4.0.0] 2026-12-09
 
 Read the [4.0.0 migration guide](https://foundryrestapi.com/docs/migration-v4) before you update. It gives the steps for app authors and for self-hosters, and the exact values for each change in this list.

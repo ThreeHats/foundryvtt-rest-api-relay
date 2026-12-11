@@ -571,7 +571,11 @@ The workflow first runs the CI checks (`.github/workflows/ci.yml`) on the tagged
 
 - It runs `go run ./cmd/docgen` with `API_VERSION` set to the tag. This sets `info.version` in `openapi.json` and `asyncapi.json`.
 - It builds the Docker image with `--build-arg VERSION=<tag>`. The Go build stage sets `main.version` from this value.
+- It stops if one of the generated spec files does not hold the tag as its version.
 - It deploys to Fly.io with the same build argument, and it makes the GitHub release.
+- It adds `openapi.json`, `asyncapi.json` and `api-docs.json` to the GitHub release as files.
+
+The spec files in the git tree always hold the version `dev`, also at a release tag. To get the spec of a release with its version, download the file of the release, for example `https://github.com/ThreeHats/foundryvtt-rest-api-relay/releases/download/4.0.1/openapi.json`, or read `/openapi.json` of a relay that runs the release.
 
 The workflow makes no commit back to `main`.
 

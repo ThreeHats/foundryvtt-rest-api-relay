@@ -882,6 +882,15 @@ func (m *HeadlessManager) WarmUpBrowser() {
 	}
 }
 
+// disabledChromeFeatures is the value of --disable-features.
+//
+// BackForwardCache must stay in the list. With the cache on, Chrome keeps the
+// Foundry page when the tab goes to a different document, for example to /no
+// after Foundry starts again. The page is frozen, but its WebSocket to the
+// relay stays open and Chrome still answers each ping. The relay then lists a
+// client that answers no request.
+const disabledChromeFeatures = "MediaRouter,DialMediaRouteProvider,Translate,OptimizationHints,InterestCohortAPI,BackForwardCache"
+
 func (m *HeadlessManager) buildBaseOpts() []chromedp.ExecAllocatorOption {
 	opts := []chromedp.ExecAllocatorOption{
 		chromedp.NoFirstRun,
@@ -918,7 +927,7 @@ func (m *HeadlessManager) buildBaseOpts() []chromedp.ExecAllocatorOption {
 		chromedp.Flag("no-zygote", true),
 		chromedp.Flag("renderer-process-limit", "4"),
 		chromedp.Flag("bwsi", true),
-		chromedp.Flag("disable-features", "MediaRouter,DialMediaRouteProvider,Translate,OptimizationHints,InterestCohortAPI"),
+		chromedp.Flag("disable-features", disabledChromeFeatures),
 	}
 	if !m.enableSHM {
 		opts = append(opts, chromedp.Flag("disable-dev-shm-usage", true))
@@ -1089,6 +1098,59 @@ func (m *HeadlessManager) newIsolatedTab() (ctx context.Context, cancel context.
 	return tabCtx, combinedCancel, nil
 }
 
+// watchTabNavigation ends the session of a tab when the top frame of the tab
+// loads a new document. The module of the session lived in the old document,
+// thus the session has no module after that. Foundry sends the page to /no
+// when its server starts again, and to /join when the login is gone. The
+// check does not depend on Chrome to close the WebSocket of the old document.
+// Before the session is live, the launch itself navigates, and the listener
+// does nothing.
+func (m *HeadlessManager) watchTabNavigation(tabCtx context.Context, sessionID string) {
+	chromedp.ListenTarget(tabCtx, func(ev any) {
+		e, ok := ev.(*page.EventFrameNavigated)
+		if !ok || e.Frame == nil || e.Frame.ParentID != "" {
+			return
+		}
+		if !m.isLiveSession(sessionID) {
+			return
+		}
+		// EndSession closes the tab. A CDP command inside the listener
+		// deadlocks the event loop.
+		go m.endSessionAfterNavigation(sessionID, e.Frame.URL)
+	})
+}
+
+func (m *HeadlessManager) isLiveSession(sessionID string) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	_, ok := m.sessions[sessionID]
+	return ok
+}
+
+// endSessionAfterNavigation ends a live session whose page left its document.
+// It removes the client, thus the next request for the world starts a new
+// session. It gives false, and ends nothing, when the session is not live.
+func (m *HeadlessManager) endSessionAfterNavigation(sessionID, rawURL string) bool {
+	m.mu.RLock()
+	s, ok := m.sessions[sessionID]
+	clientID := ""
+	if ok {
+		clientID = s.ClientID
+	}
+	m.mu.RUnlock()
+	if !ok {
+		return false
+	}
+	// No query in the log: it can hold data of the page.
+	shown := ""
+	if u, err := url.Parse(rawURL); err == nil {
+		shown = u.Host + u.Path
+	}
+	log.Warn().Str("sessionId", sessionID).Str("clientId", clientID).Str("page", shown).
+		Msg("The page of a headless session left the game. Ending the session")
+	return m.EndSession(sessionID) == nil
+}
+
 // OnClientDisconnected closes the tab and talks to Redis only after it releases
 // m.mu, thus a slow Chrome or a slow Redis cannot hold up a launch or
 // GET /session.
@@ -1183,6 +1245,7 @@ func (m *HeadlessManager) LaunchSession(apiKey, foundryURL, username, password, 
 		tabCancel()
 		return "", "", err
 	}
+	m.watchTabNavigation(tabCtx, reservedID)
 
 	logFile := setupBrowserConsoleCapture(tabCtx, m.dataDir, username, "", foundryURL)
 	if logFile != "" {
@@ -1973,6 +2036,7 @@ func (m *HeadlessManager) launchHeadlessWithSeededToken(ctx context.Context, opt
 		tabCancel()
 		return "", err
 	}
+	m.watchTabNavigation(tabCtx, sessionID)
 
 	logFile := setupBrowserConsoleCapture(tabCtx, m.dataDir, opts.Username, opts.FoundryVersion, opts.FoundryURL)
 	if logFile != "" {

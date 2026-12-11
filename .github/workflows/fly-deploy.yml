@@ -86,6 +86,23 @@ jobs:
         env:
           API_VERSION: ${{ github.ref_name }}
 
+      # A release must not give "dev" as the version of a spec. Stop before the
+      # image build if a generated file does not hold the tag.
+      - name: Check the version in the API specs
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          check() {
+            got=$(jq -r "$2" "$1")
+            if [ "$got" != "$TAG" ]; then
+              echo "$1 has the version '$got', not '$TAG'. No release." >&2
+              exit 1
+            fi
+          }
+          check public/openapi.json .info.version
+          check public/asyncapi.json .info.version
+          check public/api-docs.json .version
+
       # Set up Docker Buildx
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@885d1462b80bc1c1c7f0b00334ad271f09369c55 # v2.10.0
@@ -142,7 +159,9 @@ jobs:
           draft: false
           prerelease: false
           token: ${{ secrets.GH_PAT }}
-          artifacts: "./release/foundryvtt-rest-api-relay.zip"
+          # The spec files in the git tree of the tag hold the version "dev".
+          # These copies hold the tag, thus an app can pin the spec of a release.
+          artifacts: "./release/foundryvtt-rest-api-relay.zip,public/openapi.json,public/asyncapi.json,public/api-docs.json"
           tag: ${{ github.ref_name }}
           bodyFile: ${{ runner.temp }}/release-notes.md
 

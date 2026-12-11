@@ -16,12 +16,16 @@ import (
 
 // apiVersion is the info.version of the generated specs. The release
 // workflow sets API_VERSION to the tag.
-var apiVersion = func() string {
-	if v := os.Getenv("API_VERSION"); v != "" {
+var apiVersion = versionFromEnv(os.Getenv("API_VERSION"))
+
+// versionFromEnv gives "dev" when API_VERSION is empty. Only a release build
+// sets it, thus the spec files in the git tree hold "dev".
+func versionFromEnv(v string) string {
+	if v = strings.TrimSpace(v); v != "" {
 		return v
 	}
 	return "dev"
-}()
+}
 
 type paramDef struct {
 	Name        string
