@@ -23,7 +23,7 @@ You need a relay server and the Foundry module. For the relay, you have two opti
 |---|---|---|
 | What you install | The Foundry module only | The relay with Docker, and the Foundry module |
 | Cost | Free plan, or a paid plan with no monthly limit | Free |
-| Monthly request limit | 5,000 on the free plan | None |
+| Monthly request limit | 20,000 on the free plan | None |
 | Headless sessions (the API works with no Gamemaster in the world) | No | Yes |
 | Who keeps the accounts and the keys | The public relay at `foundryrestapi.com` | Your machine |
 

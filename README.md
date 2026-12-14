@@ -47,7 +47,7 @@ Foundry VTT is a self-hosted virtual tabletop platform. It has no native API for
 
 **Option A: the public relay.** No setup: sign up at **[https://foundryrestapi.com](https://foundryrestapi.com)**. Your relay URL is `wss://foundryrestapi.com`. The [hosted relay guide](https://foundryrestapi.com/docs/hosted-relay) has each step.
 
-> The public relay limits free accounts to 5,000 requests per month, plus a per-minute burst limit. For unlimited usage, self-host or [subscribe](https://foundryrestapi.com).
+> The public relay limits free accounts to 20,000 requests per month, plus a per-minute burst limit. For unlimited usage, self-host or [subscribe](https://foundryrestapi.com).
 
 **Option B: self-host with Docker.** The [self-hosting guide](https://foundryrestapi.com/docs/installation) has the full steps: accounts, HTTPS, backups and troubleshooting.
 

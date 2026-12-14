@@ -63,7 +63,7 @@ If your app is for other people, it can ask each user for a key and the user app
 
 | | Free plan | Paid plan |
 |---|-----------|-----------|
-| Requests in one month | 5,000 for the account | No limit |
+| Requests in one month | 20,000 for the account | No limit |
 | Requests in one minute | 300 for each API key | 300 for each API key |
 | Headless sessions | Not available | Not available |
 
