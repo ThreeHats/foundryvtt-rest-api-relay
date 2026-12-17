@@ -23,7 +23,7 @@ Once installed, enable the module within your desired world.
 
 ## First-time pairing
 
-The module uses **per-browser pairing**. Each GM pairs each device once. The connection token lives in the localStorage of that browser. Non-GM players never see it.
+Each GM pairs each world one time in each browser. After you copy a world or change its folder name, pair it again. The connection token lives in the localStorage of that browser. Non-GM players never see it.
 
 ### Steps
 
@@ -88,8 +88,8 @@ These settings are **not in the regular UI**. The Connection menu manages them, 
 - **WebSocket Relay URL** (world, hidden): managed via the Connection menu.
 - **Client ID** (world, hidden): non-secret opaque ID set by the pairing flow.
 - **Paired Relay URL** (world, hidden): the relay URL from the pairing.
-- **Token Relay URL** (CLIENT scope, hidden): the relay URL that this browser paired with. The module sends the token only to this URL.
-- **Connection Token** (CLIENT scope, browser localStorage, hidden): the secret. Per-device, never broadcast.
+- **World Pairings** (CLIENT scope, browser localStorage, hidden): the connection token and the relay URL of each world that this browser paired. The tokens are secret and Foundry never broadcasts them. The module sends a token only to the relay URL stored with it.
+- **Connection Token** and **Token Relay URL** (CLIENT scope, hidden): the one pairing that module 4.0.0 and earlier stored. The module uses it for a world that has no entry in World Pairings.
 
 ## URL pinning
 

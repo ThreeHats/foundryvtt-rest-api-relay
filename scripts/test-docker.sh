@@ -355,6 +355,14 @@ fi
 # With true, an old module fails the 4.0 suites, and no skip hides them.
 echo "TEST_REQUIRE_MODULE_4=${TEST_REQUIRE_MODULE_4:-true}" >> "$REPO_DIR/.env.test"
 
+# This script owns the Foundry server of a local run, thus world-switch.test.ts
+# can stop its world. The key is FOUNDRY_ADMIN_KEY of docker-compose.test.yml.
+# Module 4.0.0 and earlier keep one pairing for each browser and fail that suite.
+# For such a module, set TEST_FOUNDRY_ADMIN_KEY to an empty value: the suite then skips.
+if [ "$RELAY_MODE" = "local" ] && [ "${TEST_REQUIRE_MODULE_4:-true}" = "true" ]; then
+  echo "TEST_FOUNDRY_ADMIN_KEY=${TEST_FOUNDRY_ADMIN_KEY-testpassword}" >> "$REPO_DIR/.env.test"
+fi
+
 # Caller-supplied lines. They come after the block above, thus they win over
 # it. The Foundry address comes later and wins over a line here. A
 # TEST_EXPECT_SECOND_CLIENT line here stays: see write_second_client_mode.

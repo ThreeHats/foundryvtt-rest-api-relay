@@ -219,6 +219,10 @@ echo "[3/6] Writing .env.test for ${#VERSIONS[@]} versions..."
   echo "TEST_VARIANT=${TEST_VARIANT}"
   # The module comes from MODULE_PATH, thus it must have the 4.0 parameters.
   echo "TEST_REQUIRE_MODULE_4=${TEST_REQUIRE_MODULE_4:-true}"
+  # Lets world-switch.test.ts stop the worlds. See test-docker.sh.
+  if [ "${TEST_REQUIRE_MODULE_4:-true}" = "true" ]; then
+    echo "TEST_FOUNDRY_ADMIN_KEY=${TEST_FOUNDRY_ADMIN_KEY-testpassword}"
+  fi
   for v in "${VERSIONS[@]}"; do
     # The relay reaches each Foundry by its compose service name, not localhost.
     echo "FOUNDRY_V${v}_URL=http://foundry${v}:30000"

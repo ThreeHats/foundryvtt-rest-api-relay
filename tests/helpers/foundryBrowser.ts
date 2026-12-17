@@ -275,6 +275,12 @@ export class FoundryBrowserClient {
     return result.result?.value as T;
   }
 
+  /** Go to `url` in the same browser profile. Returns after the new document starts. */
+  async navigate(url: string): Promise<void> {
+    const result = await this.send('Page.navigate', { url }, true);
+    if (result.errorText) throw new Error(`Could not open ${url}: ${result.errorText}`);
+  }
+
   /** Poll `expression` until it returns true, or fail after `timeoutMs`. */
   async waitFor(expression: string, timeoutMs: number, what: string): Promise<void> {
     const deadline = Date.now() + timeoutMs;
@@ -321,6 +327,68 @@ export interface SecondClientIdentity {
 }
 
 /**
+ * Join the active world as `username` from the join page that the client is on,
+ * and wait until the world is ready. It does not wait for the canvas, which a
+ * world with no scene never draws.
+ */
+export async function joinWorld(
+  client: FoundryBrowserClient,
+  username: string,
+  options: { secret?: string; beforeJoin?: (client: FoundryBrowserClient) => Promise<void> } = {}
+): Promise<void> {
+  // The join screen fills its user list from a socket reply, so wait for it.
+  await client.waitFor(
+    `return !!document.querySelector('select[name="userid"], input[name="userid"], input[name="userId"]')
+      || (typeof game !== "undefined" && !!game.users && game.users.size > 0);`,
+    60000,
+    'the Foundry join screen'
+  );
+
+  // Resolve the user name to an id the way the Foundry client does: from the
+  // dropdown up to 14.365, from game.users on 14.366 and later.
+  const userId = await client.evaluate<string>(`
+    const target = ${JSON.stringify(username)};
+    const select = document.querySelector('select[name="userid"]');
+    let users = select
+      ? Array.from(select.options).filter(o => o.value).map(o => ({ name: o.textContent.trim(), id: o.value }))
+      : [];
+    if (!users.length && typeof game !== "undefined" && game.users) {
+      users = Array.from(game.users).map(u => ({ name: u.name || "", id: u.id }));
+    }
+    const match = users.find(u => u.name === target)
+      || users.find(u => u.name.toLowerCase() === target.toLowerCase());
+    if (!match) throw new Error("User '" + target + "' is not on this Foundry server");
+    return match.id;
+  `);
+
+  if (options.beforeJoin) await options.beforeJoin(client);
+
+  // POST /join rather than submitting the form: the form drops an empty
+  // password field, which a passwordless user needs to send.
+  const joined = await client.evaluate<string>(`
+    const response = await fetch('/join', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'join',
+        userid: ${JSON.stringify(userId)},
+        userId: ${JSON.stringify(userId)},
+        password: ${JSON.stringify(options.secret ?? '')}
+      })
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || body.status !== 'success') {
+      throw new Error('join refused: ' + (body.message || response.status));
+    }
+    setTimeout(() => { window.location.href = body.redirect || '/game'; }, 0);
+    return 'ok';
+  `);
+  if (joined !== 'ok') throw new Error('The join request did not report success');
+
+  await client.waitFor(`return typeof game !== "undefined" && game.ready === true;`, 120000, 'the world to load');
+}
+
+/**
  * Open a browser, join `world` as `username`, and wait until the world and its
  * canvas are ready. Returns null when the environment cannot supply a second
  * client, so the caller can record a skip instead of failing.
@@ -344,56 +412,7 @@ export async function openSecondClient(options: {
 
   const client = await FoundryBrowserClient.launch(url);
   try {
-    // The join screen fills its user list from a socket reply, so wait for it.
-    await client.waitFor(
-      `return !!document.querySelector('select[name="userid"], input[name="userid"], input[name="userId"]')
-        || (typeof game !== "undefined" && !!game.users && game.users.size > 0);`,
-      60000,
-      'the Foundry join screen'
-    );
-
-    // Resolve the user name to an id the way the Foundry client does: from the
-    // dropdown up to 14.365, from game.users on 14.366 and later.
-    const userId = await client.evaluate<string>(`
-      const target = ${JSON.stringify(options.username)};
-      const select = document.querySelector('select[name="userid"]');
-      let users = select
-        ? Array.from(select.options).filter(o => o.value).map(o => ({ name: o.textContent.trim(), id: o.value }))
-        : [];
-      if (!users.length && typeof game !== "undefined" && game.users) {
-        users = Array.from(game.users).map(u => ({ name: u.name || "", id: u.id }));
-      }
-      const match = users.find(u => u.name === target)
-        || users.find(u => u.name.toLowerCase() === target.toLowerCase());
-      if (!match) throw new Error("User '" + target + "' is not on this Foundry server");
-      return match.id;
-    `);
-
-    if (options.beforeJoin) await options.beforeJoin(client);
-
-    // POST /join rather than submitting the form: the form drops an empty
-    // password field, which a passwordless user needs to send.
-    const joined = await client.evaluate<string>(`
-      const response = await fetch('/join', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'join',
-          userid: ${JSON.stringify(userId)},
-          userId: ${JSON.stringify(userId)},
-          password: ${JSON.stringify(options.secret ?? '')}
-        })
-      });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok || body.status !== 'success') {
-        throw new Error('join refused: ' + (body.message || response.status));
-      }
-      setTimeout(() => { window.location.href = body.redirect || '/game'; }, 0);
-      return 'ok';
-    `);
-    if (joined !== 'ok') throw new Error('The join request did not report success');
-
-    await client.waitFor(`return typeof game !== "undefined" && game.ready === true;`, 120000, 'the world to load');
+    await joinWorld(client, options.username, options);
     await client.waitFor(`return !!(canvas && canvas.ready);`, 120000, 'the canvas to draw');
 
     const identity = await client.evaluate<SecondClientIdentity>(`
@@ -413,6 +432,40 @@ export interface SecondPlayer {
   identity: SecondClientIdentity;
 }
 
+/** The world that the configuration names for this Foundry version. */
+export function configuredWorld(version: string): string {
+  return process.env[`FOUNDRY_V${version}_WORLD`] || process.env.TEST_DEFAULT_WORLD || 'test-world';
+}
+
+/**
+ * The Foundry URL for a second client, or null when the environment cannot
+ * supply one (no Chrome, or no route to the server). With
+ * TEST_EXPECT_SECOND_CLIENT=true it throws and does not return null.
+ */
+export async function secondClientUrl(version: string): Promise<string | null> {
+  const world = configuredWorld(version);
+  // A harness that supplies the second client says so. A missing part is then
+  // a broken harness, and a skip would hide every two-client suite.
+  const expected = process.env.TEST_EXPECT_SECOND_CLIENT === 'true';
+  if (!findChrome()) {
+    if (expected) {
+      throw new Error('TEST_EXPECT_SECOND_CLIENT=true, but no Chrome or Chromium binary was found for the second client.');
+    }
+    return null;
+  }
+  const url = await resolveFoundryUrl(world, version);
+  if (!url) {
+    if (expected) {
+      throw new Error(
+        `TEST_EXPECT_SECOND_CLIENT=true, but no Foundry server for world "${world}" answers the test process. ` +
+        `Check FOUNDRY_PUBLIC_URL_V${version}, FOUNDRY_PUBLIC_URL or FOUNDRY_HOST_PORT.`
+      );
+    }
+    return null;
+  }
+  return url;
+}
+
 /**
  * Create a throwaway user and join the world as that user in a browser. The
  * user is a player unless `options.role` says otherwise (4 for a full GM).
@@ -430,30 +483,12 @@ export async function openPlayerClient(
   expectedSceneId: string,
   options: { role?: number } = {}
 ): Promise<SecondPlayer | null> {
-  const world = process.env[`FOUNDRY_V${version}_WORLD`] || process.env.TEST_DEFAULT_WORLD || 'test-world';
-  // A harness that supplies the second client says so. A missing part is then
-  // a broken harness, and a skip would hide every two-client suite.
-  const expected = process.env.TEST_EXPECT_SECOND_CLIENT === 'true';
-  if (!findChrome()) {
-    if (expected) {
-      throw new Error('TEST_EXPECT_SECOND_CLIENT=true, but no Chrome or Chromium binary was found for the second client.');
-    }
-    return null;
-  }
-  if (!(await resolveFoundryUrl(world, version))) {
-    if (expected) {
-      throw new Error(
-        `TEST_EXPECT_SECOND_CLIENT=true, but no Foundry server for world "${world}" answers the test process. ` +
-        `Check FOUNDRY_PUBLIC_URL_V${version}, FOUNDRY_PUBLIC_URL or FOUNDRY_HOST_PORT.`
-      );
-    }
-    return null;
-  }
+  if (!(await secondClientUrl(version))) return null;
 
   const user = await createWorldUser(relayClientId, name, { role: options.role });
   let opened: { client: FoundryBrowserClient; identity: SecondClientIdentity } | null = null;
   try {
-    opened = await openSecondClient({ world, username: user.name, version });
+    opened = await openSecondClient({ world: configuredWorld(version), username: user.name, version });
   } catch (error) {
     await deleteWorldUser(relayClientId, user.id);
     throw error;

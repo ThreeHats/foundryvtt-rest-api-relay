@@ -453,7 +453,7 @@ The script saves the logs of the relays and the proxies in `test-results/proxy/`
    - Concentration tracking and saves
    - Inventory management (equip, attune, transfer currency)
 
-8. **Cleanup** (`cleanup-entities.test.ts`, `scene-cleanup.test.ts`, `end-sessions.test.ts`, `auth-cleanup.test.ts`)
+8. **Cleanup** (`cleanup-entities.test.ts`, `scene-cleanup.test.ts`, `end-sessions.test.ts`, `world-switch.test.ts`, `auth-cleanup.test.ts`)
    - Deletes all created test entities
    - Restores the original active scene and deletes the test scene
    - Closes headless sessions (if applicable)
@@ -530,7 +530,8 @@ tests/
 │   ├── dnd5e-endpoints.test.ts         # D&D 5e system tests (includes concentration + inventory)
 │   ├── cleanup-entities.test.ts        # Deletes test entities
 │   ├── scene-cleanup.test.ts           # Restores original scene
-│   ├── end-sessions.test.ts            # Session cleanup (runs last)
+│   ├── end-sessions.test.ts            # Session cleanup
+│   ├── world-switch.test.ts            # Two worlds in one browser (stops the world, so it runs after the sessions end)
 │   └── auth-cleanup.test.ts            # Auth test user cleanup
 ├── helpers/                            # Test utilities
 │   ├── apiRequest.ts                   # HTTP request helper

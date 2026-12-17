@@ -906,7 +906,9 @@ describe('Permission Filtering', () => {
           for (let i = 0; i < 50 && !ids.every(id => canvas.tokens.get(id)); i++) await new Promise(r => setTimeout(r, 100));
           canvas.tokens.releaseAll();
           for (const id of ids) canvas.tokens.get(id)?.control({ releaseOthers: false });
-          return { before, open: ids[0], hidden: ids[1], controlled: canvas.tokens.controlled.map(t => t.id) };
+          // Foundry does not always return the documents in the order of the request.
+          const idOf = (hidden) => made.find(t => t.hidden === hidden).id;
+          return { before, open: idOf(false), hidden: idOf(true), controlled: canvas.tokens.controlled.map(t => t.id) };
         `);
         try {
           expect([...setup.controlled].sort()).toEqual([setup.open, setup.hidden].sort());
@@ -962,7 +964,7 @@ describe('Permission Filtering', () => {
             await tokenData({ name: ${js(openName)}, x: 100, y: 100, hidden: false, flags: { world: { surfaceNote: "open token" } } }),
             await tokenData({ name: ${js(hiddenName)}, x: 300, y: 100, hidden: true, flags: { world: { surfaceNote: ${js(tokenNote)} } } }),
           ]);
-          return { uuid: scene.uuid, open: made[0].uuid, hidden: made[1].uuid };
+          return { uuid: scene.uuid, open: made.find(t => !t.hidden).uuid, hidden: made.find(t => t.hidden).uuid };
         `);
         madeByTests.push(scene.uuid);
         const sceneFields = 'name,tokens.name,tokens.hidden,tokens.flags';

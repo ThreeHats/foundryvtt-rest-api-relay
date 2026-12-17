@@ -107,6 +107,11 @@ export const SKIP_ALLOWLIST: readonly AllowedSkip[] = [
     why: 'A version with an existing client needs no headless session.',
   },
   {
+    suite: literal('World switch in one browser ({v})'), test: ANY,
+    reason: literal('TEST_FOUNDRY_ADMIN_KEY is not set, so the suite must not stop the world of this server'),
+    why: 'The suite stops the active world, thus it runs only on a server that a harness owns.',
+  },
+  {
     suite: literal('cleanup'), test: literal('entity cleanup {v}'),
     reason: literal('no connected client for this version'),
     why: 'A run with a version filter connects only some versions.',
@@ -155,7 +160,7 @@ export const SKIP_ALLOWLIST: readonly AllowedSkip[] = [
     why: 'The midi-off variant turns off midi-qol on purpose.',
   },
   {
-    suite: /^(Socket delegation across two GMs and a player|Target delegation across clients|Fog refresh across clients|Player prompt expiry across clients|Search owner filter across clients) \(v\d+\)$/,
+    suite: /^(Socket delegation across two GMs and a player|Target delegation across clients|Fog refresh across clients|Player prompt expiry across clients|Search owner filter across clients|World switch in one browser) \(v\d+\)$/,
     test: ANY, reason: NO_SECOND_CLIENT,
     why: 'A run against an external Foundry can have no second browser client. A harness that supplies one sets '
       + 'TEST_EXPECT_SECOND_CLIENT=true, and openPlayerClient then throws and records no skip.',

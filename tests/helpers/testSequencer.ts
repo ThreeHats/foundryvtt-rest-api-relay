@@ -120,6 +120,7 @@ export const TEST_ORDER = [
   'cleanup-entities.test.ts',
   'scene-cleanup.test.ts',       // Restores the original active scene
   'end-sessions.test.ts',
+  'world-switch.test.ts',        // Stops the world. Needs the account for its pairing codes
   'auth-cleanup.test.ts',
 ];
 

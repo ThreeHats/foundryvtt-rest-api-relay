@@ -52,9 +52,9 @@ A Foundry module uses this credential to connect to the WebSocket of the relay.
 ### Storage
 
 - `clientId` and `pairedRelayUrl` live in **world settings** (shared across all GMs). These are non-secret pointers - the clientId is opaque and learning it grants no access.
-- `connectionToken` lives in a **client-scope Foundry setting** (browser localStorage, per-device). This is the only Foundry storage that does not broadcast to all connected clients. The Foundry v13 source confirms this at `client/helpers/client-settings.mjs:42-46`.
+- The connection token lives in a **client-scope Foundry setting** (browser localStorage, per-device), with one entry for each world. This is the only Foundry storage that does not broadcast to all connected clients. The Foundry v13 source confirms this at `client/helpers/client-settings.mjs:42-46`.
 
-This split means: each GM pairs each device once. A second GM who joins an already-paired world gets a prompt to pair their browser. That GM uses a code from the **+ Add Browser** button on the **Connections** page of the dashboard.
+This split means: each GM pairs each world once on each device. A second GM who joins an already-paired world gets a prompt to pair their browser. That GM uses a code from the **+ Add Browser** button on the **Connections** page of the dashboard.
 
 ### Why per-browser?
 
