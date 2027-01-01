@@ -265,6 +265,7 @@ type HeadlessManager struct {
 	windowHeight    int                // viewport height
 	enableSHM       bool               // allow Chrome to use /dev/shm
 	renderMode      string             // configured render mode (auto|gpu|xvfb|swiftshader)
+	renderOnDemand  bool               // render scenes explicitly for the technical GM
 	bootID          string             // the per-process identity of this relay (cfg.BootID)
 	flyAllocID      string             // multi-instance marker: skip self-identity probe on Fly
 	urlAllowlist    urlguard.Allowlist // SSRF allowlist for user-influenced URLs (cfg.FoundryURLAllowlist)
@@ -292,7 +293,7 @@ type HeadlessManager struct {
 
 	// sessionID -> the account that holds the fleet-wide slot. The release and
 	// refresh paths know the ID only, and the account names the Redis set.
-	// Its own lock: OnClientDisconnected releases while it holds mu.
+	// Keep Redis calls outside both this lock and the session mutex.
 	globalSlots   map[string]string
 	globalSlotsMu sync.Mutex
 
@@ -628,6 +629,7 @@ func NewHeadlessManager(clientManager *ws.ClientManager, redis *config.RedisClie
 		windowHeight:     cfg.ChromeWindowHeight,
 		enableSHM:        cfg.ChromeEnableSHM,
 		renderMode:       cfg.ChromeGPUMode,
+		renderOnDemand:   cfg.HeadlessRenderMode == "ondemand",
 		bootID:           cfg.BootID,
 		flyAllocID:       cfg.FlyAllocID,
 		urlAllowlist:     cfg.FoundryURLAllowlist,
@@ -1254,10 +1256,10 @@ func (m *HeadlessManager) LaunchSession(apiKey, foundryURL, username, password, 
 
 	log.Info().Str("url", foundryURL).Str("username", username).Msg("Launching headless session (new browser context)")
 
-	chromedp.Run(tabCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-		_, err := page.AddScriptToEvaluateOnNewDocument(webGLSpoof).Do(ctx)
-		return err
-	}))
+	if err := m.installPageScripts(tabCtx); err != nil {
+		tabCancel()
+		return "", "", err
+	}
 
 	if seedToken != "" {
 		if err := injectConnectionTokenSeed(tabCtx, seedToken); err != nil {
@@ -1700,6 +1702,23 @@ func (m *HeadlessManager) touchGlobalSlot(sessionIDs ...string) {
 			continue
 		}
 		client.Expire(ctx, key, globalSessionsTTL)
+
+		// A release can finish between the snapshot above and ZADD. Remove
+		// only IDs that were released from this batch. ZADD XX alone would prevent
+		// live sessions from recovering after Redis restarts.
+		var released []any
+		m.globalSlotsMu.Lock()
+		for _, member := range z {
+			if _, held := m.globalSlots[member.Member.(string)]; !held {
+				released = append(released, member.Member)
+			}
+		}
+		m.globalSlotsMu.Unlock()
+		if len(released) > 0 {
+			if err := client.ZRem(ctx, key, released...).Err(); err != nil {
+				log.Warn().Err(err).Msg("Could not remove a released headless slot after refresh")
+			}
+		}
 	}
 }
 
@@ -2049,10 +2068,10 @@ func (m *HeadlessManager) launchHeadlessWithSeededToken(ctx context.Context, opt
 		Str("expectedClientId", opts.ExpectedClientID).
 		Msg("Launching headless session with seeded connection token")
 
-	chromedp.Run(tabCtx, chromedp.ActionFunc(func(ctx context.Context) error {
-		_, err := page.AddScriptToEvaluateOnNewDocument(webGLSpoof).Do(ctx)
-		return err
-	}))
+	if err := m.installPageScripts(tabCtx); err != nil {
+		tabCancel()
+		return "", err
+	}
 
 	// Seed the token before Foundry's module init runs: see
 	// injectConnectionTokenSeed for the storage format.
@@ -2211,12 +2230,15 @@ func GenerateHeadlessToken() (raw, hash string, err error) {
 func (m *HeadlessManager) Shutdown() {
 	m.mu.Lock()
 	ids := make([]string, 0, len(m.sessions)+len(m.pending)+len(m.reservations))
+	// Closing an isolated tab can wait for Chrome. Detach all sessions
+	// under the mutex, then return their slots before waiting for any tab.
+	cancels := make([]context.CancelFunc, 0, len(m.sessions)+len(m.pending))
 	for id, s := range m.sessions {
-		s.ContextCancel()
+		cancels = append(cancels, s.ContextCancel)
 		ids = append(ids, id)
 	}
 	for id, p := range m.pending {
-		p.ContextCancel()
+		cancels = append(cancels, p.ContextCancel)
 		ids = append(ids, id)
 	}
 	for id := range m.reservations {
@@ -2229,6 +2251,9 @@ func (m *HeadlessManager) Shutdown() {
 
 	for _, id := range ids {
 		m.releaseGlobalSlot(id)
+	}
+	for _, cancel := range cancels {
+		cancel()
 	}
 
 	// The cancel ends a Chrome start in progress, which holds browserMu, and

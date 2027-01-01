@@ -113,6 +113,7 @@ services:
       - PROBE_RATE_LIMIT=0
       - ADMIN_LOGIN_RATE_LIMIT=0
       # scripts/test-docker.sh sets swiftshader when TEST_GPU=off.
+      - HEADLESS_RENDER_MODE=${HEADLESS_RENDER_MODE:-continuous}
       - CHROME_GPU_MODE=${CHROME_GPU_MODE:-auto}
     # Make the docker host reachable as host.docker.internal on Linux too, so
     # the relay can deliver webhooks back to the test process's callback server.

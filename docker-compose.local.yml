@@ -17,12 +17,15 @@
 #
 services:
   relay:
+    # Allow HTTP requests to drain and headless slots to be released before Docker kills the relay.
+    stop_grace_period: 40s
     image: threehats/foundryvtt-rest-api-relay:latest
     container_name: foundryvtt-rest-api-relay
     env_file:
       - path: .env
         required: false
     environment:
+      - HEADLESS_RENDER_MODE=${HEADLESS_RENDER_MODE:-continuous}
       - DB_TYPE=sqlite
       - APP_ENV=production
       # 0 = no per-minute limit for each API key. A value in .env or in the
