@@ -213,3 +213,27 @@ func TestReportedMaxUploadSizeMB(t *testing.T) {
 		}
 	}
 }
+
+func TestHeadlessRenderMode(t *testing.T) {
+	for _, tc := range []struct {
+		value, want string
+		valid       bool
+	}{
+		{"", "continuous", true},
+		{"continuous", "continuous", true},
+		{"ondemand", "ondemand", true},
+		{"on-demand", "on-demand", false},
+	} {
+		t.Run("value="+tc.value, func(t *testing.T) {
+			t.Setenv("HEADLESS_RENDER_MODE", tc.value)
+			t.Setenv("STRIPE_SECRET_KEY", "")
+			cfg := Load()
+			if cfg.HeadlessRenderMode != tc.want {
+				t.Fatalf("got %q, want %q", cfg.HeadlessRenderMode, tc.want)
+			}
+			if err := cfg.Validate(); (err == nil) != tc.valid {
+				t.Errorf("valid=%v, Validate returned %v", tc.valid, err)
+			}
+		})
+	}
+}

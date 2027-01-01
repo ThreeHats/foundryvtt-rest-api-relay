@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add optional on-demand rendering for headless game sessions. The default remains continuous.
+- Release headless session slots before waiting for Chrome on shutdown and remove stale entries left by a concurrent Redis refresh.
+- Allow a longer graceful stop in the local and PostgreSQL Compose examples.
+
 ## [4.0.1] 2026-12-14
 
 ### Added

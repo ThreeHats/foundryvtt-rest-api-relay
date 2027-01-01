@@ -55,9 +55,19 @@ A request with no `clientId` and a key that is not bound to one world does not s
 
 If the start fails, the request gets 404 with `"error": "Invalid client ID"`. The relay log gives the cause. After a start that failed, the relay refuses a new start of the same world for 2 minutes. This also applies after you correct a setting: wait 2 minutes before the next request. During that time, the `error` field in the log ends with `(auto-start blocked for 1m59s, retry after cooldown)`.
 
+## Headless rendering
+
+The default `HEADLESS_RENDER_MODE=continuous` keeps Foundry drawing normally. If the relay runs a background GM on a server with software rendering, try `HEADLESS_RENDER_MODE=ondemand` in the relay environment. Use a binary or image built from this version, restart the relay and open a new session. The setting affects both manual launches and auto-start. Run only one rendering adjustment per tab. Disable any equivalent script in a reverse proxy before enabling this one.
+
+On a top-level game page, including a prefixed path such as `/table/game`, the relay listens for Foundry’s `canvasReady` hook. For a private PIXI application ticker it removes the automatic render callback and limits remaining ticks to at most 10 per second. It also stops the pause animation. The renderer remains available to callers that draw explicitly. Shared and system tickers are left alone. No client preferences change in storage or in players’ browsers.
+
+Check CPU while the same scene is idle, then read an actor and request a fresh map through your integration. This setting targets idle CPU use. It does not remove world loading or shorten authentication. Screenshots, streaming or modules that expect a fresh frame every tick can display stale content. Set `HEADLESS_RENDER_MODE=continuous` and restart to restore normal rendering. If the Foundry hooks or ticker API change, repeat these checks after upgrading.
+
 ## When the session stops
 
 The relay stops a session after `HEADLESS_SESSION_TIMEOUT` seconds with no activity (default: `600`). Each API call to the world resets the timer. Set `0` to keep the session until the relay stops. The next API request after a stop starts a new session.
+
+During an orderly stop, the relay releases the account and fleet slots before waiting for its game tabs to close. Give the process time to drain HTTP requests first. The local and PostgreSQL Compose examples allow 40 seconds. An abrupt kill or a Redis outage can still leave a slot until it expires.
 
 ## The Foundry URL
 
@@ -85,6 +95,7 @@ The relay also has a guard on outbound URLs. It refuses a loopback address, a CG
 | `ALLOW_HEADLESS` | `false` turns headless sessions off. Default: `true` |
 | `MAX_HEADLESS_SESSIONS` | Maximum number of sessions for one account at the same time |
 | `MAX_HEADLESS_SESSIONS_FLEET` | Maximum number of sessions for the full deployment. It needs Redis |
+| `HEADLESS_RENDER_MODE` | `continuous` (default) or `ondemand` for explicitly rendered scenes |
 | `HEADLESS_SESSION_TIMEOUT` | Seconds with no activity before the relay stops a session. Default: `600` |
 | `FOUNDRY_URL_ALLOWLIST` | Hosts, addresses and CIDRs that the URL guard also permits |
 | `CAPTURE_BROWSER_CONSOLE` | Saves the console output of the headless browser to `<DATA_DIR>/browser-logs/` |

@@ -48,12 +48,15 @@ services:
     restart: unless-stopped
 
   relay:
+    # Allow HTTP requests to drain and headless slots to be released before Docker kills the relay.
+    stop_grace_period: 40s
     image: threehats/foundryvtt-rest-api-relay:latest
     container_name: foundryvtt-rest-api-relay
     env_file:
       - path: .env
         required: false
     environment:
+      - HEADLESS_RENDER_MODE=${HEADLESS_RENDER_MODE:-continuous}
       - DB_TYPE=postgres
       - DATABASE_URL=postgres://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/foundryvtt_relay
       - APP_ENV=production

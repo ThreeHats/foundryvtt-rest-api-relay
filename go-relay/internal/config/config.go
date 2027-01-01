@@ -50,10 +50,11 @@ type Config struct {
 	AllowHeadless                bool
 	MaxHeadlessSessions          int // env: MAX_HEADLESS_SESSIONS, the limit per account. Default 0, which means no limit. Users.maxHeadlessSessions overrides it for one account
 	MaxInteractiveSessionsPerKey int
-	HeadlessInactiveTimeoutSecs  int // env: HEADLESS_SESSION_TIMEOUT (alias: HEADLESS_INACTIVE_TIMEOUT), default 600. 0 means never time out
-	MaxJSONBodySizeMB            int // env: MAX_JSON_BODY_SIZE_MB, default 250, the limit of each route in 3.x. The body cap of every route but /upload and /batch. 0 means no limit
-	MaxUploadSizeMB              int // env: MAX_UPLOAD_SIZE_MB, default 500. The body cap of POST /upload. 0 means no limit. POST /batch gets the smaller of it and 250, and 250 with no limit
-	MaxModuleMessageMB           int // env: MAX_MODULE_MESSAGE_MB, default 512. The largest WebSocket message that a Foundry module can send. 0 means no limit
+	HeadlessRenderMode           string // continuous (default) or ondemand
+	HeadlessInactiveTimeoutSecs  int    // env: HEADLESS_SESSION_TIMEOUT (alias: HEADLESS_INACTIVE_TIMEOUT), default 600. 0 means never time out
+	MaxJSONBodySizeMB            int    // env: MAX_JSON_BODY_SIZE_MB, default 250, the limit of each route in 3.x. The body cap of every route but /upload and /batch. 0 means no limit
+	MaxUploadSizeMB              int    // env: MAX_UPLOAD_SIZE_MB, default 500. The body cap of POST /upload. 0 means no limit. POST /batch gets the smaller of it and 250, and 250 with no limit
+	MaxModuleMessageMB           int    // env: MAX_MODULE_MESSAGE_MB, default 512. The largest WebSocket message that a Foundry module can send. 0 means no limit
 
 	AuthCacheTTLSeconds int
 
@@ -139,6 +140,7 @@ func Load() *Config {
 		AllowHeadless:                getEnvBool("ALLOW_HEADLESS", true),
 		MaxHeadlessSessions:          getEnvInt("MAX_HEADLESS_SESSIONS", 0),
 		MaxInteractiveSessionsPerKey: getEnvInt("MAX_INTERACTIVE_SESSIONS_PER_KEY", 3),
+		HeadlessRenderMode:           getEnv("HEADLESS_RENDER_MODE", "continuous"),
 		HeadlessInactiveTimeoutSecs:  getEnvIntWithFallback("HEADLESS_SESSION_TIMEOUT", "HEADLESS_INACTIVE_TIMEOUT", 600),
 		MaxJSONBodySizeMB:            bodyLimitMB("MAX_JSON_BODY_SIZE_MB", 250),
 		MaxUploadSizeMB:              bodyLimitMB("MAX_UPLOAD_SIZE_MB", 500),
@@ -349,6 +351,11 @@ func (c Config) String() string {
 
 // Validate reports a configuration that the relay must not start with.
 func (c *Config) Validate() error {
+	switch c.HeadlessRenderMode {
+	case "", "continuous", "ondemand":
+	default:
+		return errors.New("HEADLESS_RENDER_MODE must be continuous or ondemand")
+	}
 	// With no secret, the webhook route cannot check a signature, thus no
 	// Stripe event could ever apply.
 	if c.StripeSecretKey != "" && c.StripeWebhookSecret == "" {
